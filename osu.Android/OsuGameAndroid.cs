@@ -45,6 +45,7 @@ namespace osu.Android
         {
             gameActivity = activity;
             TumThaiClient.Machine = new TumThaiAndroidMachine();
+            TumThaiClient.GestureServices = TumThaiAndroidGestures.Enabled;
             packageInfo = Application.Context.ApplicationContext!.PackageManager!.GetPackageInfo(Application.Context.ApplicationContext.PackageName!, 0).AsNonNull();
         }
 
