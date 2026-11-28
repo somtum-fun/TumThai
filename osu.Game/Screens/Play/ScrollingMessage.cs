@@ -10,13 +10,6 @@ namespace osu.Game.Screens.Play
     {
         private readonly Drawable messageContent;
 
-        /// <summary>TumThai: clips the message to this drawable's own width (the osu!stable theme's narrower banner).</summary>
-        public bool Clip
-        {
-            get => Masking;
-            set => Masking = value;
-        }
-
         public ScrollingMessage(Drawable messageContent)
         {
             RelativeSizeAxes = Axes.X;

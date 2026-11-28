@@ -404,6 +404,20 @@ namespace osu.Game.Screens.Select
             }
         }
 
+        /// <summary>osu!stable theme: shifts a child of the row's fill flow (by its left margin) so its left edge is drawn at
+        /// <paramref name="left"/> in the flow's space.</summary>
+        private static void nudgeTo(Drawable child, float left)
+        {
+            if (child.Parent == null)
+                return;
+
+            // not divided by the child's scale: whether or not the margin scales with it, this settles within a few frames.
+            float shift = left - child.ToSpaceOfOtherDrawable(Vector2.Zero, child.Parent).X;
+
+            if (Math.Abs(shift) > 0.5f)
+                child.Margin = child.Margin with { Left = child.Margin.Left + shift };
+        }
+
         private void computeStarRating()
         {
             starDifficultyCancellationSource?.Cancel();
@@ -447,24 +461,33 @@ namespace osu.Game.Screens.Select
             // Dirty hack to make sure we don't take up spacing in parent fill flow when not displaying a rank.
             // I can't find a better way to do this.
             float targetMarginLeft = 1 / starRatingDisplay.Scale.X * (localRank.HasRank ? 0 : -3);
-            if (Math.Abs(mainFill.Margin.Left - targetMarginLeft) > 0.05f)
+            if (!CurrentInterfaceTheme.IsThemed() && Math.Abs(mainFill.Margin.Left - targetMarginLeft) > 0.05f)
                 mainFill.Margin = new MarginPadding { Left = targetMarginLeft };
 
             if (CurrentInterfaceTheme.IsThemed())
             {
-                // osu!stable's offsets on menu-button-background (thumbnail at x 5.2, text at x 75), following the image's drawn
-                // width as PanelBeatmap does: with a fixed row, a wider-drawn image (phones, a skin's thumbnail frame) put the
-                // rank badge and star bars over the thumbnail.
-                const float row_left = 6.5f, thumb_width = 72f, spacing = 5f;
+                // osu!stable's BeatmapTreeItem layout on menu-button-background, in its units, following the image's drawn
+                // width (StableRowOffset): the thumbnail at x 5.2, fitted to 114x85.5 px at 768p (71.25 units wide, 4:3); the
+                // rank at x 79 (num + num2 - 1); the text at x 75 plus stable's left padding: 25 with a rank, 8 without.
+                const float row_left = 6.5f;
                 float thumbLeft = StableRowOffset(themedTintLayer, 5.2f, 8f);
-                float textLeft = StableRowOffset(themedTintLayer, 75f, 86f);
-                float thumbMargin = Math.Max(0, thumbLeft - row_left);
-                float rankMargin = Math.Max(0, textLeft - (row_left + thumbMargin + thumb_width + spacing));
+                float thumbWidth = StableRowOffset(themedTintLayer, 71.25f, 72f);
+                float thumbHeight = Math.Min(thumbWidth * 0.75f, DrawHeight * 0.92f);
+                thumbWidth = thumbHeight / 0.75f;
 
-                if (Math.Abs(stableThumbContainer.Margin.Left - thumbMargin) > 0.5f)
-                    stableThumbContainer.Margin = new MarginPadding { Left = thumbMargin };
-                if (Math.Abs(localRank.Margin.Left - rankMargin) > 0.5f)
-                    localRank.Margin = new MarginPadding { Left = rankMargin };
+                if (Math.Abs(stableThumbContainer.Width - thumbWidth) > 0.5f || Math.Abs(stableThumbContainer.Height - thumbHeight) > 0.5f)
+                    stableThumbContainer.Size = new Vector2(thumbWidth, thumbHeight);
+                if (Math.Abs(stableThumbContainer.Margin.Left - (thumbLeft - row_left)) > 0.5f)
+                    stableThumbContainer.Margin = new MarginPadding { Left = thumbLeft - row_left };
+
+                // the row is a fill flow: move each element by its margin until it's drawn where stable puts it.
+                float rankLeft = Math.Max(StableRowOffset(themedTintLayer, 79f, 86f), thumbLeft + thumbWidth + 2);
+                nudgeTo(localRank, rankLeft - row_left);
+
+                float textLeft = localRank.HasRank
+                    ? Math.Max(StableRowOffset(themedTintLayer, 100f, 112f), rankLeft + localRank.DrawWidth * localRank.Scale.X + 3)
+                    : Math.Max(StableRowOffset(themedTintLayer, 83f, 92f), thumbLeft + thumbWidth + 4);
+                nudgeTo(mainFill, textLeft - row_left);
 
                 FitStableTextBlock(mainFill);
 

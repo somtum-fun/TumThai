@@ -459,15 +459,24 @@ namespace osu.Game.Screens.Select
 
             if (CurrentInterfaceTheme.IsThemed())
             {
-                float textLeft = StableRowOffset(contentBackground, 75f, 86f);
+                // osu!stable's BeatmapTreeItem: the thumbnail at x 5.2, fitted to 114x85.5 px at 768p (71.25 units, 4:3), and
+                // the mode/rank column at x 80, all following the image's drawn width. The thumbnail used to stay 72x54 while
+                // the text followed the image, so on a phone (a narrower-drawn image) the text ran over it.
                 float thumbLeft = StableRowOffset(contentBackground, 5.2f, 8f);
+                float thumbHeight = Math.Min(StableRowOffset(contentBackground, 71.25f, 72f) * 0.75f, DrawHeight * 0.8f);
+                float thumbWidth = thumbHeight / 0.75f;
+                float textLeft = Math.Max(StableRowOffset(contentBackground, 80f, 86f), thumbLeft + thumbWidth + 4);
 
-                if (Math.Abs(leftRowFill.Margin.Left - textLeft) > 0.5f)
-                    leftRowFill.Margin = new MarginPadding { Left = textLeft };
+                if (Math.Abs(stableThumbContainer.Width - thumbWidth) > 0.5f || Math.Abs(stableThumbContainer.Height - thumbHeight) > 0.5f)
+                    stableThumbContainer.Size = new Vector2(thumbWidth, thumbHeight);
                 if (Math.Abs(stableThumbContainer.Margin.Left - thumbLeft) > 0.5f)
                     stableThumbContainer.Margin = new MarginPadding { Left = thumbLeft };
 
+                // the text block is shrunk to fit the row below, and its margin shrinks with it: undo that for the margin.
                 FitStableTextBlock(leftRowFill);
+                float textMargin = textLeft / Math.Max(0.1f, leftRowFill.Scale.X);
+                if (Math.Abs(leftRowFill.Margin.Left - textMargin) > 0.5f)
+                    leftRowFill.Margin = new MarginPadding { Left = textMargin };
                 return;
             }
 
