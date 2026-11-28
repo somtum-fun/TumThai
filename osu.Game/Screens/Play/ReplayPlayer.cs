@@ -119,15 +119,18 @@ namespace osu.Game.Screens.Play
                 Font = OsuFont.Style.Body.With(weight: FontWeight.SemiBold),
             });
 
-            // TumThai: the osu!stable theme keeps its leaderboard and score along the top, which the scrolling message ran
-            // across; there it scrolls along the bottom instead, above the progress bar.
+            // TumThai: the osu!stable theme keeps its leaderboard (left) and score (right) along the top, so there the
+            // scrolling message stays at the top, as on stable, but only across the middle half, clipped, so it never runs
+            // over either of them (or over the play area at the bottom, as it did on phones).
             bool themed = config.Get<InterfaceTheme>(OsuSetting.InterfaceTheme).IsThemed();
 
             ReplayOverlay.SetMessage(new ScrollingMessage(message)
             {
-                Y = themed ? -70 : 96,
-                Anchor = themed ? Anchor.BottomCentre : Anchor.TopCentre,
-                Origin = themed ? Anchor.BottomCentre : Anchor.TopCentre,
+                Y = themed ? 24 : 96,
+                Anchor = Anchor.TopCentre,
+                Origin = Anchor.TopCentre,
+                Width = themed ? 0.5f : 1,
+                Clip = themed,
             });
 
             RulesetSkinProvidingContainer rulesetSkinProvider;

@@ -452,6 +452,20 @@ namespace osu.Game.Screens.Select
 
             if (CurrentInterfaceTheme.IsThemed())
             {
+                // osu!stable's offsets on menu-button-background (thumbnail at x 5.2, text at x 75), following the image's drawn
+                // width as PanelBeatmap does: with a fixed row, a wider-drawn image (phones, a skin's thumbnail frame) put the
+                // rank badge and star bars over the thumbnail.
+                const float row_left = 6.5f, thumb_width = 72f, spacing = 5f;
+                float thumbLeft = StableRowOffset(themedTintLayer, 5.2f, 8f);
+                float textLeft = StableRowOffset(themedTintLayer, 75f, 86f);
+                float thumbMargin = Math.Max(0, thumbLeft - row_left);
+                float rankMargin = Math.Max(0, textLeft - (row_left + thumbMargin + thumb_width + spacing));
+
+                if (Math.Abs(stableThumbContainer.Margin.Left - thumbMargin) > 0.5f)
+                    stableThumbContainer.Margin = new MarginPadding { Left = thumbMargin };
+                if (Math.Abs(localRank.Margin.Left - rankMargin) > 0.5f)
+                    localRank.Margin = new MarginPadding { Left = rankMargin };
+
                 FitStableTextBlock(mainFill);
 
                 var borderColour = Selected.Value ? Color4.White : CurrentInterfaceTheme.SetCardTint();
