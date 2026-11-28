@@ -46,6 +46,35 @@ namespace osu.Game.Online
         /// </summary>
         public const string FEATURES_HEADER = @"X-TumThai-Features";
 
+        /// <summary>
+        /// TumThai: the enabled apps that can tap the screen for the player (Android accessibility services with the
+        /// "Perform Gestures" capability: auto-tappers and macro apps), comma separated. The server doesn't submit scores
+        /// while one is on, so a play is unranked; sent only when there is one.
+        /// </summary>
+        public const string GESTURES_HEADER = @"X-TumThai-Gestures";
+
+        /// <summary>The platform's list of such apps (set on Android; null elsewhere).</summary>
+        public static Func<System.Collections.Generic.IReadOnlyList<string>>? GestureServices { get; set; }
+
+        private static string? gesturesValue;
+        private static long gesturesCheckedAt = long.MinValue;
+
+        /// <summary>The enabled gesture apps as the header's value, or null when there are none (checked at most every 2 s).</summary>
+        public static string? CurrentGestureServices()
+        {
+            if (GestureServices == null)
+                return null;
+
+            long now = Environment.TickCount64;
+            if (now - gesturesCheckedAt < 2000)
+                return gesturesValue;
+
+            gesturesCheckedAt = now;
+            var names = safe(() => string.Join(@",", GestureServices().Select(n => new string(n.Where(c => !char.IsControl(c) && c != ',').ToArray()).Trim()).Where(n => n.Length > 0)));
+            gesturesValue = string.IsNullOrEmpty(names) ? null : names.Length > 400 ? names[..400] : names;
+            return gesturesValue;
+        }
+
         public const string FEATURES = @"playstyles";
 
         /// <summary>
@@ -83,6 +112,9 @@ namespace osu.Game.Online
             {
                 request.AddHeader(HEADER, value);
                 request.AddHeader(FEATURES_HEADER, FEATURES);
+
+                if (CurrentGestureServices() is string gestures)
+                    request.AddHeader(GESTURES_HEADER, gestures);
             }
         }
 
