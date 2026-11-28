@@ -57,20 +57,38 @@ namespace osu.Game.Online
         public static Func<System.Collections.Generic.IReadOnlyList<string>>? GestureServices { get; set; }
 
         private static string? gesturesValue;
-        private static long gesturesCheckedAt = long.MinValue;
+        private static long? gesturesCheckedAt;
 
         /// <summary>The enabled gesture apps as the header's value, or null when there are none (checked at most every 2 s).</summary>
+        /// <summary>Forgets the last check (tests).</summary>
+        public static void ResetGestureCheck()
+        {
+            gesturesCheckedAt = null;
+            gesturesValue = null;
+        }
+
         public static string? CurrentGestureServices()
         {
             if (GestureServices == null)
                 return null;
 
             long now = Environment.TickCount64;
-            if (now - gesturesCheckedAt < 2000)
+            if (gesturesCheckedAt is long checkedAt && now - checkedAt < 2000)
                 return gesturesValue;
 
             gesturesCheckedAt = now;
-            var names = safe(() => string.Join(@",", GestureServices().Select(n => new string(n.Where(c => !char.IsControl(c) && c != ',').ToArray()).Trim()).Where(n => n.Length > 0)));
+            string? names;
+
+            try
+            {
+                names = string.Join(@",", GestureServices().Select(n => new string(n.Where(c => !char.IsControl(c) && c != ',').ToArray()).Trim()).Where(n => n.Length > 0));
+            }
+            catch (Exception e)
+            {
+                Logger.Error(e, @"TumThai: couldn't list the accessibility apps that can tap the screen");
+                names = null;
+            }
+
             gesturesValue = string.IsNullOrEmpty(names) ? null : names.Length > 400 ? names[..400] : names;
             return gesturesValue;
         }
