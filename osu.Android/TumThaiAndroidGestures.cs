@@ -11,14 +11,12 @@ using Android.Views.Accessibility;
 namespace osu.Android
 {
     /// <summary>
-    /// TumThai: the enabled accessibility services that can perform gestures (tap and swipe for the player): what auto-tap
-    /// and macro apps need. Their names go to the server (<c>TumThaiClient.GESTURES_HEADER</c>), which then doesn't submit
+    /// TumThai: the enabled accessibility services (auto-tap and macro apps use one; so does anything else that can read and
+    /// drive the screen). Their names go to the server (<c>TumThaiClient.GESTURES_HEADER</c>), which then doesn't submit
     /// scores; the play itself goes on, unranked (some people need accessibility apps, so the game isn't blocked).
     /// </summary>
     public static class TumThaiAndroidGestures
     {
-        private const int can_perform_gestures = 0x20;
-
         public static IReadOnlyList<string> Enabled()
         {
             var context = Application.Context;
@@ -29,10 +27,8 @@ namespace osu.Android
 
             foreach (var info in manager.GetEnabledAccessibilityServiceList(FeedbackFlags.AllMask) ?? (IList<AccessibilityServiceInfo>)Array.Empty<AccessibilityServiceInfo>())
             {
-                // AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES (0x20): the service can tap and swipe for the player.
-                if ((Convert.ToInt32(info.Capabilities) & can_perform_gestures) == 0)
-                    continue;
-
+                // Every enabled accessibility service counts (owner's rule): auto-tappers don't always declare the gesture
+                // capability, and any of them can read and drive the screen.
                 string? label = info.ResolveInfo?.LoadLabel(context.PackageManager!)?.ToString();
                 names.Add(string.IsNullOrWhiteSpace(label) ? info.Id ?? @"an accessibility service" : label);
             }
