@@ -91,10 +91,10 @@ namespace osu.Game.Overlays
         {
             interfaceTheme = config.GetBindable<InterfaceTheme>(OsuSetting.InterfaceTheme);
 
-            // TumThai: pink belongs to the osu!stable theme only; the lazer theme keeps upstream's purple settings
-            // (the stable-theme work had made every theme pink). Changing the theme needs a restart, so once is enough.
+            // TumThai: somtum.fun's lime on the lazer theme (upstream's is purple); pink stays the osu!stable theme's.
+            // Changing the theme needs a restart, so once is enough.
             if (!interfaceTheme.Value.IsThemed())
-                colourProvider.ChangeColourScheme(OverlayColourScheme.Purple);
+                colourProvider.ChangeColourScheme(OverlayColourScheme.Lime);
 
             InternalChild = ContentContainer = new NonMaskedContent
             {
