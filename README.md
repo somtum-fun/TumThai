@@ -38,7 +38,7 @@ Switch any time in **Settings → General → Updates** or on the TumThai page o
 
 **TumThai!Next only**
 - **Performance options**: potato modes for older PCs and phones, frame rates past 1000 fps, 500 to 8000 Hz input and audio, Vulkan.
-- **New results screens**: Spotlight, Rev 11 (after ppy's design) and a Torii-style score ring.
+- **New results screens**: Spotlight and Rev 11 (from community designs) and a Torii-style score ring.
 - **An osu!(stable) interface theme**, skins included.
 - **macOS builds** (Apple Silicon and Intel).
 
@@ -89,7 +89,6 @@ Issues and pull requests are welcome; please read [somtum.fun's contributing gui
 
 **The game**
 - [osu!](https://github.com/ppy/osu), [osu!framework](https://github.com/ppy/osu-framework) and [osu-resources](https://github.com/ppy/osu-resources) by [ppy](https://github.com/ppy) and the osu! contributors. Almost everything here is their work. Thank you. ❤️
-- The **Rev 11** results screen follows ppy's own results design.
 
 **Projects TumThai learned from or builds on**
 - [Akatsuki](https://github.com/osuAkatsuki)'s [akatsuki-pp-rs](https://github.com/osuAkatsuki/akatsuki-pp-rs): how Relax and Autopilot pp are worked out.
@@ -97,6 +96,7 @@ Issues and pull requests are welcome; please read [somtum.fun's contributing gui
 - [g0v0-server](https://github.com/GooGuTeam/g0v0-server): reference for lazer private-server support.
 - [osu!droid](https://github.com/osudroid): the touch gameplay the osu!droid mode follows.
 - [rulesets.info](https://rulesets.info) and every custom ruleset's developers.
+- The community designs behind two results screens, posted on r/osugame: [New lazer result screen](https://www.reddit.com/r/osugame/comments/1l4w3g7/new_lazer_result_screen/) (the beatmap art in the score ring, our **Spotlight**) and [New iteration of lazer result screen design](https://www.reddit.com/r/osugame/comments/1m18vvx/new_iteration_of_lazer_result_screen_design/) (**Rev 11**).
 - [Velopack](https://github.com/velopack/velopack) (installs and updates) and [discord-rpc-csharp](https://github.com/Lachee/discord-rpc-csharp) (Discord presence).
 
 **somtum.fun**

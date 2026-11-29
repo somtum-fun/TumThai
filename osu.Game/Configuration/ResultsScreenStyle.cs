@@ -29,7 +29,7 @@ namespace osu.Game.Configuration
         [LocalisableDescription(typeof(UserInterfaceStrings), nameof(UserInterfaceStrings.ResultsStyleSpotlight))]
         Spotlight,
 
-        /// <summary>ppy's Rev 11 results design, as drawn.</summary>
+        /// <summary>The "Rev 11" results design, a community mockup posted on r/osugame (reddit.com/r/osugame/comments/1m18vvx), as drawn.</summary>
         [LocalisableDescription(typeof(UserInterfaceStrings), nameof(UserInterfaceStrings.ResultsStyleRev11))]
         Rev11,
     }
