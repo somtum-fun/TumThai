@@ -31,7 +31,7 @@ namespace osu.Game.Screens.Ranking
     {
         private const double letter_stagger = 45;
         // how long the finished word stays up once its last letter has turned white
-        private const double combo_word_hold = 700;
+        private const double combo_word_hold = 350;
         private const double rank_hold = 1000;
 
         private readonly ScoreInfo score;
@@ -279,7 +279,7 @@ namespace osu.Game.Screens.Ranking
                 // the last letter is white at 150 + stagger * (n - 1) + 350 + 250; then the whole word holds for a moment
                 double comboHold = 150 + letter_stagger * (comboLetters.Count - 1) + 600 + combo_word_hold;
                 comboBanner.Delay(comboHold).ScaleTo(1.05f, 300, Easing.OutQuint).FadeOut(300, Easing.OutQuint);
-                rankAt = comboHold + 300;
+                rankAt = comboHold + 150;
             }
 
             using (BeginDelayedSequence(rankAt))

@@ -246,9 +246,9 @@ namespace osu.Game.Localisation
         /// </summary>
         public static LocalisableString ResultsStyleLazer => new TranslatableString(getKey(@"results_style_lazer"), @"osu!lazer");
         /// <summary>
-        /// "Modern (score ring)"
+        /// "Torii-style (score ring)"
         /// </summary>
-        public static LocalisableString ResultsStyleV2 => new TranslatableString(getKey(@"results_style_v2"), @"Modern (score ring)");
+        public static LocalisableString ResultsStyleV2 => new TranslatableString(getKey(@"results_style_v2"), @"Torii-style (score ring)");
         /// <summary>
         /// "osu!stable"
         /// </summary>
