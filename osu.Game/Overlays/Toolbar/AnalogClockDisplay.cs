@@ -8,6 +8,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osuTK;
 using osuTK.Graphics;
@@ -88,8 +89,8 @@ namespace osu.Game.Overlays.Toolbar
 
         private partial class CentreCircle : CompositeDrawable
         {
-            [BackgroundDependencyLoader]
-            private void load(OsuColour colours)
+            [BackgroundDependencyLoader(true)]
+            private void load(OsuColour colours, OsuConfigManager? config)
             {
                 InternalChildren = new Drawable[]
                 {
@@ -105,7 +106,7 @@ namespace osu.Game.Overlays.Toolbar
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
                         Size = new Vector2(hand_thickness * 0.7f),
-                        Colour = colours.PinkLight,
+                        Colour = TumThaiToolbarAccent.Or(colours.PinkLight, config),
                     },
                 };
             }
@@ -113,8 +114,8 @@ namespace osu.Game.Overlays.Toolbar
 
         private partial class SecondHand : CompositeDrawable
         {
-            [BackgroundDependencyLoader]
-            private void load(OsuColour colours)
+            [BackgroundDependencyLoader(true)]
+            private void load(OsuColour colours, OsuConfigManager? config)
             {
                 RelativeSizeAxes = Axes.X;
                 Width = 0.66f;
@@ -129,7 +130,7 @@ namespace osu.Game.Overlays.Toolbar
                 {
                     new Circle
                     {
-                        Colour = colours.PinkLight,
+                        Colour = TumThaiToolbarAccent.Or(colours.PinkLight, config),
                         RelativeSizeAxes = Axes.Both,
                     },
                 };
@@ -143,8 +144,8 @@ namespace osu.Game.Overlays.Toolbar
                 Width = length;
             }
 
-            [BackgroundDependencyLoader]
-            private void load(OsuColour colours)
+            [BackgroundDependencyLoader(true)]
+            private void load(OsuColour colours, OsuConfigManager? config)
             {
                 Anchor = Anchor.Centre;
                 Origin = Anchor.Custom;

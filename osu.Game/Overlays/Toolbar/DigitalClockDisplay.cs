@@ -8,6 +8,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Localisation;
@@ -54,8 +55,8 @@ namespace osu.Game.Overlays.Toolbar
             }
         }
 
-        [BackgroundDependencyLoader]
-        private void load(OsuColour colours)
+        [BackgroundDependencyLoader(true)]
+        private void load(OsuColour colours, OsuConfigManager? config)
         {
             AutoSizeAxes = Axes.Both;
 
@@ -69,7 +70,7 @@ namespace osu.Game.Overlays.Toolbar
                 runningText = new FillFlowContainer
                 {
                     Y = 14,
-                    Colour = colours.PinkLight,
+                    Colour = TumThaiToolbarAccent.Or(colours.PinkLight, config),
                     AutoSizeAxes = Axes.Both,
                     Direction = FillDirection.Horizontal,
                     Spacing = new Vector2(2, 0),

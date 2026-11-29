@@ -9,6 +9,7 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
 
 namespace osu.Game.Overlays.Toolbar
@@ -45,13 +46,13 @@ namespace osu.Game.Overlays.Toolbar
             }
         }
 
-        [BackgroundDependencyLoader]
-        private void load(OsuColour colours)
+        [BackgroundDependencyLoader(true)]
+        private void load(OsuColour colours, OsuConfigManager? config)
         {
             BackgroundContent.Add(stateBackground = new Box
             {
                 RelativeSizeAxes = Axes.Both,
-                Colour = colours.Carmine.Opacity(180),
+                Colour = TumThaiToolbarAccent.Or(colours.Carmine, config).Opacity(180),
                 Blending = BlendingParameters.Additive,
                 Depth = float.MaxValue,
                 Alpha = 0,
