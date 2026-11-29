@@ -1,94 +1,81 @@
-# Contributing Guidelines
+# Contributing to somtum.fun
 
-Thank you for showing interest in the development of osu!. We aim to provide a good collaborating environment for everyone involved, and as such have decided to list some of the most important things to keep in mind in the process. The guidelines below have been chosen based on past experience.
+Thanks for helping! This applies to every somtum.fun repository unless the repository says otherwise.
 
-## Foreword on AI usage
+## The basics
 
-Our team believes in **human contributions**. Any contribution – be it an issue report or a pull request – which is created by, documented by, or aided by AI/LLM usage will typically be **closed and locked without further discussion**.
+- **Open an issue first for anything big**, so we can agree on the approach before you spend the time.
+- **Keep pull requests small and focused.** One change per pull request. A big feature lands as a series of small,
+  reviewable steps, not one giant diff.
+- **Test what you change**, and say how you tested it in the pull request.
+- **Explain why**, not only what: what was wrong, what you changed, what you checked.
+- For repositories that follow an upstream (TumThai follows [osu!](https://github.com/ppy/osu), for example), check the
+  upstream's own rules before taking anything there. osu! currently doesn't let outside contributors open issues or pull
+  requests (only [Discussions](https://github.com/ppy/osu/discussions)), and closes anything made, written or aided by
+  AI. Don't send them somtum.fun's problems, or anything an AI helped with.
 
-## Table of contents
+## AI and LLM tools
 
-1. [Reporting bugs](#reporting-bugs)
-2. [Providing general feedback](#providing-general-feedback)
-3. [Issue or discussion?](#issue-or-discussion)
-4. [Submitting pull requests](#submitting-pull-requests)
-5. [Resources](#resources)
+AI tools are fine to use. **Low-effort, unchecked output is not.** You are the author of everything you submit, and
+**you are responsible for it**, whoever or whatever typed it.
 
-## Reporting bugs
+### 1. Code: allowed, with a human in charge
 
-A **bug** is a situation in which there is something clearly *and objectively* wrong with the game. Examples of applicable bug reports are:
+You may use AI or LLM tools to help write code, as long as **you** do the work that matters:
 
-- The game crashes to desktop when I start a beatmap
-- Friends appear twice in the friend listing
-- The game slows down a lot when I play this specific map
-- A piece of text is overlapping another piece of text on the screen
+- **You read and understand every line** before you submit it, and you can explain any of it when asked. "The AI wrote
+  it" is not an answer in a review.
+- **You test it properly:** run it, cover the change with tests where the repository has them, and report what you tested
+  and how.
+- **You keep it reviewable.** No huge generated changes, no "while I was there" rewrites, no thousands of lines of
+  boilerplate or generated tests nobody asked for. Big work goes on its own branch, in small steps.
+- **Mind the timing.** Large changes don't go in right before a release. A fix is only a fix if it doesn't add new bugs.
 
-To track bug reports, we primarily use GitHub **issues**. When opening an issue, please keep in mind the following:
+A pull request that looks generated and unchecked (it doesn't build, it invents APIs, it doesn't match the codebase, or
+the author can't explain it) will be closed without a detailed review.
 
-- Before opening the issue, please search for any similar existing issues using the text search bar and the issue labels. This includes both open and closed issues (we may have already fixed something, but the fix hasn't yet been released).
-- When opening the issue, please fill out as much of the issue template as you can. In particular, please make sure to include logs and screenshots as much as possible. The instructions on how to find the log files are included in the issue template.
-- We may ask you for follow-up information to reproduce or debug the problem. Please look out for this and provide follow-up info if we request it.
+### 2. Issues and pull requests: written and opened by a person
 
-If we cannot reproduce the issue, it is deemed low priority, or it is deemed to be specific to your setup in some way, the issue may be downgraded to a discussion. This will be done by a maintainer for you.
+**Bots and AI agents may not open issues or pull requests on their own.** No automated bug reports, no agent that scans
+the code and files issues, no "AI-found" pull requests sent without a person checking them.
 
-## Providing general feedback
+A bug report should come from someone who actually hit the bug, with real steps, logs or screenshots. Reports that are
+clearly generated (vague, invented details, no way to reproduce) will be closed.
 
-If you wish to:
+### 3. Writing: fine for help, not as a replacement
 
-- provide *subjective* feedback on the game (about how the UI looks, about how the default skin works, about game mechanics, about how the PP and scoring systems work, etc.),
-- suggest a new feature to be added to the game,
-- report a non-specific problem with the game that you think may be connected to your hardware or operating system specifically,
+Using AI to **fix your English**, or to **draft** something you then check and rewrite in your own words, is fine,
+especially if English isn't your first language. Please do!
 
-then it is generally best to start with a **discussion** first. Discussions are a good avenue to group subjective feedback on a single topic, or gauge interest in a particular feature request.
+Long, padded, generic text that says little (in issues, pull request descriptions, comments or docs) will be closed or
+asked to be rewritten. Short and specific beats long and polished.
 
-When opening a discussion, please keep in mind the following:
+### 4. You are responsible
 
-- Use the search function to see if your idea has been proposed before, or if there is already a thread about a particular issue you wish to raise.
-- If proposing a feature, please try to explain the feature in as much detail as possible.
-- If you're reporting a non-specific problem, please provide applicable logs, screenshots, or video that illustrate the issue.
+Using a tool doesn't move the responsibility to the tool. When you submit something, you answer for it:
 
-If a discussion gathers enough traction, then it may be converted into an issue. This will be done by a maintainer for you.
+- **Bugs and breakage.** If your change breaks something, it's yours to help fix, AI-written or not. Stay around for
+  review and follow-ups; don't drop a pull request and disappear.
+- **Licences and copyright.** AI tools can reproduce code from elsewhere. Only submit code you have the right to submit
+  under this repository's licence. If you're not sure where something came from, don't submit it.
+- **Secrets and private data.** Never paste tokens, passwords, keys, private server details or other people's data into
+  an AI tool, and never commit them.
+- **Security.** Don't submit code you don't understand that touches logins, accounts, scores, anti-cheat, payments or
+  anything players trust us with. Ask first.
+- **Honesty.** Don't present untested work as tested, or someone else's work as your own.
 
-## Issue or discussion?
+### In short
 
-We realise that the line between an issue and a discussion may be fuzzy, so while we ask you to use your best judgement based on the description above, please don't think about it too hard either. Feedback in a slightly wrong place is better than no feedback at all.
+| | Allowed | Not allowed |
+|---|---|---|
+| Code | AI-assisted, read, understood and tested by you | Unreviewed, untested, giant or generated-for-its-own-sake |
+| Issues and pull requests | Opened by a person who checked them | Opened by a bot or agent on its own |
+| Text | Grammar fixes, drafts you rewrite | Padded, generic text nobody edited |
+| Responsibility | You answer for every line, its bugs and its licence | "The AI did it" |
 
-When in doubt, it's probably best to start with a discussion first. We will escalate to issues as needed.
+Maintainers may close anything that doesn't follow this, and may stop accepting contributions from anyone who keeps
+sending it.
 
-## Submitting pull requests
+## Licence
 
-While pull requests from unaffiliated contributors are welcome, please note that due to significant community interest and limited review throughput, the core team's primary focus is on the issues which are currently [on the roadmap](https://github.com/orgs/ppy/projects/7/views/6). Reviewing PRs that fall outside of the scope of the roadmap is done on a best-effort basis, so please be aware that it may take a while before a core maintainer gets around to review your change.
-
-The [issue tracker](https://github.com/ppy/osu/issues) should provide plenty of issues to start with. In the case of simple issues, a direct PR is okay. However, if you decide to work on an existing issue which doesn't seem trivial, **please ask us first**. This way we can try to estimate if it is a good fit for you and provide the correct direction on how to address it. In addition, note that while we do not rule out external contributors from working on roadmapped issues, we will generally prefer to handle them ourselves unless they're not very time sensitive.
-
-If you'd like to propose a subjective change to one of the visual aspects of the game, or there is a bigger task you'd like to work on, but there is no corresponding issue or discussion thread yet for it, **please open a discussion or issue first** to avoid wasted effort. This in particular applies if you want to work on [one of the available designs from the osu! Figma master library](https://www.figma.com/file/VIkXMYNPMtQem2RJg9k2iQ/Master-Library).
-
-Aside from the above, below is a brief checklist of things to watch out when you're preparing your code changes:
-
-- Make sure you're comfortable with the principles of object-oriented programming, the syntax of C\# and your development environment.
-- Make sure you are familiar with [git](https://git-scm.com/) and [the pull request workflow](https://help.github.com/en/github/collaborating-with-issues-and-pull-requests/proposing-changes-to-your-work-with-pull-requests).
-- Please do not make code changes via the GitHub web interface.
-- Please add tests for your changes. We expect most new features and bugfixes to have test coverage, unless the effort of adding them is prohibitive. The visual testing methodology we use is described in more detail [here](https://github.com/ppy/osu-framework/wiki/Development-and-Testing).
-- Please run tests and code style analysis (via `InspectCode.{ps1,sh}` scripts in the root of this repository) before opening the PR. This is particularly important if you're a first-time contributor, as CI will not run for your PR until we allow it to do so.
-- **Do not run the game in release configuration at any point during your testing** (the sole exception to this being benchmarks). Using release is an unnecessary and harmful practice, and can even lead to you losing your local realm database if you start making changes to the schema. The debug configuration has a completely separated full-stack environment, including a development website instance at https://dev.ppy.sh/. It is permitted to register an account on that development instance for testing purposes and not worry about multi-accounting infractions.
-
-After you're done with your changes and you wish to open the PR, please observe the following recommendations:
-
-- Please submit the pull request from a [topic branch](https://git-scm.com/book/en/v2/Git-Branching-Branching-Workflows#_topic_branch) (not `master`), and keep the *Allow edits from maintainers* check box selected, so that we can push fixes to your PR if necessary.
-- Please pick the following target branch for your pull request:
-    - `pp-dev`, if the change impacts star rating or performance points calculations for any of the rulesets,
-    - `master`, otherwise.
-- Please avoid pushing untested or incomplete code.
-- Please do not force-push or rebase unless we ask you to.
-- Please do not merge `master` continually if there are no conflicts to resolve. We will do this for you when the change is ready for merge.
-
-We are highly committed to quality when it comes to the osu! project. This means that contributions from less experienced community members can take multiple rounds of review to get to a mergeable state. We try our utmost best to never conflate a person with the code they authored, and to keep the discussion focused on the code at all times. Please consider our comments and requests a learning experience.
-
-If you're uncertain about some part of the codebase or some inner workings of the game and framework, please reach out either by leaving a comment in the relevant issue, discussion, or PR thread, or by posting a message in the [development Discord server](https://discord.gg/ppy). We will try to help you as much as we can.
-
-## Resources
-
-- [Development roadmap](https://github.com/orgs/ppy/projects/7/views/6): What the core team is currently working on
-- [`ppy/osu-framework` wiki](https://github.com/ppy/osu-framework/wiki): Contains introductory information about osu!framework, the bespoke 2D game framework we use for the game
-- [`ppy/osu` wiki](https://github.com/ppy/osu/wiki): Contains articles about various technical aspects of the game
-- [Figma master library](https://www.figma.com/file/VIkXMYNPMtQem2RJg9k2iQ/Master-Library): Contains finished and draft designs for osu!
+By contributing, you agree that your work is released under the repository's licence.
