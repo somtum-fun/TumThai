@@ -35,6 +35,17 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                 Caption = TouchSettingsStrings.DisableTapsDuringGameplay,
                 Current = osuConfig.GetBindable<bool>(OsuSetting.TouchDisableGameplayTaps)
             }));
+
+            // TumThai: also asked in first-run setup on touch devices.
+            Add(new SettingsItemV2(new FormCheckBox
+            {
+                Caption = FirstRunSetupOverlayStrings.DroidQuestion,
+                HintText = "Song select starts with osu!droid mode picked. Take the mod off there for a single play.",
+                Current = osuConfig.GetBindable<bool>(OsuSetting.DroidByDefault)
+            })
+            {
+                Keywords = new[] { @"droid", @"osu!droid", @"touch", @"mobile" },
+            });
         }
 
         public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[] { @"touchscreen" });

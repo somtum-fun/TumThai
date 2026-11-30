@@ -214,9 +214,14 @@ namespace osu.Game.Tests.Visual.UserInterface
             {
                 typeof(ScreenWelcome),
                 typeof(ScreenUIScale),
+                typeof(ScreenTheme),
+                typeof(ScreenResultsStyle),
                 typeof(ScreenBeatmaps),
                 typeof(ScreenBehaviour),
             };
+
+            // Names of other clients, modes and themes are fine (TumThai's theme and results choices name them).
+            string[] allowedNames = { "osu!stable", "osu!lazer", "osu!droid", "osu!taiko", "osu!catch", "osu!mania" };
 
             for (int i = 0; i < expectedScreens.Length; i++)
             {
@@ -226,6 +231,7 @@ namespace osu.Game.Tests.Visual.UserInterface
                 {
                     return overlay.ChildrenOfType<IHasText>()
                                   .Select(t => t.Text.ToString())
+                                  .Select(s => allowedNames.Aggregate(s, (text, name) => text.Replace(name, string.Empty, StringComparison.OrdinalIgnoreCase)))
                                   .Where(s => s.Contains("osu!", StringComparison.OrdinalIgnoreCase)
                                               || s.Contains("lazer", StringComparison.OrdinalIgnoreCase))
                                   .ToList();

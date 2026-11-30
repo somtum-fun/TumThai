@@ -306,6 +306,7 @@ namespace osu.Game.Configuration
             // TumThai: the default look; the osu!droid theme is Android-only.
             SetDefault(OsuSetting.InterfaceTheme, InterfaceTheme.TumThai);
             SetDefault(OsuSetting.ResultsScreenStyle, ResultsScreenStyle.Auto); // TumThai
+            SetDefault(OsuSetting.DroidByDefault, false); // TumThai: touch devices, asked in first-run setup
         }
 
         protected override bool CheckLookupContainsPrivateInformation(OsuSetting lookup)
@@ -632,6 +633,11 @@ namespace osu.Game.Configuration
         /// </summary>
         InterfaceTheme,
         ResultsScreenStyle,
+
+        /// <summary>
+        /// TumThai: osu!droid mode is picked in song select by default (touch devices only).
+        /// </summary>
+        DroidByDefault,
 
         CustomWebsiteUrl,
         CustomClientId,

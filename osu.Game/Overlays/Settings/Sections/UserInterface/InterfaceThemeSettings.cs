@@ -77,32 +77,61 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                     if (suppress || change.NewValue == change.OldValue)
                         return;
 
-                    config.Save();
-
-                    // Where the game can't open itself again (a local build, or Linux outside the AppImage), say so up front.
-                    bool reopens = game?.RestartAppWhenExited() == true;
-
-                    dialogOverlay.Push(new ConfirmDialog(
-                        reopens
-                            ? "Switching the interface theme requires restarting the game so all screens and skin caches reload cleanly without overlap. Restart now?"
-                            : "Switching the interface theme requires restarting the game so all screens and skin caches reload cleanly without overlap. TumThai will close: open it again afterwards. Close now?",
-                        () =>
-                        {
-                            config.Save();
-                            game?.AttemptExit();
-                        },
-                        () =>
-                        {
-                            game?.CancelRestartOnExit();
-                            suppress = true;
-                            themeBindable.Value = change.OldValue;
-                            config.Save();
-                            suppress = false;
-                        }));
+                    PromptRestart(game, dialogOverlay, config, () =>
+                    {
+                        suppress = true;
+                        themeBindable.Value = change.OldValue;
+                        config.Save();
+                        suppress = false;
+                    });
                 });
 
                 registered = true;
             }
+        }
+
+        /// <summary>
+        /// Sets the theme without asking for a restart now (first-run setup asks once, when it finishes).
+        /// </summary>
+        public static void SetWithoutPrompt(Bindable<InterfaceTheme> themeBindable, InterfaceTheme theme)
+        {
+            suppress = true;
+
+            try
+            {
+                themeBindable.Value = theme;
+            }
+            finally
+            {
+                suppress = false;
+            }
+        }
+
+        /// <summary>
+        /// Asks to restart (or close, where the game can't reopen itself) so a changed theme applies everywhere.
+        /// <paramref name="onDecline"/> runs if the player says no.
+        /// </summary>
+        public static void PromptRestart(OsuGame? game, IDialogOverlay dialogOverlay, OsuConfigManager config, Action onDecline)
+        {
+            config.Save();
+
+            // Where the game can't open itself again (a local build, or Linux outside the AppImage), say so up front.
+            bool reopens = game?.RestartAppWhenExited() == true;
+
+            dialogOverlay.Push(new ConfirmDialog(
+                reopens
+                    ? "Switching the interface theme requires restarting the game so all screens and skin caches reload cleanly without overlap. Restart now?"
+                    : "Switching the interface theme requires restarting the game so all screens and skin caches reload cleanly without overlap. TumThai will close: open it again afterwards. Close now?",
+                () =>
+                {
+                    config.Save();
+                    game?.AttemptExit();
+                },
+                () =>
+                {
+                    game?.CancelRestartOnExit();
+                    onDecline();
+                }));
         }
     }
 }

@@ -74,6 +74,72 @@ We recommend you give the new defaults a try, but if you'd like to have things f
         /// </summary>
         public static LocalisableString ClassicDefaults => new TranslatableString(getKey(@"classic_defaults"), @"Classic defaults");
 
+        /// <summary>
+        /// "osu!droid"
+        /// </summary>
+        public static LocalisableString Droid => new TranslatableString(getKey(@"tumthai_droid"), @"osu!droid"); // TumThai
+
+        /// <summary>
+        /// "This device has a touch screen. osu!droid mode plays osu! the way the osu!droid app does: bigger circles, its timing, and up to three fingers. Its scores are ranked, on their own leaderboards."
+        /// </summary>
+        public static LocalisableString DroidDescription => new TranslatableString(getKey(@"tumthai_droid_description"),
+            @"This device has a touch screen. osu!droid mode plays osu! the way the osu!droid app does: bigger circles, its timing, and up to three fingers. Its scores are ranked, on their own leaderboards.");
+
+        /// <summary>
+        /// "Play osu!droid mode by default?"
+        /// </summary>
+        public static LocalisableString DroidQuestion => new TranslatableString(getKey(@"tumthai_droid_question"), @"Play osu!droid mode by default?");
+
+        /// <summary>
+        /// "Yes, osu!droid"
+        /// </summary>
+        public static LocalisableString DroidYes => new TranslatableString(getKey(@"tumthai_droid_yes"), @"Yes, osu!droid");
+
+        /// <summary>
+        /// "No, regular osu!"
+        /// </summary>
+        public static LocalisableString DroidNo => new TranslatableString(getKey(@"tumthai_droid_no"), @"No, regular osu!");
+
+        /// <summary>
+        /// "You can change this later in Settings → Input → Touch, or turn the mod off in song select for a single play."
+        /// </summary>
+        public static LocalisableString DroidLater => new TranslatableString(getKey(@"tumthai_droid_later"),
+            @"You can change this later in Settings → Input → Touch, or turn the mod off in song select for a single play.");
+
+        /// <summary>
+        /// "Interface theme"
+        /// </summary>
+        public static LocalisableString Theme => new TranslatableString(getKey(@"tumthai_theme"), @"Interface theme");
+
+        /// <summary>
+        /// "Pick how TumThai looks. TumThai is the modern look; osu!stable makes the HUD, song select and results look like classic osu!, skins included."
+        /// </summary>
+        public static LocalisableString ThemeDescription => new TranslatableString(getKey(@"tumthai_theme_description"),
+            @"Pick how TumThai looks. TumThai is the modern look; osu!stable makes the HUD, song select and results look like classic osu!, skins included.");
+
+        /// <summary>
+        /// "A new theme needs a restart: TumThai restarts once when you finish setup. You can switch later in Settings → User interface."
+        /// </summary>
+        public static LocalisableString ThemeRestartNote => new TranslatableString(getKey(@"tumthai_theme_restart_note"),
+            @"A new theme needs a restart: TumThai restarts once when you finish setup. You can switch later in Settings → User interface.");
+
+        /// <summary>
+        /// "Results screen"
+        /// </summary>
+        public static LocalisableString ResultsScreen => new TranslatableString(getKey(@"tumthai_results_screen"), @"Results screen");
+
+        /// <summary>
+        /// "Pick the screen you see after a play. The preview below uses a sample score. You can change it any time in Settings → User interface."
+        /// </summary>
+        public static LocalisableString ResultsScreenDescription => new TranslatableString(getKey(@"tumthai_results_screen_description"),
+            @"Pick the screen you see after a play. The preview below uses a sample score. You can change it any time in Settings → User interface.");
+
+        /// <summary>
+        /// "Automatic: osu!stable's results with the osu!stable theme, osu!lazer's otherwise."
+        /// </summary>
+        public static LocalisableString ResultsAutoNote => new TranslatableString(getKey(@"tumthai_results_auto_note"),
+            @"Automatic: osu!stable's results with the osu!stable theme, osu!lazer's otherwise.");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

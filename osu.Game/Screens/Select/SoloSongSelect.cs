@@ -7,11 +7,13 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Framework.Screens;
 using osu.Game.Beatmaps;
+using osu.Game.Configuration;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
 using osu.Game.Online.API;
@@ -54,10 +56,15 @@ namespace osu.Game.Screens.Select
 
         private Sample? sampleConfirmSelection { get; set; }
 
+        // TumThai: osu!droid mode picked by default on touch devices (first-run setup, or Settings → Input → Touch).
+        private readonly Bindable<bool> droidByDefault = new Bindable<bool>();
+        private static bool droidDefaultApplied;
+
         [BackgroundDependencyLoader]
-        private void load(AudioManager audio)
+        private void load(AudioManager audio, OsuConfigManager config)
         {
             sampleConfirmSelection = audio.Samples.Get(@"SongSelect/confirm-selection");
+            config.BindWith(OsuSetting.DroidByDefault, droidByDefault);
 
             AddInternal(new SongSelectTouchInputDetector());
         }
@@ -170,6 +177,44 @@ namespace osu.Game.Screens.Select
         {
             base.OnResuming(e);
             revertMods();
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            // Switching to osu! (which clears other rulesets' mods), or turning the setting on: pick it again.
+            Ruleset.BindValueChanged(_ => Schedule(applyDroidDefault));
+            droidByDefault.BindValueChanged(_ => applyDroidDefault());
+        }
+
+        public override void OnEntering(ScreenTransitionEvent e)
+        {
+            base.OnEntering(e);
+
+            // Once a session: if the player takes it off, coming back from a play doesn't put it on again.
+            if (!droidDefaultApplied)
+            {
+                droidDefaultApplied = true;
+                applyDroidDefault();
+            }
+        }
+
+        /// <summary>
+        /// TumThai: picks osu!droid mode when the player asked for it by default, nothing else is picked, and this device can play it.
+        /// </summary>
+        private void applyDroidDefault()
+        {
+            if (!droidByDefault.Value || Mods.Disabled || Mods.Value.Count > 0 || !this.IsCurrentScreen())
+                return;
+
+            if (Ruleset.Value?.OnlineID != 0)
+                return;
+
+            var droid = Ruleset.Value.CreateInstance().CreateAllMods().FirstOrDefault(m => m is IDeviceOnlyMod);
+
+            if (droid?.UserPlayable == true)
+                Mods.Value = new[] { droid };
         }
 
         public override bool OnExiting(ScreenExitEvent e)

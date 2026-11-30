@@ -9,6 +9,7 @@ using osu.Game.Database;
 using osu.Game.Localisation;
 using osu.Game.Overlays.FirstRunSetup;
 using osu.Game.Overlays.Notifications;
+using osu.Game.Overlays.Settings.Sections.UserInterface;
 using osu.Game.Screens;
 using osu.Game.Screens.Menu;
 
@@ -28,6 +29,16 @@ namespace osu.Game.Overlays
 
         private readonly Bindable<bool> showFirstRunSetup = new Bindable<bool>();
 
+        [Resolved]
+        private OsuGame? game { get; set; }
+
+        [Resolved]
+        private IDialogOverlay? dialogOverlay { get; set; }
+
+        // TumThai: the theme the game started with. Picking another one in setup applies after a restart, offered at the end.
+        private Bindable<InterfaceTheme> theme = null!;
+        private InterfaceTheme themeAtStart;
+
         public FirstRunSetupOverlay()
             : base(OverlayColourScheme.Purple)
         {
@@ -38,6 +49,11 @@ namespace osu.Game.Overlays
         {
             AddStep<ScreenWelcome>();
             AddStep<ScreenUIScale>();
+            // TumThai: osu!droid (touch devices only), the theme, and the results screen.
+            if (ScreenDroid.IsAvailable)
+                AddStep<ScreenDroid>();
+            AddStep<ScreenTheme>();
+            AddStep<ScreenResultsStyle>();
             AddStep<ScreenBeatmaps>();
             if (legacyImportManager?.SupportsImportFromStable == true)
                 AddStep<ScreenImportFromStable>();
@@ -52,6 +68,9 @@ namespace osu.Game.Overlays
             base.LoadComplete();
 
             config.BindWith(OsuSetting.ShowFirstRunSetup, showFirstRunSetup);
+
+            theme = config.GetBindable<InterfaceTheme>(OsuSetting.InterfaceTheme);
+            themeAtStart = theme.Value;
 
             if (showFirstRunSetup.Value) Show();
         }
@@ -93,7 +112,16 @@ namespace osu.Game.Overlays
             base.ShowNextStep();
 
             if (CurrentStepIndex == null)
+            {
                 showFirstRunSetup.Value = false;
+
+                // TumThai: a theme picked in setup needs one restart. Saying no keeps the theme the game is running with.
+                if (theme.Value != themeAtStart && dialogOverlay != null)
+                {
+                    InterfaceThemeRestartCoordinator.PromptRestart(game, dialogOverlay, config,
+                        () => InterfaceThemeRestartCoordinator.SetWithoutPrompt(theme, themeAtStart));
+                }
+            }
         }
     }
 }
