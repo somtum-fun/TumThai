@@ -190,6 +190,64 @@ namespace osu.Game.Tests.Visual.UserInterface
         }
 
         [Test]
+        public void TestFinishingMarksSetupVersionSeen()
+        {
+            AddStep("seen nothing", () => LocalConfig.SetValue(OsuSetting.SetupVersionSeen, 0));
+            AddUntilStep("step through", () =>
+            {
+                if (overlay.CurrentScreen?.IsLoaded != false)
+                    overlay.NextButton.AsNonNull().TriggerClick();
+                return overlay.State.Value == Visibility.Hidden;
+            });
+            AddAssert("setup version seen", () => LocalConfig.Get<int>(OsuSetting.SetupVersionSeen), () => Is.EqualTo(FirstRunSetupOverlay.SETUP_VERSION));
+            AddStep("no notifications", () => notificationOverlay.VerifyNoOtherCalls());
+        }
+
+        [Test]
+        public void TestNewStepsAnnouncedOnceToExistingPlayers()
+        {
+            AddStep("touch screen", () => osu.Game.Input.TouchScreen.Detected = true);
+            AddStep("setup finished before the update", () =>
+            {
+                LocalConfig.SetValue(OsuSetting.ShowFirstRunSetup, false);
+                LocalConfig.SetValue(OsuSetting.SetupVersionSeen, 0);
+                notificationOverlay.Invocations.Clear();
+            });
+            AddStep("exit screen", () => Stack.Exit());
+            createScreen();
+
+            AddAssert("setup not opened by itself", () => overlay.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddStep("one notice", () => notificationOverlay.Verify(n => n.Post(It.IsAny<Notification>()), Times.Once));
+            AddAssert("marked seen", () => LocalConfig.Get<int>(OsuSetting.SetupVersionSeen), () => Is.EqualTo(FirstRunSetupOverlay.SETUP_VERSION));
+
+            AddStep("click the notice", () => lastNotification.Activated?.Invoke());
+            AddUntilStep("opens at the osu!droid step", () => overlay.CurrentScreen is ScreenDroid);
+            AddStep("finish", () => overlay.NextButton.AsNonNull().TriggerClick());
+            AddUntilStep("closed", () => overlay.State.Value == Visibility.Hidden);
+            AddUntilStep("wait for screens removed", () => !overlay.ChildrenOfType<Screen>().Any());
+            AddStep("open setup again", () => overlay.Show());
+            AddUntilStep("full setup is back", () => overlay.CurrentScreen is ScreenWelcome);
+            AddStep("hide", () => overlay.Hide());
+            AddStep("no touch screen", () => osu.Game.Input.TouchScreen.Detected = false);
+        }
+
+        [Test]
+        public void TestNoNoticeOnComputerWithoutTouch()
+        {
+            AddStep("no touch screen", () => osu.Game.Input.TouchScreen.Detected = false);
+            AddStep("setup finished before the update", () =>
+            {
+                LocalConfig.SetValue(OsuSetting.ShowFirstRunSetup, false);
+                LocalConfig.SetValue(OsuSetting.SetupVersionSeen, 0);
+                notificationOverlay.Invocations.Clear();
+            });
+            AddStep("exit screen", () => Stack.Exit());
+            createScreen();
+            AddStep("no notice", () => notificationOverlay.Verify(n => n.Post(It.IsAny<Notification>()), Times.Never));
+            AddAssert("still marked seen", () => LocalConfig.Get<int>(OsuSetting.SetupVersionSeen), () => Is.EqualTo(FirstRunSetupOverlay.SETUP_VERSION));
+        }
+
+        [Test]
         public void TestResumeViaNotification()
         {
             AddStep("step to next", () => overlay.NextButton.AsNonNull().TriggerClick());

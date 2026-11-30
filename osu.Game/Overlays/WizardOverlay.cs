@@ -187,6 +187,26 @@ namespace osu.Game.Overlays
             steps.Add(typeof(T));
         }
 
+        /// <summary>
+        /// TumThai: <see cref="AddStep{T}"/> for a step type known only at runtime.
+        /// </summary>
+        protected void AddStep(Type step)
+        {
+            if (!typeof(WizardScreen).IsAssignableFrom(step))
+                throw new ArgumentException($@"{step} is not a {nameof(WizardScreen)}", nameof(step));
+
+            steps.Add(step);
+        }
+
+        /// <summary>
+        /// TumThai: forgets the steps, so another set can be added (only while no step is showing).
+        /// </summary>
+        protected void ClearSteps()
+        {
+            Debug.Assert(CurrentStepIndex == null);
+            steps.Clear();
+        }
+
         private void showFirstStep()
         {
             Debug.Assert(CurrentStepIndex == null);

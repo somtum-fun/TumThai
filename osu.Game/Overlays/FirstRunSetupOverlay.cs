@@ -1,8 +1,11 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics.Sprites;
 using osu.Game.Configuration;
 using osu.Game.Database;
@@ -17,6 +20,26 @@ namespace osu.Game.Overlays
     [Cached]
     public partial class FirstRunSetupOverlay : WizardOverlay
     {
+        /// <summary>
+        /// TumThai: goes up by one in a release that adds setup steps. Players who already finished setup are then told once
+        /// (<see cref="OsuSetting.SetupVersionSeen"/>), and can open just the new steps.
+        /// </summary>
+        public const int SETUP_VERSION = 1;
+
+        /// <summary>
+        /// TumThai's own steps: the <see cref="SETUP_VERSION"/> that added each, and whether this device gets it.
+        /// </summary>
+        private static readonly (Type Step, int AddedIn, Func<bool> Available)[] tumthai_steps =
+        {
+            (typeof(ScreenDroid), 1, () => ScreenDroid.IsAvailable),
+        };
+
+        private LegacyImportManager? legacyImportManager;
+        private readonly Bindable<int> setupVersionSeen = new Bindable<int>();
+
+        // Showing only the steps an update added (from the one-time notice).
+        private bool reviewingNewSteps;
+
         [Resolved]
         private IPerformFromScreenRunner performer { get; set; } = null!;
 
@@ -36,15 +59,8 @@ namespace osu.Game.Overlays
         [BackgroundDependencyLoader(permitNulls: true)]
         private void load(LegacyImportManager? legacyImportManager)
         {
-            AddStep<ScreenWelcome>();
-            AddStep<ScreenUIScale>();
-            // TumThai: osu!droid by default? (touch devices only)
-            if (ScreenDroid.IsAvailable)
-                AddStep<ScreenDroid>();
-            AddStep<ScreenBeatmaps>();
-            if (legacyImportManager?.SupportsImportFromStable == true)
-                AddStep<ScreenImportFromStable>();
-            AddStep<ScreenBehaviour>();
+            this.legacyImportManager = legacyImportManager;
+            addAllSteps();
 
             Header.Title = FirstRunSetupOverlayStrings.FirstRunSetupTitle;
             Header.Description = FirstRunSetupOverlayStrings.FirstRunSetupDescription;
@@ -56,8 +72,74 @@ namespace osu.Game.Overlays
 
             config.BindWith(OsuSetting.ShowFirstRunSetup, showFirstRunSetup);
 
-            if (showFirstRunSetup.Value) Show();
+            config.BindWith(OsuSetting.SetupVersionSeen, setupVersionSeen);
+
+            if (showFirstRunSetup.Value)
+                Show();
+            else if (setupVersionSeen.Value < SETUP_VERSION)
+                announceNewSteps();
         }
+
+        private void addAllSteps()
+        {
+            AddStep<ScreenWelcome>();
+            AddStep<ScreenUIScale>();
+            // TumThai: osu!droid by default? (touch devices only)
+            if (ScreenDroid.IsAvailable)
+                AddStep<ScreenDroid>();
+            AddStep<ScreenBeatmaps>();
+            if (legacyImportManager?.SupportsImportFromStable == true)
+                AddStep<ScreenImportFromStable>();
+            AddStep<ScreenBehaviour>();
+        }
+
+        /// <summary>
+        /// TumThai: setup was finished before an update added steps. Say so once; the setup opens only if the player clicks.
+        /// </summary>
+        private void announceNewSteps()
+        {
+            int seen = setupVersionSeen.Value;
+            var newSteps = tumthai_steps.Where(s => s.AddedIn > seen && s.Available()).Select(s => s.Step).ToArray();
+
+            // Once, whether or not anything applies to this device (a computer gets no osu!droid step).
+            setupVersionSeen.Value = SETUP_VERSION;
+
+            if (newSteps.Length == 0)
+                return;
+
+            string names = string.Join(", ", newSteps.Select(t => t.GetLocalisableDescription().ToString()));
+
+            notificationOverlay.Post(new SimpleNotification
+            {
+                Text = FirstRunSetupOverlayStrings.NewSetupOptions(names),
+                Icon = FontAwesome.Solid.Magic,
+                Activated = () =>
+                {
+                    ShowNewSteps(newSteps);
+                    return true;
+                },
+            });
+        }
+
+        /// <summary>
+        /// Opens setup with only <paramref name="newSteps"/>; afterwards the full setup is back for next time.
+        /// </summary>
+        public void ShowNewSteps(Type[] newSteps)
+        {
+            // Setup already part-way through: carry on with it instead.
+            if (CurrentStepIndex == null)
+            {
+                ClearSteps();
+
+                foreach (var step in newSteps)
+                    AddStep(step);
+
+                reviewingNewSteps = true;
+            }
+
+            Show();
+        }
+
 
         public override void Show()
         {
@@ -96,7 +178,17 @@ namespace osu.Game.Overlays
             base.ShowNextStep();
 
             if (CurrentStepIndex == null)
+            {
                 showFirstRunSetup.Value = false;
+                setupVersionSeen.Value = SETUP_VERSION;
+
+                if (reviewingNewSteps)
+                {
+                    reviewingNewSteps = false;
+                    ClearSteps();
+                    addAllSteps();
+                }
+            }
         }
     }
 }

@@ -106,6 +106,12 @@ We recommend you give the new defaults a try, but if you'd like to have things f
         public static LocalisableString DroidLater => new TranslatableString(getKey(@"tumthai_droid_later"),
             @"You can change this later in Settings → Input → Touch, or turn the mod off in song select for a single play.");
 
+        /// <summary>
+        /// "This update added setup options: {0}. Click to set them up."
+        /// </summary>
+        public static LocalisableString NewSetupOptions(string names) => new TranslatableString(getKey(@"tumthai_new_setup_options"),
+            @"This update added setup options: {0}. Click to set them up.", names);
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

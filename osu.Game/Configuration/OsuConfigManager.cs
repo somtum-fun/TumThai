@@ -291,6 +291,7 @@ namespace osu.Game.Configuration
 
             SetDefault(OsuSetting.PMFriendsOnly, false);
             SetDefault(OsuSetting.DroidByDefault, false); // TumThai: touch devices, asked in first-run setup
+            SetDefault(OsuSetting.SetupVersionSeen, 0); // TumThai: which first-run setup steps this player has been offered
         }
 
         protected override bool CheckLookupContainsPrivateInformation(OsuSetting lookup)
@@ -590,5 +591,11 @@ namespace osu.Game.Configuration
         /// TumThai: osu!droid mode is picked in song select by default (touch devices only).
         /// </summary>
         DroidByDefault,
+
+        /// <summary>
+        /// TumThai: the newest <see cref="osu.Game.Overlays.FirstRunSetupOverlay.SETUP_VERSION"/> this player has seen (by finishing
+        /// setup, or being told once about steps an update added).
+        /// </summary>
+        SetupVersionSeen,
     }
 }
