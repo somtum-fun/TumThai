@@ -38,6 +38,9 @@ namespace osu.Game.Overlays
         {
             AddStep<ScreenWelcome>();
             AddStep<ScreenUIScale>();
+            // TumThai: osu!droid by default? (touch devices only)
+            if (ScreenDroid.IsAvailable)
+                AddStep<ScreenDroid>();
             AddStep<ScreenBeatmaps>();
             if (legacyImportManager?.SupportsImportFromStable == true)
                 AddStep<ScreenImportFromStable>();

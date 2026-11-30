@@ -74,6 +74,38 @@ We recommend you give the new defaults a try, but if you'd like to have things f
         /// </summary>
         public static LocalisableString ClassicDefaults => new TranslatableString(getKey(@"classic_defaults"), @"Classic defaults");
 
+        /// <summary>
+        /// "osu!droid"
+        /// </summary>
+        public static LocalisableString Droid => new TranslatableString(getKey(@"tumthai_droid"), @"osu!droid"); // TumThai
+
+        /// <summary>
+        /// "This device has a touch screen. osu!droid mode plays osu! the way the osu!droid app does: bigger circles, its timing, and up to three fingers. Its scores are ranked, on their own leaderboards."
+        /// </summary>
+        public static LocalisableString DroidDescription => new TranslatableString(getKey(@"tumthai_droid_description"),
+            @"This device has a touch screen. osu!droid mode plays osu! the way the osu!droid app does: bigger circles, its timing, and up to three fingers. Its scores are ranked, on their own leaderboards.");
+
+        /// <summary>
+        /// "Play osu!droid mode by default?"
+        /// </summary>
+        public static LocalisableString DroidQuestion => new TranslatableString(getKey(@"tumthai_droid_question"), @"Play osu!droid mode by default?");
+
+        /// <summary>
+        /// "Yes, osu!droid"
+        /// </summary>
+        public static LocalisableString DroidYes => new TranslatableString(getKey(@"tumthai_droid_yes"), @"Yes, osu!droid");
+
+        /// <summary>
+        /// "No, regular osu!"
+        /// </summary>
+        public static LocalisableString DroidNo => new TranslatableString(getKey(@"tumthai_droid_no"), @"No, regular osu!");
+
+        /// <summary>
+        /// "You can change this later in Settings → Input → Touch, or turn the mod off in song select for a single play."
+        /// </summary>
+        public static LocalisableString DroidLater => new TranslatableString(getKey(@"tumthai_droid_later"),
+            @"You can change this later in Settings → Input → Touch, or turn the mod off in song select for a single play.");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

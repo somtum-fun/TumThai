@@ -290,6 +290,7 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.DashboardDisplayStyle, OverlayPanelDisplayStyle.Card);
 
             SetDefault(OsuSetting.PMFriendsOnly, false);
+            SetDefault(OsuSetting.DroidByDefault, false); // TumThai: touch devices, asked in first-run setup
         }
 
         protected override bool CheckLookupContainsPrivateInformation(OsuSetting lookup)
@@ -584,5 +585,10 @@ namespace osu.Game.Configuration
         /// no machine hashes, custom rulesets, osu!(stable) players or "Uploaded here" filter.
         /// </summary>
         ExternalServerIsTomYum,
+
+        /// <summary>
+        /// TumThai: osu!droid mode is picked in song select by default (touch devices only).
+        /// </summary>
+        DroidByDefault,
     }
 }
