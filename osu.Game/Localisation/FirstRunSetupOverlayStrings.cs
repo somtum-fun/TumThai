@@ -140,6 +140,12 @@ We recommend you give the new defaults a try, but if you'd like to have things f
         public static LocalisableString ResultsAutoNote => new TranslatableString(getKey(@"tumthai_results_auto_note"),
             @"Automatic: osu!stable's results with the osu!stable theme, osu!lazer's otherwise.");
 
+        /// <summary>
+        /// "This update added setup options: {0}. Click to set them up."
+        /// </summary>
+        public static LocalisableString NewSetupOptions(string names) => new TranslatableString(getKey(@"tumthai_new_setup_options"),
+            @"This update added setup options: {0}. Click to set them up.", names);
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

@@ -190,6 +190,60 @@ namespace osu.Game.Tests.Visual.UserInterface
         }
 
         [Test]
+        public void TestFinishingMarksSetupVersionSeen()
+        {
+            AddStep("seen nothing", () => LocalConfig.SetValue(OsuSetting.SetupVersionSeen, 0));
+            AddUntilStep("step through", () =>
+            {
+                if (overlay.CurrentScreen?.IsLoaded != false)
+                    overlay.NextButton.AsNonNull().TriggerClick();
+                return overlay.State.Value == Visibility.Hidden;
+            });
+            AddAssert("setup version seen", () => LocalConfig.Get<int>(OsuSetting.SetupVersionSeen), () => Is.EqualTo(FirstRunSetupOverlay.SETUP_VERSION));
+            AddStep("no notifications", () => notificationOverlay.VerifyNoOtherCalls());
+        }
+
+        [Test]
+        public void TestNewStepsAnnouncedOnceToExistingPlayers()
+        {
+            AddStep("setup finished before the update", () =>
+            {
+                LocalConfig.SetValue(OsuSetting.ShowFirstRunSetup, false);
+                LocalConfig.SetValue(OsuSetting.SetupVersionSeen, 0);
+                notificationOverlay.Invocations.Clear();
+            });
+            AddStep("exit screen", () => Stack.Exit());
+            createScreen();
+
+            AddAssert("setup not opened by itself", () => overlay.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddStep("one notice", () => notificationOverlay.Verify(n => n.Post(It.IsAny<Notification>()), Times.Once));
+            AddAssert("marked seen", () => LocalConfig.Get<int>(OsuSetting.SetupVersionSeen), () => Is.EqualTo(FirstRunSetupOverlay.SETUP_VERSION));
+
+            AddStep("click the notice", () => lastNotification.Activated?.Invoke());
+            AddUntilStep("opens at the first new step", () => overlay.CurrentScreen is ScreenTheme or ScreenDroid);
+            AddUntilStep("step through the new steps", () =>
+            {
+                if (overlay.State.Value == Visibility.Visible && overlay.CurrentScreen?.IsLoaded != false)
+                {
+                    Assert.That(overlay.CurrentScreen, Is.Null.Or.InstanceOf<ScreenTheme>().Or.InstanceOf<ScreenResultsStyle>().Or.InstanceOf<ScreenDroid>());
+                    overlay.NextButton.AsNonNull().TriggerClick();
+                }
+
+                return overlay.State.Value == Visibility.Hidden;
+            });
+            AddUntilStep("wait for screens removed", () => !overlay.ChildrenOfType<Screen>().Any());
+
+            AddStep("open setup again", () => overlay.Show());
+            AddUntilStep("full setup is back", () => overlay.CurrentScreen is ScreenWelcome);
+
+            AddStep("hide", () => overlay.Hide());
+            AddStep("exit screen", () => Stack.Exit());
+            AddStep("forget calls", () => notificationOverlay.Invocations.Clear());
+            createScreen();
+            AddStep("no second notice", () => notificationOverlay.Verify(n => n.Post(It.Is<Notification>(x => x is SimpleNotification && x.Text.ToString().Contains("added setup options"))), Times.Never));
+        }
+
+        [Test]
         public void TestResumeViaNotification()
         {
             AddStep("step to next", () => overlay.NextButton.AsNonNull().TriggerClick());
