@@ -12,6 +12,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Carousel;
@@ -33,6 +34,8 @@ namespace osu.Game.Screens.Select
         private TrianglesV2 triangles = null!;
         private CircularContainer countPill = null!;
         private OsuSpriteText countText = null!;
+        private Box backgroundBorder = null!;
+        private Box contentBackground = null!;
         private Box glow = null!;
 
         [Resolved]
@@ -58,25 +61,28 @@ namespace osu.Game.Screens.Select
                 },
             };
 
-            Background = new Box
+            Color4 groupBackground = CurrentInterfaceTheme.GroupBackground(colourProvider.Highlight1);
+
+            Background = backgroundBorder = new Box
             {
                 RelativeSizeAxes = Axes.Both,
-                Colour = colourProvider.Highlight1,
+                Colour = groupBackground,
             };
 
-            AccentColour = colourProvider.Highlight1;
+            AccentColour = groupBackground;
             Content.Children = new Drawable[]
             {
-                new Box
+                contentBackground = new Box
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Colour = colourProvider.Background5,
+                    Colour = CurrentInterfaceTheme.GroupBackground(colourProvider.Background5),
                 },
                 triangles = new TrianglesV2
                 {
                     RelativeSizeAxes = Axes.Both,
                     Thickness = 0.02f,
                     SpawnRatio = 0.6f,
+                    Alpha = CurrentInterfaceTheme.IsThemed() ? 0 : 1,
                     Colour = ColourInfo.GradientHorizontal(colourProvider.Background6, colourProvider.Background5)
                 },
                 glow = new Box
@@ -124,6 +130,26 @@ namespace osu.Game.Screens.Select
             base.LoadComplete();
 
             Expanded.BindValueChanged(_ => onExpanded(), true);
+        }
+
+        protected override void ApplyInterfaceTheme()
+        {
+            base.ApplyInterfaceTheme();
+
+            bool isStableExpanded = CurrentInterfaceTheme.IsThemed() && Expanded.Value;
+
+            Color4 borderCol = isStableExpanded
+                ? Color4Extensions.FromHex("A3F02C")
+                : CurrentInterfaceTheme.GroupBackground(colourProvider.Highlight1);
+            Color4 contentCol = isStableExpanded
+                ? Color4Extensions.FromHex("A3F02C")
+                : CurrentInterfaceTheme.GroupBackground(colourProvider.Background5);
+
+            backgroundBorder.Colour = borderCol;
+            AccentColour = borderCol;
+            contentBackground.Colour = contentCol;
+            titleText.Colour = isStableExpanded ? Color4.Black : Color4.White;
+            triangles.Alpha = CurrentInterfaceTheme.IsThemed() ? 0 : 1;
         }
 
         private void onExpanded()

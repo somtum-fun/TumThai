@@ -222,8 +222,16 @@ namespace osu.Game.Tests.Visual.UserInterface
 
             AddStep("click the notice", () => lastNotification.Activated?.Invoke());
             AddUntilStep("opens at the osu!droid step", () => overlay.CurrentScreen is ScreenDroid);
-            AddStep("finish", () => overlay.NextButton.AsNonNull().TriggerClick());
-            AddUntilStep("closed", () => overlay.State.Value == Visibility.Hidden);
+            AddUntilStep("step through the new steps", () =>
+            {
+                if (overlay.State.Value == Visibility.Visible && overlay.CurrentScreen?.IsLoaded != false)
+                {
+                    Assert.That(overlay.CurrentScreen, Is.Null.Or.InstanceOf<ScreenDroid>().Or.InstanceOf<ScreenTheme>().Or.InstanceOf<ScreenResultsStyle>());
+                    overlay.NextButton.AsNonNull().TriggerClick();
+                }
+
+                return overlay.State.Value == Visibility.Hidden;
+            });
             AddUntilStep("wait for screens removed", () => !overlay.ChildrenOfType<Screen>().Any());
             AddStep("open setup again", () => overlay.Show());
             AddUntilStep("full setup is back", () => overlay.CurrentScreen is ScreenWelcome);
@@ -232,13 +240,13 @@ namespace osu.Game.Tests.Visual.UserInterface
         }
 
         [Test]
-        public void TestNoNoticeOnComputerWithoutTouch()
+        public void TestNoNoticeWhenAlreadySeen()
         {
             AddStep("no touch screen", () => osu.Game.Input.TouchScreen.Detected = false);
-            AddStep("setup finished before the update", () =>
+            AddStep("saw the osu!droid step's version already", () =>
             {
                 LocalConfig.SetValue(OsuSetting.ShowFirstRunSetup, false);
-                LocalConfig.SetValue(OsuSetting.SetupVersionSeen, 0);
+                LocalConfig.SetValue(OsuSetting.SetupVersionSeen, FirstRunSetupOverlay.SETUP_VERSION);
                 notificationOverlay.Invocations.Clear();
             });
             AddStep("exit screen", () => Stack.Exit());
@@ -272,9 +280,14 @@ namespace osu.Game.Tests.Visual.UserInterface
             {
                 typeof(ScreenWelcome),
                 typeof(ScreenUIScale),
+                typeof(ScreenTheme),
+                typeof(ScreenResultsStyle),
                 typeof(ScreenBeatmaps),
                 typeof(ScreenBehaviour),
             };
+
+            // Names of other clients, modes and themes are fine (TumThai's theme and results choices name them).
+            string[] allowedNames = { "osu!stable", "osu!lazer", "osu!droid", "osu!taiko", "osu!catch", "osu!mania" };
 
             for (int i = 0; i < expectedScreens.Length; i++)
             {
@@ -284,6 +297,7 @@ namespace osu.Game.Tests.Visual.UserInterface
                 {
                     return overlay.ChildrenOfType<IHasText>()
                                   .Select(t => t.Text.ToString())
+                                  .Select(s => allowedNames.Aggregate(s, (text, name) => text.Replace(name, string.Empty, StringComparison.OrdinalIgnoreCase)))
                                   .Where(s => s.Contains("osu!", StringComparison.OrdinalIgnoreCase)
                                               || s.Contains("lazer", StringComparison.OrdinalIgnoreCase))
                                   .ToList();

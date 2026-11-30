@@ -18,7 +18,9 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Screens;
+using osu.Game.Performance;
 using osu.Game.Audio;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
@@ -27,6 +29,7 @@ using osu.Game.Localisation;
 using osu.Game.Online.Placeholders;
 using osu.Game.Overlays;
 using osu.Game.Scoring;
+using osu.Game.Screens.Footer;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking.Expanded.Accuracy;
 using osu.Game.Screens.Ranking.Statistics;
@@ -88,6 +91,29 @@ namespace osu.Game.Screens.Ranking
         [Cached]
         private OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Aquamarine);
 
+        private readonly Bindable<InterfaceTheme> interfaceTheme = new Bindable<InterfaceTheme>();
+
+        // TumThai: the V2 results screen (ported from torii, MIT), picked in settings (ResultsScreenStyle).
+        public readonly BindableBool IsPersonalBest = new BindableBool();
+        public readonly Bindable<ScoreInfo?> ComparisonScore = new Bindable<ScoreInfo?>();
+        public readonly BindableBool V2DetailsVisible = new BindableBool();
+        public readonly BindableBool V2LeaderboardVisible = new BindableBool();
+        private readonly Bindable<ResultsScreenStyle> resultsStyle = new Bindable<ResultsScreenStyle>();
+        private Container v2Layer = null!;
+        private Container v2PanelContainer = null!;
+        private Container v2FooterContainer = null!;
+        private V2ResultsFooter v2Footer = null!;
+        private bool v2PanelLoading;
+        private bool v2IntroShown;
+        private V2RankingTable? rankingTable;
+        private Rev11AdvancedPanel? rev11Details;
+        private bool? lastV2Background;
+        private bool hasEntered;
+        private Box bottomBarBackground = null!;
+        private GridContainer lazerResultsGrid = null!;
+        private StableResultsContent stableResultsContent = null!;
+        private bool showingStableScoreboard;
+
         protected ResultsScreen(ScoreInfo? score)
         {
             Score = score;
@@ -96,93 +122,161 @@ namespace osu.Game.Screens.Ranking
         }
 
         [BackgroundDependencyLoader]
-        private void load(AudioManager audio)
+        private void load(AudioManager audio, OsuConfigManager config)
         {
             FillFlowContainer buttons;
+
+            config.BindWith(OsuSetting.InterfaceTheme, interfaceTheme);
+            config.BindWith(OsuSetting.ResultsScreenStyle, resultsStyle);
 
             popInSample = audio.Samples.Get(@"UI/overlay-pop-in");
 
             InternalChild = new PopoverContainer
             {
                 RelativeSizeAxes = Axes.Both,
-                Child = new GridContainer
+                Children = new Drawable[]
                 {
-                    RelativeSizeAxes = Axes.Both,
-                    Content = new[]
+                    lazerResultsGrid = new GridContainer
                     {
-                        new Drawable[]
+                        RelativeSizeAxes = Axes.Both,
+                        Content = new[]
                         {
-                            VerticalScrollContent = new VerticalScrollContainer
+                            new Drawable[]
                             {
-                                RelativeSizeAxes = Axes.Both,
-                                ScrollbarVisible = false,
-                                Child = new Container
+                                VerticalScrollContent = new VerticalScrollContainer
                                 {
                                     RelativeSizeAxes = Axes.Both,
+                                    ScrollbarVisible = false,
+                                    Child = new Container
+                                    {
+                                        RelativeSizeAxes = Axes.Both,
+                                        Children = new Drawable[]
+                                        {
+                                            StatisticsPanel = new StatisticsPanel
+                                            {
+                                                RelativeSizeAxes = Axes.Both,
+                                                Score = { BindTarget = SelectedScore },
+                                                AchievedScore = IsLocalPlay && Score != null ? Score : null,
+                                            },
+                                            ScorePanelList = new ScorePanelList
+                                            {
+                                                RelativeSizeAxes = Axes.Both,
+                                                SelectedScore = { BindTarget = SelectedScore },
+                                                PostExpandAction = () => StatisticsPanel.ToggleVisibility()
+                                            },
+                                            detachedPanelContainer = new Container<ScorePanel>
+                                            {
+                                                RelativeSizeAxes = Axes.Both
+                                            },
+                                        }
+                                    }
+                                },
+                            },
+                            new[]
+                            {
+                                bottomPanel = new Container
+                                {
+                                    Anchor = Anchor.BottomLeft,
+                                    Origin = Anchor.BottomLeft,
+                                    RelativeSizeAxes = Axes.X,
+                                    Height = TwoLayerButton.SIZE_EXTENDED.Y,
+                                    Alpha = 0,
                                     Children = new Drawable[]
                                     {
-                                        StatisticsPanel = new StatisticsPanel
+                                        bottomBarBackground = new Box
                                         {
                                             RelativeSizeAxes = Axes.Both,
-                                            Score = { BindTarget = SelectedScore },
-                                            AchievedScore = IsLocalPlay && Score != null ? Score : null,
+                                            Colour = interfaceTheme.Value.Effective().ResultsBottomBar()
                                         },
-                                        ScorePanelList = new ScorePanelList
+                                        buttons = new FillFlowContainer
                                         {
-                                            RelativeSizeAxes = Axes.Both,
-                                            SelectedScore = { BindTarget = SelectedScore },
-                                            PostExpandAction = () => StatisticsPanel.ToggleVisibility()
-                                        },
-                                        detachedPanelContainer = new Container<ScorePanel>
-                                        {
-                                            RelativeSizeAxes = Axes.Both
+                                            Anchor = Anchor.Centre,
+                                            Origin = Anchor.Centre,
+                                            AutoSizeAxes = Axes.Both,
+                                            Spacing = new Vector2(5),
+                                            Direction = FillDirection.Horizontal
                                         },
                                     }
                                 }
-                            },
+                            }
                         },
-                        new[]
+                        RowDimensions = new[]
                         {
-                            bottomPanel = new Container
+                            new Dimension(),
+                            new Dimension(GridSizeMode.AutoSize)
+                        }
+                    },
+                    stableResultsContent = new StableResultsContent
+                    {
+                        SelectedScore = { BindTarget = SelectedScore },
+                        AllowRetry = AllowRetry,
+                        AllowWatchingReplay = AllowWatchingReplay,
+                        // The score's online id is only set once the server accepted it (SubmittingPlayer.submitScore).
+                        SubmittedScore = IsLocalPlay && Score?.OnlineID > 0 ? Score : null,
+                        Alpha = 0,
+                        RequestExit = () => this.Exit(),
+                        RequestToggleScoreboard = () =>
+                        {
+                            showingStableScoreboard = true;
+                            updateInterfaceThemeView();
+                        },
+                    },
+                    v2Layer = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Alpha = 0,
+                        Children = new Drawable[]
+                        {
+                            // depth: the panel at the back, then the ranking table, the footer, an intro in front
+                            v2PanelContainer = new Container { RelativeSizeAxes = Axes.Both, Depth = 2 },
+                            v2FooterContainer = new Container
                             {
                                 Anchor = Anchor.BottomLeft,
                                 Origin = Anchor.BottomLeft,
                                 RelativeSizeAxes = Axes.X,
-                                Height = TwoLayerButton.SIZE_EXTENDED.Y,
-                                Alpha = 0,
-                                Children = new Drawable[]
+                                Child = v2Footer = new V2ResultsFooter
                                 {
-                                    new Box
+                                    Rev11Layout = resultsStyle.Value == ResultsScreenStyle.Rev11,
+                                    Score = Score,
+                                    AllowWatchingReplay = AllowWatchingReplay,
+                                    BackAction = () =>
                                     {
-                                        RelativeSizeAxes = Axes.Both,
-                                        Colour = Color4Extensions.FromHex("#333")
+                                        if (!OnBackButton())
+                                            this.Exit();
                                     },
-                                    buttons = new FillFlowContainer
+                                    RankingAction = toggleRankingTable,
+                                    DetailsAction = () =>
                                     {
-                                        Anchor = Anchor.Centre,
-                                        Origin = Anchor.Centre,
-                                        AutoSizeAxes = Axes.Both,
-                                        Spacing = new Vector2(5),
-                                        Direction = FillDirection.Horizontal
+                                        // the layouts without torii's own details view (Rev 11, Spotlight) open the advanced page
+                                        if (!v2Panels.Any())
+                                        {
+                                            toggleRev11Details();
+                                            return;
+                                        }
+
+                                        foreach (var panel in v2Panels)
+                                            panel.ToggleDetails();
                                     },
-                                }
-                            }
-                        }
+                                    RetryAction = player != null && AllowRetry
+                                        ? () =>
+                                        {
+                                            if (!this.IsCurrentScreen()) return;
+
+                                            skipExitTransition = true;
+                                            player?.Restart(true);
+                                        }
+                                        : null,
+                                },
+                            },
+                        },
                     },
-                    RowDimensions = new[]
-                    {
-                        new Dimension(),
-                        new Dimension(GridSizeMode.AutoSize)
-                    }
                 }
             };
 
             if (Score != null)
             {
                 // only show flair / animation when arriving after watching a play that isn't autoplay.
-                bool shouldFlair = player != null && !Score.User.IsBot;
-
-                ScorePanelList.AddScore(Score, shouldFlair);
+                ScorePanelList.AddScore(Score, shouldFlair && !useV2Layout);
                 // this is mostly for medal display.
                 // we don't want the medal animation to trample on the results screen animation, so we (ab)use `OverlayActivationMode`
                 // to give the results screen enough time to play the animation out before the medals can be shown.
@@ -237,14 +331,173 @@ namespace osu.Game.Screens.Ranking
         {
             base.LoadComplete();
 
+            v2Footer.DetailsVisible.BindTo(V2DetailsVisible);
+            v2Footer.LeaderboardVisible.BindTo(V2LeaderboardVisible);
+
+            interfaceTheme.BindValueChanged(t =>
+            {
+                bottomBarBackground.Colour = t.NewValue.Effective().ResultsBottomBar();
+                showingStableScoreboard = false;
+                updateInterfaceThemeView();
+            }, true);
+            resultsStyle.BindValueChanged(_ =>
+            {
+                showingStableScoreboard = false;
+                updateInterfaceThemeView();
+            });
+            SelectedScore.BindValueChanged(_ => updateInterfaceThemeView());
+
             StatisticsPanel.State.BindValueChanged(onStatisticsStateChanged, true);
 
             fetchScores(null);
         }
 
+        /// <summary>
+        /// TumThai: the Rev 11 style's More Info: the advanced metrics (graphs, timing distribution, heatmap) in place of the
+        /// score overview, and back.
+        /// </summary>
+        private void toggleRev11Details()
+        {
+            if (Score == null)
+                return;
+
+            var overview = v2PanelContainer.Children.FirstOrDefault(c => c is not Rev11AdvancedPanel);
+
+            if (rev11Details == null)
+            {
+                rev11Details = new Rev11AdvancedPanel(Score) { Alpha = 0, BackAction = toggleRev11Details };
+                v2PanelContainer.Add(rev11Details);
+                rev11Details.FadeIn(250, Easing.OutQuint);
+                overview?.FadeOut(200, Easing.OutQuint);
+                V2DetailsVisible.Value = true;
+            }
+            else
+            {
+                var details = rev11Details;
+                rev11Details = null;
+                details.FadeOut(200, Easing.OutQuint).Expire();
+                overview?.FadeIn(200, Easing.OutQuint);
+                V2DetailsVisible.Value = false;
+            }
+        }
+
+        /// <summary>TumThai: the beatmap's full ranking (tabs, mods filter, table) over the modern layouts.</summary>
+        private void toggleRankingTable()
+        {
+            if (Score == null)
+                return;
+
+            if (rankingTable == null)
+                v2Layer.Add(rankingTable = new V2RankingTable(Score) { Depth = 1 });
+
+            rankingTable.ToggleVisibility();
+        }
+
+        private IEnumerable<V2ResultsPanel> v2Panels => v2PanelContainer.Children.OfType<V2ResultsPanel>();
+
+        /// <summary>
+        /// TumThai: the V2 layout is for a solo play's own results (it needs the beatmap); other results screens keep theirs.
+        /// </summary>
+        private bool useV2Layout => resultsStyle.Value is ResultsScreenStyle.V2 or ResultsScreenStyle.Spotlight or ResultsScreenStyle.Rev11 && this is SoloResultsScreen && Score?.BeatmapInfo != null;
+
+        /// <summary>The panel of the chosen modern layout for <paramref name="score"/>.</summary>
+        private Drawable createV2Panel(ScoreInfo score, bool withFlair = false) => resultsStyle.Value switch
+        {
+            ResultsScreenStyle.Spotlight => new SpotlightResultsPanel(score, withFlair),
+            ResultsScreenStyle.Rev11 => new Rev11ResultsPanel(score, withFlair),
+            _ => new V2ResultsPanel(score, withFlair),
+        };
+
+        private void updateInterfaceThemeView()
+        {
+            bool v2 = useV2Layout;
+            bool stableStyle = resultsStyle.Value == ResultsScreenStyle.Stable
+                               || (resultsStyle.Value == ResultsScreenStyle.Auto && interfaceTheme.Value.IsThemed());
+            bool useStableLayout = !v2 && stableStyle && !showingStableScoreboard && SelectedScore.Value != null;
+
+            stableResultsContent.Alpha = useStableLayout ? 1f : 0f;
+            lazerResultsGrid.Alpha = useStableLayout || v2 ? 0f : 1f;
+            v2Layer.Alpha = v2 ? 1f : 0f;
+            FooterContent.Value = useStableLayout || v2 ? ScreenFooterContent.None : ScreenFooterContent.Legacy(showBackButton: AllowUserExit);
+
+            // A different modern layout picked while showing: start over with it.
+            if (v2 && v2PanelContainer.Count > 0 && v2PanelContainer[0].GetType() != createV2Panel(Score!).GetType())
+            {
+                v2PanelContainer.Clear();
+                rev11Details = null;
+            }
+
+            if (v2 && v2PanelContainer.Count == 0 && !v2PanelLoading && Score != null)
+            {
+                v2PanelLoading = true;
+
+                // Right after a play: "FULL COMBO!" / the grade, big, before the results (once). The results come in,
+                // and start their own animation, as it steps aside.
+                bool introGone = true;
+                Drawable? loaded = null;
+
+                void addPanel()
+                {
+                    if (loaded == null || !introGone) return;
+
+                    v2PanelContainer.Add(loaded);
+                    v2PanelLoading = false;
+                    loaded = null;
+                }
+
+                if (shouldFlair && !v2IntroShown)
+                {
+                    v2IntroShown = true;
+                    introGone = false;
+                    v2Layer.Add(new V2ResultsIntro(Score)
+                    {
+                        Rev11Colours = resultsStyle.Value == ResultsScreenStyle.Rev11,
+                        Revealing = () =>
+                        {
+                            introGone = true;
+                            addPanel();
+                        },
+                    });
+                }
+
+                LoadComponentAsync(createV2Panel(Score, shouldFlair), panel =>
+                {
+                    loaded = panel;
+                    addPanel();
+                });
+            }
+
+            // The V2 layout shows the background unblurred (set on entering; here only once the screen is showing).
+            if (hasEntered && this.IsCurrentScreen() && lastV2Background != v2)
+            {
+                lastV2Background = v2;
+                ApplyToBackground(b => b.BlurAmount.Value = v2 ? 0 : BACKGROUND_BLUR);
+            }
+        }
+
+        private bool shouldFlair => !PotatoMode.UltraActive && player != null && Score?.User.IsBot == false;
+
+        public IEnumerable<ScoreInfo> GetOverviewScores() => ScorePanelList.GetScorePanels().Select(p => p.Score);
+
+        public void SelectOverviewScore(ScoreInfo score)
+        {
+            Schedule(() =>
+            {
+                V2LeaderboardVisible.Value = false;
+                V2DetailsVisible.Value = false;
+                SelectedScore.Value = score;
+                v2PanelContainer.Clear();
+                rev11Details = null;
+                v2PanelContainer.Add(createV2Panel(score));
+            });
+        }
+
         protected override void Update()
         {
             base.Update();
+
+            // The V2 footer is laid out for a 1280-wide screen and scales with the width.
+            v2FooterContainer.Height = DrawWidth * V2ResultsFooter.DESIGN_HEIGHT / 1280;
 
             if (ScorePanelList.IsScrolledToStart)
                 fetchScores(-1);
@@ -396,11 +649,14 @@ namespace osu.Game.Screens.Ranking
 
             ApplyToBackground(b =>
             {
-                b.BlurAmount.Value = BACKGROUND_BLUR;
-                b.FadeColour(OsuColour.Gray(0.5f), 250);
+                b.BlurAmount.Value = useV2Layout ? 0 : BACKGROUND_BLUR;
+                b.FadeColour(OsuColour.Gray(0.5f), PotatoMode.UltraActive ? 0 : 250);
             });
 
-            bottomPanel.FadeTo(1, 250);
+            hasEntered = true;
+            lastV2Background = useV2Layout;
+
+            bottomPanel.FadeTo(1, PotatoMode.UltraActive ? 0 : 250);
 
             popInSample?.Play();
         }
@@ -424,9 +680,31 @@ namespace osu.Game.Screens.Ranking
 
         public override bool OnBackButton()
         {
+            if (rev11Details != null)
+            {
+                toggleRev11Details();
+                return true;
+            }
+
+            if (rankingTable?.State.Value == Visibility.Visible)
+            {
+                rankingTable.Hide();
+                return true;
+            }
+
+            if (useV2Layout && v2Panels.Any(p => p.CloseLeaderboard() || p.CloseDetails()))
+                return true;
+
             if (StatisticsPanel.State.Value == Visibility.Visible)
             {
                 StatisticsPanel.Hide();
+                return true;
+            }
+
+            if (interfaceTheme.Value.IsThemed() && showingStableScoreboard)
+            {
+                showingStableScoreboard = false;
+                updateInterfaceThemeView();
                 return true;
             }
 

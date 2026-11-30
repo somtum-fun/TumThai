@@ -12,6 +12,7 @@ using osu.Game.Database;
 using osu.Game.Localisation;
 using osu.Game.Overlays.FirstRunSetup;
 using osu.Game.Overlays.Notifications;
+using osu.Game.Overlays.Settings.Sections.UserInterface;
 using osu.Game.Screens;
 using osu.Game.Screens.Menu;
 
@@ -24,7 +25,7 @@ namespace osu.Game.Overlays
         /// TumThai: goes up by one in a release that adds setup steps. Players who already finished setup are then told once
         /// (<see cref="OsuSetting.SetupVersionSeen"/>), and can open just the new steps.
         /// </summary>
-        public const int SETUP_VERSION = 1;
+        public const int SETUP_VERSION = 2;
 
         /// <summary>
         /// TumThai's own steps: the <see cref="SETUP_VERSION"/> that added each, and whether this device gets it.
@@ -32,6 +33,8 @@ namespace osu.Game.Overlays
         private static readonly (Type Step, int AddedIn, Func<bool> Available)[] tumthai_steps =
         {
             (typeof(ScreenDroid), 1, () => ScreenDroid.IsAvailable),
+            (typeof(ScreenTheme), 2, () => true),
+            (typeof(ScreenResultsStyle), 2, () => true),
         };
 
         private LegacyImportManager? legacyImportManager;
@@ -50,6 +53,16 @@ namespace osu.Game.Overlays
         private OsuConfigManager config { get; set; } = null!;
 
         private readonly Bindable<bool> showFirstRunSetup = new Bindable<bool>();
+
+        [Resolved]
+        private OsuGame? game { get; set; }
+
+        [Resolved]
+        private IDialogOverlay? dialogOverlay { get; set; }
+
+        // TumThai: the theme the game started with. Picking another one in setup applies after a restart, offered at the end.
+        private Bindable<InterfaceTheme> theme = null!;
+        private InterfaceTheme themeAtStart;
 
         public FirstRunSetupOverlay()
             : base(OverlayColourScheme.Purple)
@@ -72,6 +85,9 @@ namespace osu.Game.Overlays
 
             config.BindWith(OsuSetting.ShowFirstRunSetup, showFirstRunSetup);
 
+            theme = config.GetBindable<InterfaceTheme>(OsuSetting.InterfaceTheme);
+            themeAtStart = theme.Value;
+
             config.BindWith(OsuSetting.SetupVersionSeen, setupVersionSeen);
 
             if (showFirstRunSetup.Value)
@@ -87,6 +103,9 @@ namespace osu.Game.Overlays
             // TumThai: osu!droid by default? (touch devices only)
             if (ScreenDroid.IsAvailable)
                 AddStep<ScreenDroid>();
+            // TumThai: the theme and the results screen.
+            AddStep<ScreenTheme>();
+            AddStep<ScreenResultsStyle>();
             AddStep<ScreenBeatmaps>();
             if (legacyImportManager?.SupportsImportFromStable == true)
                 AddStep<ScreenImportFromStable>();
@@ -187,6 +206,13 @@ namespace osu.Game.Overlays
                     reviewingNewSteps = false;
                     ClearSteps();
                     addAllSteps();
+                }
+
+                // TumThai: a theme picked in setup needs one restart. Saying no keeps the theme the game is running with.
+                if (theme.Value != themeAtStart && dialogOverlay != null)
+                {
+                    InterfaceThemeRestartCoordinator.PromptRestart(game, dialogOverlay, config,
+                        () => InterfaceThemeRestartCoordinator.SetWithoutPrompt(theme, themeAtStart));
                 }
             }
         }

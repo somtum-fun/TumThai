@@ -112,6 +112,40 @@ We recommend you give the new defaults a try, but if you'd like to have things f
         public static LocalisableString NewSetupOptions(string names) => new TranslatableString(getKey(@"tumthai_new_setup_options"),
             @"This update added setup options: {0}. Click to set them up.", names);
 
+        /// <summary>
+        /// "Interface theme"
+        /// </summary>
+        public static LocalisableString Theme => new TranslatableString(getKey(@"tumthai_theme"), @"Interface theme");
+
+        /// <summary>
+        /// "Pick how TumThai looks. TumThai is the modern look; osu!stable makes the HUD, song select and results look like classic osu!, skins included."
+        /// </summary>
+        public static LocalisableString ThemeDescription => new TranslatableString(getKey(@"tumthai_theme_description"),
+            @"Pick how TumThai looks. TumThai is the modern look; osu!stable makes the HUD, song select and results look like classic osu!, skins included.");
+
+        /// <summary>
+        /// "A new theme needs a restart: TumThai restarts once when you finish setup. You can switch later in Settings → User interface."
+        /// </summary>
+        public static LocalisableString ThemeRestartNote => new TranslatableString(getKey(@"tumthai_theme_restart_note"),
+            @"A new theme needs a restart: TumThai restarts once when you finish setup. You can switch later in Settings → User interface.");
+
+        /// <summary>
+        /// "Results screen"
+        /// </summary>
+        public static LocalisableString ResultsScreen => new TranslatableString(getKey(@"tumthai_results_screen"), @"Results screen");
+
+        /// <summary>
+        /// "Pick the screen you see after a play. The preview below uses a sample score. You can change it any time in Settings → User interface."
+        /// </summary>
+        public static LocalisableString ResultsScreenDescription => new TranslatableString(getKey(@"tumthai_results_screen_description"),
+            @"Pick the screen you see after a play. The preview below uses a sample score. You can change it any time in Settings → User interface.");
+
+        /// <summary>
+        /// "Automatic: osu!stable's results with the osu!stable theme, osu!lazer's otherwise."
+        /// </summary>
+        public static LocalisableString ResultsAutoNote => new TranslatableString(getKey(@"tumthai_results_auto_note"),
+            @"Automatic: osu!stable's results with the osu!stable theme, osu!lazer's otherwise.");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

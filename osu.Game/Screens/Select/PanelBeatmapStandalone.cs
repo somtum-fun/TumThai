@@ -7,14 +7,19 @@ using System.Linq;
 using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
 using osu.Framework.Threading;
+using osu.Game.Performance;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.Containers;
@@ -23,7 +28,9 @@ using osu.Game.Overlays;
 using osu.Game.Resources.Localisation.Web;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Skinning;
 using osuTK;
+using osuTK.Graphics;
 
 namespace osu.Game.Screens.Select
 {
@@ -63,13 +70,24 @@ namespace osu.Game.Screens.Select
         private ConstrainedIconContainer difficultyIcon = null!;
         private StarRatingDisplay starRatingDisplay = null!;
         private SpreadDisplay spreadDisplay = null!;
+        private StableStarRatingRow stableStars = null!;
+        private Container stableThumbContainer = null!;
+        private Sprite stableThumbSprite = null!;
         private PanelLocalRankDisplay localRank = null!;
         private OsuSpriteText keyCountText = null!;
         private OsuSpriteText difficultyText = null!;
         private OsuSpriteText authorText = null!;
         private FillFlowContainer mainFill = null!;
+        private FillFlowContainer starFill = null!;
 
         private Box backgroundBorder = null!;
+        private Drawable themedTintLayer = null!;
+
+        // osu!stable standalone panel colours: orange when unselected, solid white when selected.
+        private static readonly Color4 stable_orange = Color4Extensions.FromHex(@"E96800");
+        private static readonly Color4 stable_orange_dark = Color4Extensions.FromHex(@"BA5300");
+        private static readonly Color4 stable_selected_white = Color4.White;
+        private static readonly Color4 stable_selected_white_edge = Color4Extensions.FromHex(@"E6E6E6");
 
         private BeatmapInfo beatmap => ((GroupedBeatmap)Item!.Model).Beatmap;
 
@@ -79,9 +97,10 @@ namespace osu.Game.Screens.Select
         }
 
         [BackgroundDependencyLoader]
-        private void load()
+        private void load(SkinManager skinManager)
         {
             Height = HEIGHT;
+            var menuButtonBgTex = skinManager.GetClassicTexture(@"menu-button-background");
 
             Icon = difficultyIcon = new ConstrainedIconContainer
             {
@@ -98,6 +117,22 @@ namespace osu.Game.Screens.Select
             Content.Children = new Drawable[]
             {
                 beatmapBackground = new PanelSetBackground(),
+                themedTintLayer = menuButtonBgTex != null
+                    ? new Sprite
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        RelativeSizeAxes = Axes.Both,
+                        Size = new Vector2(1.02f, 1.22f),
+                        FillMode = FillMode.Stretch,
+                        Texture = menuButtonBgTex,
+                        Alpha = 0,
+                    }
+                    : new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Alpha = 0,
+                    },
                 new FillFlowContainer
                 {
                     AutoSizeAxes = Axes.Both,
@@ -108,6 +143,30 @@ namespace osu.Game.Screens.Select
                     Direction = FillDirection.Horizontal,
                     Children = new Drawable[]
                     {
+                        stableThumbContainer = new Container
+                        {
+                            Size = new Vector2(72, 54),
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            Masking = true,
+                            CornerRadius = 4,
+                            Alpha = 0,
+                            Children = new Drawable[]
+                            {
+                                new Box
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    Colour = Color4.Black.Opacity(0.5f),
+                                },
+                                stableThumbSprite = new Sprite
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    FillMode = FillMode.Fill,
+                                    Anchor = Anchor.Centre,
+                                    Origin = Anchor.Centre,
+                                }
+                            }
+                        },
                         localRank = new PanelLocalRankDisplay
                         {
                             Scale = new Vector2(0.8f),
@@ -177,7 +236,7 @@ namespace osu.Game.Screens.Select
                                         }
                                     }
                                 },
-                                new FillFlowContainer
+                                starFill = new FillFlowContainer
                                 {
                                     Direction = FillDirection.Horizontal,
                                     Spacing = new Vector2(3),
@@ -197,6 +256,10 @@ namespace osu.Game.Screens.Select
                                             Selected = { BindTarget = Selected },
                                         }
                                     },
+                                },
+                                stableStars = new StableStarRatingRow
+                                {
+                                    Alpha = 0,
                                 }
                             }
                         }
@@ -224,7 +287,12 @@ namespace osu.Game.Screens.Select
 
             var beatmapSet = beatmap.BeatmapSet!;
 
-            scheduledBackgroundRetrieval = Scheduler.AddDelayed(b => beatmapBackground.Beatmap = beatmaps.GetWorkingBeatmap(b), beatmap, 50);
+            scheduledBackgroundRetrieval = Scheduler.AddDelayed(b =>
+            {
+                var working = beatmaps.GetWorkingBeatmap(b);
+                beatmapBackground.Beatmap = working;
+                stableThumbSprite.Texture = working.GetStableThumbnail();
+            }, beatmap, 50);
 
             titleText.Text = new RomanisableString(beatmapSet.Metadata.TitleUnicode, beatmapSet.Metadata.Title);
             artistText.Text = new RomanisableString(beatmapSet.Metadata.ArtistUnicode, beatmapSet.Metadata.Artist);
@@ -241,6 +309,7 @@ namespace osu.Game.Screens.Select
             computeStarRating();
             spreadDisplay.Beatmap.Value = beatmap;
             updateKeyCount();
+            ApplyInterfaceTheme();
         }
 
         protected override void FreeAfterUse()
@@ -250,12 +319,87 @@ namespace osu.Game.Screens.Select
             scheduledBackgroundRetrieval?.Cancel();
             scheduledBackgroundRetrieval = null;
             beatmapBackground.Beatmap = null;
+            stableThumbSprite.Texture = null;
             updateButton.BeatmapSet = null;
             localRank.Beatmap = null;
             starDifficultyBindable = null;
             spreadDisplay.Beatmap.Value = null;
 
             starDifficultyCancellationSource?.Cancel();
+        }
+
+        protected override void ApplyInterfaceTheme()
+        {
+            base.ApplyInterfaceTheme();
+
+            if (CurrentInterfaceTheme.IsThemed())
+            {
+                bool isSelected = Selected.Value;
+
+                if (themedTintLayer is Sprite s && SkinManager != null)
+                    s.Texture = SkinManager.GetClassicTexture(@"menu-button-background");
+
+                themedTintLayer.Alpha = isSelected ? 0.96f : 0.94f;
+                if (isSelected)
+                    themedTintLayer.Colour = stable_selected_white;
+                else if (CurrentInterfaceTheme == InterfaceTheme.OsuStable && Item != null)
+                    themedTintLayer.Colour = beatmap.LastPlayed != null ? stable_orange : Color4Extensions.FromHex(@"EB4999");
+                else
+                    themedTintLayer.Colour = CurrentInterfaceTheme.SetCardTint();
+
+                Color4 activeText = SkinManager?.GetSongSelectActiveTextColour() ?? Color4.Black;
+                Color4 inactiveText = SkinManager?.GetSongSelectInactiveTextColour() ?? Color4.White;
+
+                var fgColour = isSelected ? activeText : inactiveText;
+                var secondaryColour = isSelected ? activeText.Opacity(0.85f) : inactiveText.Opacity(0.85f);
+
+                titleText.Colour = fgColour;
+                artistText.Colour = secondaryColour;
+                difficultyText.Colour = fgColour;
+                keyCountText.Colour = fgColour;
+                authorText.Colour = secondaryColour;
+                authorText.Alpha = 0;
+
+                if (Item != null && !string.IsNullOrEmpty(beatmap.Metadata.Author.Username))
+                    artistText.Text = $"{beatmap.Metadata.Artist} // {beatmap.Metadata.Author.Username}";
+
+                statusPill.Alpha = 0;
+                starFill.Alpha = 0;
+                stableStars.Alpha = 1;
+                stableStars.ActiveWhiteCard = isSelected;
+                stableThumbContainer.Alpha = 1;
+                beatmapBackground.Alpha = 0;
+            }
+            else
+            {
+                themedTintLayer.Alpha = 0;
+                titleText.Colour = Color4.White;
+                artistText.Colour = Color4.White;
+                difficultyText.Colour = Color4.White;
+                keyCountText.Colour = Color4.White;
+                authorText.Colour = colourProvider.Content2;
+                authorText.Alpha = 1;
+
+                statusPill.Alpha = 1;
+                starFill.Alpha = 1;
+                stableStars.Alpha = 0;
+                stableThumbContainer.Alpha = 0;
+                beatmapBackground.Alpha = 1;
+            }
+        }
+
+        /// <summary>osu!stable theme: shifts a child of the row's fill flow (by its left margin) so its left edge is drawn at
+        /// <paramref name="left"/> in the flow's space.</summary>
+        private static void nudgeTo(Drawable child, float left)
+        {
+            if (child.Parent == null)
+                return;
+
+            // not divided by the child's scale: whether or not the margin scales with it, this settles within a few frames.
+            float shift = left - child.ToSpaceOfOtherDrawable(Vector2.Zero, child.Parent).X;
+
+            if (Math.Abs(shift) > 0.5f)
+                child.Margin = child.Margin with { Left = child.Margin.Left + shift };
         }
 
         private void computeStarRating()
@@ -266,11 +410,24 @@ namespace osu.Game.Screens.Select
             if (Item == null)
                 return;
 
+            var initialStored = new StarDifficulty(beatmap.StarRating, 0);
+            stableStars.Stars = initialStored.Stars;
+
+            // Potato mode: use the stored nomod star rating instead of recalculating per panel while scrolling.
+            if (PotatoMode.Active)
+            {
+                starRatingDisplay.Current.Value = initialStored;
+                spreadDisplay.StarDifficulty.Value = initialStored;
+                return;
+            }
+
             starDifficultyBindable = difficultyCache.GetBindableDifficulty(beatmap, starDifficultyCancellationSource.Token, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
             starDifficultyBindable.BindValueChanged(starDifficulty =>
             {
                 starRatingDisplay.Current.Value = starDifficulty.NewValue;
                 spreadDisplay.StarDifficulty.Value = starDifficulty.NewValue;
+                if (starDifficulty.NewValue.Stars > 0 || beatmap.StarRating <= 0)
+                    stableStars.Stars = starDifficulty.NewValue.Stars;
             }, true);
         }
 
@@ -286,15 +443,52 @@ namespace osu.Game.Screens.Select
 
             // Dirty hack to make sure we don't take up spacing in parent fill flow when not displaying a rank.
             // I can't find a better way to do this.
-            mainFill.Margin = new MarginPadding { Left = 1 / starRatingDisplay.Scale.X * (localRank.HasRank ? 0 : -3) };
+            float targetMarginLeft = 1 / starRatingDisplay.Scale.X * (localRank.HasRank ? 0 : -3);
+            if (!CurrentInterfaceTheme.IsThemed() && Math.Abs(mainFill.Margin.Left - targetMarginLeft) > 0.05f)
+                mainFill.Margin = new MarginPadding { Left = targetMarginLeft };
 
-            var diffColour = starRatingDisplay.DisplayedDifficultyColour;
+            if (CurrentInterfaceTheme.IsThemed())
+            {
+                // osu!stable's BeatmapTreeItem layout on menu-button-background, in its units, following the image's drawn
+                // width (StableRowOffset): the thumbnail at x 5.2, fitted to 114x85.5 px at 768p (71.25 units wide, 4:3); the
+                // rank at x 79 (num + num2 - 1); the text at x 75 plus stable's left padding: 25 with a rank, 8 without.
+                const float row_left = 6.5f;
+                float thumbLeft = StableRowOffset(themedTintLayer, 5.2f, 8f);
+                float thumbWidth = StableRowOffset(themedTintLayer, 71.25f, 72f);
+                float thumbHeight = Math.Min(thumbWidth * 0.75f, DrawHeight * 0.92f);
+                thumbWidth = thumbHeight / 0.75f;
 
-            AccentColour = diffColour;
-            spreadDisplay.Current.Colour = diffColour;
+                if (Math.Abs(stableThumbContainer.Width - thumbWidth) > 0.5f || Math.Abs(stableThumbContainer.Height - thumbHeight) > 0.5f)
+                    stableThumbContainer.Size = new Vector2(thumbWidth, thumbHeight);
+                if (Math.Abs(stableThumbContainer.Margin.Left - (thumbLeft - row_left)) > 0.5f)
+                    stableThumbContainer.Margin = new MarginPadding { Left = thumbLeft - row_left };
 
-            backgroundBorder.Colour = diffColour;
-            difficultyIcon.Colour = starRatingDisplay.DisplayedDifficultyTextColour;
+                // the row is a fill flow: move each element by its margin until it's drawn where stable puts it.
+                float rankLeft = Math.Max(StableRowOffset(themedTintLayer, 79f, 86f), thumbLeft + thumbWidth + 2);
+                nudgeTo(localRank, rankLeft - row_left);
+
+                float textLeft = localRank.HasRank
+                    ? Math.Max(StableRowOffset(themedTintLayer, 100f, 112f), rankLeft + localRank.DrawWidth * localRank.Scale.X + 3)
+                    : Math.Max(StableRowOffset(themedTintLayer, 83f, 92f), thumbLeft + thumbWidth + 4);
+                nudgeTo(mainFill, textLeft - row_left);
+
+                FitStableTextBlock(mainFill);
+
+                var borderColour = Selected.Value ? Color4.White : CurrentInterfaceTheme.SetCardTint();
+                AccentColour = borderColour;
+                backgroundBorder.Colour = borderColour;
+                difficultyIcon.Colour = Selected.Value ? Color4.Black : Color4.White;
+            }
+            else
+            {
+                var diffColour = starRatingDisplay.DisplayedDifficultyColour;
+
+                AccentColour = diffColour;
+                spreadDisplay.Current.Colour = diffColour;
+
+                backgroundBorder.Colour = diffColour;
+                difficultyIcon.Colour = starRatingDisplay.DisplayedDifficultyTextColour;
+            }
         }
 
         private void updateKeyCount()

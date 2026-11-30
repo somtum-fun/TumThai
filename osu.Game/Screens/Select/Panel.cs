@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using osu.Framework.Allocation;
 using osu.Framework.Audio.Track;
 using osu.Framework.Bindables;
@@ -12,14 +13,17 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Pooling;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Game.Beatmaps.ControlPoints;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays;
+using osu.Game.Skinning;
 using osuTK;
 using osuTK.Graphics;
 
@@ -95,9 +99,23 @@ namespace osu.Game.Screens.Select
         [Resolved]
         private BeatmapCarousel? carousel { get; set; }
 
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
+        [Resolved(canBeNull: true)]
+        protected SkinManager? SkinManager { get; private set; }
+
+        private readonly Bindable<InterfaceTheme> interfaceTheme = new Bindable<InterfaceTheme>();
+        private IBindable<osu.Game.Skinning.Skin>? currentSkin;
+
+        // TumThai: the interface theme currently selected (osu!stable / osu!droid recolour the listing).
+        protected InterfaceTheme CurrentInterfaceTheme => interfaceTheme.Value.Effective();
+
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider, OsuColour colours)
         {
+            config.BindWith(OsuSetting.InterfaceTheme, interfaceTheme);
+
             Anchor = Anchor.TopRight;
             Origin = Anchor.TopRight;
 
@@ -255,21 +273,31 @@ namespace osu.Game.Screens.Select
         {
             base.LoadComplete();
 
+            if (SkinManager != null)
+            {
+                currentSkin = SkinManager.CurrentSkin.GetBoundCopy();
+                currentSkin.BindValueChanged(_ => ApplyInterfaceTheme());
+            }
+
+            interfaceTheme.BindValueChanged(_ => ApplyInterfaceTheme(), true);
+
             Expanded.BindValueChanged(_ =>
             {
                 updateSelectedState();
                 updateXOffset();
+                ApplyInterfaceTheme();
             });
 
             Selected.BindValueChanged(_ =>
             {
                 updateSelectedState();
                 updateXOffset();
+                ApplyInterfaceTheme();
             }, true);
 
             KeyboardSelected.BindValueChanged(selected =>
             {
-                if (selected.NewValue)
+                if (selected.NewValue && !CurrentInterfaceTheme.IsThemed())
                 {
                     keyboardSelectionLayer.FadeIn(80, Easing.Out)
                                           .Then()
@@ -280,6 +308,26 @@ namespace osu.Game.Screens.Select
 
                 updateXOffset();
             }, true);
+        }
+
+        protected virtual void ApplyInterfaceTheme()
+        {
+            bool isThemed = CurrentInterfaceTheme.IsThemed();
+            TopLevelContent.CornerRadius = isThemed ? 0 : CORNER_RADIUS;
+            TopLevelContent.Masking = !isThemed;
+            Content.CornerRadius = isThemed ? 0 : CORNER_RADIUS;
+            Content.Masking = !isThemed;
+            iconContainer.Alpha = isThemed ? 0 : 1;
+            backgroundContainer.Alpha = isThemed ? 0 : 1;
+            if (isThemed)
+            {
+                selectionLayer.Alpha = 0;
+                keyboardSelectionLayer.Alpha = 0;
+            }
+            else if (Item != null)
+            {
+                updateSelectedState(animated: false);
+            }
         }
 
         protected override void PrepareForUse()
@@ -330,6 +378,13 @@ namespace osu.Game.Screens.Select
 
         private void updateSelectedState(bool animated = true)
         {
+            if (CurrentInterfaceTheme.IsThemed())
+            {
+                TopLevelContent.FadeEdgeEffectTo(0, 0);
+                selectionLayer.FadeOut(0);
+                return;
+            }
+
             bool selectedOrExpanded = Expanded.Value || Selected.Value;
 
             var edgeEffectColour = accentColour ?? Color4Extensions.FromHex(@"4EBFFF");
@@ -377,25 +432,64 @@ namespace osu.Game.Screens.Select
             if (!KeyboardSelected.Value)
                 x += active_x_offset;
 
+            if (IsHovered && CurrentInterfaceTheme.IsThemed())
+                x -= 28f;
+
             TopLevelContent.MoveToX(x, animated ? DURATION : 0, Easing.OutQuint);
         }
 
         protected override bool OnHover(HoverEvent e)
         {
             hoverLayer.FadeIn(100, Easing.OutQuint);
+            if (CurrentInterfaceTheme.IsThemed())
+                updateXOffset();
             return true;
         }
 
         protected override void OnHoverLost(HoverLostEvent e)
         {
             hoverLayer.FadeOut(1000, Easing.OutQuint);
+            if (CurrentInterfaceTheme.IsThemed())
+                updateXOffset();
             base.OnHoverLost(e);
+        }
+
+        /// <summary>
+        /// osu!stable theme: shrinks a row's text block (anchored at its vertical centre) so it stays inside the row, as
+        /// stable's text does: a skin's row image can draw a thinner visible bar than the row, and the text would spill out.
+        /// </summary>
+        /// <param name="block">The text block, anchored and originated at its left centre.</param>
+        /// <param name="fraction">How much of the row's height it may take.</param>
+        protected void FitStableTextBlock(Drawable block, float fraction = 0.8f)
+        {
+            float available = DrawHeight * fraction;
+            float height = block.DrawHeight;
+            float scale = height > available && height > 0 ? available / height : 1;
+
+            if (Math.Abs(block.Scale.X - scale) > 0.005f)
+                block.Scale = new Vector2(scale);
+        }
+
+        /// <summary>
+        /// TumThai!Next: where osu!stable puts a song row's text (x 75) and thumbnail (x 5.2) on menu-button-background,
+        /// as a share of the image's own width, so they follow the image however wide it's drawn here. A skin's image often
+        /// has a frame for the thumbnail on its left; fixed offsets would put the text inside that frame.
+        /// </summary>
+        /// <param name="background">The row's menu-button-background sprite.</param>
+        /// <param name="stableX">The x in osu!stable's 640x480 units.</param>
+        /// <param name="fallback">Used when there's no image (or before it's laid out).</param>
+        protected static float StableRowOffset(Drawable background, float stableX, float fallback)
+        {
+            if (background is not Sprite { Texture: not null } sprite || sprite.DrawWidth <= 0)
+                return fallback;
+
+            return stableX * 1.6f / sprite.Texture.DisplayWidth * sprite.DrawWidth;
         }
 
         protected override void Update()
         {
             base.Update();
-            contentPaddingContainer.Padding = contentPaddingContainer.Padding with { Left = iconContainer.DrawWidth };
+            contentPaddingContainer.Padding = contentPaddingContainer.Padding with { Left = CurrentInterfaceTheme.IsThemed() ? 0 : iconContainer.DrawWidth };
         }
 
         public abstract MenuItem[]? ContextMenuItems { get; }

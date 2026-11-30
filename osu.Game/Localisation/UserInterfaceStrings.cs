@@ -204,6 +204,77 @@ namespace osu.Game.Localisation
         /// </summary>
         public static LocalisableString UserSearch => new TranslatableString(getKey(@"user_search"), @"User search");
 
+        /// <summary>
+        /// "Results screen"
+        /// </summary>
+        public static LocalisableString ResultsScreenStyle => new TranslatableString(getKey(@"results_screen_style"), @"Results screen");
+
+        /// <summary>
+        /// "How a play's results look. Automatic follows the interface theme."
+        /// </summary>
+        public static LocalisableString ResultsScreenStyleDescription => new TranslatableString(getKey(@"results_screen_style_description"), @"How a play's results look. Automatic follows the interface theme.");
+
+        /// <summary>
+        /// "Automatic"
+        /// </summary>
+        public static LocalisableString ResultsStyleAuto => new TranslatableString(getKey(@"results_style_auto"), @"Automatic");
+
+        /// <summary>
+        /// "osu!lazer"
+        /// </summary>
+        public static LocalisableString ResultsStyleLazer => new TranslatableString(getKey(@"results_style_lazer"), @"osu!lazer");
+
+        /// <summary>
+        /// "Torii-style (score ring)"
+        /// </summary>
+        public static LocalisableString ResultsStyleV2 => new TranslatableString(getKey(@"results_style_v2"), @"Torii-style (score ring)");
+
+        /// <summary>
+        /// "osu!stable"
+        /// </summary>
+        public static LocalisableString ResultsStyleStable => new TranslatableString(getKey(@"results_style_stable"), @"osu!stable");
+
+        /// <summary>
+        /// "Rev 11 (community design)"
+        /// </summary>
+        public static LocalisableString ResultsStyleRev11 => new TranslatableString(getKey(@"results_style_rev11"), @"Rev 11 (community design)");
+
+        /// <summary>
+        /// "Spotlight (map in the ring)"
+        /// </summary>
+        public static LocalisableString ResultsStyleSpotlight => new TranslatableString(getKey(@"results_style_spotlight"), @"Spotlight (map in the ring)");
+
+        /// <summary>
+        /// "Interface theme"
+        /// </summary>
+        public static LocalisableString InterfaceThemeHeader => new TranslatableString(getKey(@"interface_theme_header"), @"Interface theme"); // TumThai
+
+        /// <summary>
+        /// "Changes the HUD, song select and results to look like another osu! client."
+        /// </summary>
+        public static LocalisableString InterfaceThemeDescription => new TranslatableString(getKey(@"interface_theme_description"), @"Changes the HUD, song select and results to look like another osu! client."); // TumThai
+
+        /// <summary>
+        /// "TumThai"
+        /// </summary>
+        public static LocalisableString ThemeTumThai => new TranslatableString(getKey(@"theme_tum_thai"), @"TumThai"); // TumThai
+
+        /// <summary>
+        /// "osu!stable"
+        /// </summary>
+        public static LocalisableString ThemeOsuStable => new TranslatableString(getKey(@"theme_osu_stable"), @"osu!stable"); // TumThai
+
+        // TumThai: the results screen setting.
+        /// <summary>
+        /// "Results"
+        /// </summary>
+        public static LocalisableString ResultsHeader => new TranslatableString(getKey(@"results_header"), @"Results");
+
+        /// <summary>
+        /// "osu!droid"
+        /// </summary>
+        public static LocalisableString ThemeOsuDroid => new TranslatableString(getKey(@"theme_osu_droid"), @"osu!droid"); // TumThai
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

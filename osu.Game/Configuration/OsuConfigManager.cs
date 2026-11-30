@@ -292,6 +292,9 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.PMFriendsOnly, false);
             SetDefault(OsuSetting.DroidByDefault, false); // TumThai: touch devices, asked in first-run setup
             SetDefault(OsuSetting.SetupVersionSeen, 0); // TumThai: which first-run setup steps this player has been offered
+            // TumThai: the default look, and the results screen.
+            SetDefault(OsuSetting.InterfaceTheme, InterfaceTheme.TumThai);
+            SetDefault(OsuSetting.ResultsScreenStyle, ResultsScreenStyle.Auto);
         }
 
         protected override bool CheckLookupContainsPrivateInformation(OsuSetting lookup)
@@ -597,5 +600,11 @@ namespace osu.Game.Configuration
         /// setup, or being told once about steps an update added).
         /// </summary>
         SetupVersionSeen,
+
+        /// <summary>
+        /// TumThai: the look of the interface (HUD, song select listing and results screen).
+        /// </summary>
+        InterfaceTheme,
+        ResultsScreenStyle,
     }
 }
