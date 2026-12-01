@@ -54,7 +54,7 @@ namespace osu.Game.Utils
         private const string pending_suffix = @".json";
         private const string sent_suffix = @".sent.json";
 
-        private static readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        private static readonly HttpClient http = new HttpClient(Online.TumThaiCertificatePins.CreateHandler()) { Timeout = TimeSpan.FromSeconds(15) };
 
         private readonly OsuGame game;
         private readonly Storage? storage;

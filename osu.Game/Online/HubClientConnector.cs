@@ -60,6 +60,10 @@ namespace osu.Game.Online
                         options.Proxy = HttpClient.DefaultProxy;
 
                     options.AccessTokenProvider = () => Task.FromResult<string?>(API.AccessToken);
+                    // TumThai: somtum.fun's hosts only with their own certificates (TumThaiCertificatePins).
+                    options.HttpMessageHandlerFactory = TumThaiCertificatePins.Apply;
+                    options.WebSocketConfiguration = socket => socket.RemoteCertificateValidationCallback =
+                        (_, certificate, chain, errors) => TumThaiCertificatePins.Check(new Uri(endpoint).Host, certificate, chain, errors);
                     options.Headers.Add(VERSION_HASH_HEADER, versionHash);
                     options.Headers.Add(CLIENT_SESSION_ID_HEADER, API.SessionIdentifier.ToString());
                 });
