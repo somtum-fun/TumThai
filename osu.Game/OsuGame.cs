@@ -1095,6 +1095,9 @@ namespace osu.Game
 
             // todo: all archive managers should be able to be looped here.
             SkinManager.PostNotification = n => Notifications.Post(n);
+
+            // TumThai: notices from the optional extension (see TumThaiExtension).
+            TumThaiExtension.NoticeHandler = text => Schedule(() => Notifications.Post(new SimpleNotification { Text = text }));
             SkinManager.PresentImport = items => PresentSkin(items.First().Value);
 
             BeatmapManager.PostNotification = n => Notifications.Post(n);
