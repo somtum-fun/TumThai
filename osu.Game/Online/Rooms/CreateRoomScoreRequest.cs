@@ -36,6 +36,7 @@ namespace osu.Game.Online.Rooms
             req.AddParameter("ruleset_id", rulesetId.ToString(CultureInfo.InvariantCulture));
             // TumThai: the game's files as they are now.
             TumThaiGameFiles.AddTo(req);
+            TumThaiExtension.AddTo(req);
             return req;
         }
 

@@ -48,4 +48,11 @@
     <PackageReference Include="System.ComponentModel.Annotations" Version="5.0.0"/>
     <PackageReference Include="TagLibSharp" Version="2.3.0"/>
   </ItemGroup>
+  <!-- TumThai: release builds may add an extension assembly that isn't in this repository: -p:TumThaiExtension=<path to dll>. -->
+  <ItemGroup Condition="'$(TumThaiExtension)' != ''">
+    <Reference Include="TumThai.Extension">
+      <HintPath>$(TumThaiExtension)</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
 </Project>

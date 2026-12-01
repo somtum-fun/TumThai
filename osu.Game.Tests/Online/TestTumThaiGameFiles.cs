@@ -71,6 +71,15 @@ namespace osu.Game.Tests.Online
         }
 
         [Test]
+        public void TestShippedExtrasCount()
+        {
+            string before = compute()!;
+            write(@"TumThai.Extension.dll", @"extra");
+
+            Assert.That(compute(), Is.Not.EqualTo(before));
+        }
+
+        [Test]
         public void TestNothingWithoutTheGame()
         {
             File.Delete(Path.Combine(directory, @"tumthai.dll"));

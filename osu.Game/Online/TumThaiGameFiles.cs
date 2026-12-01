@@ -16,7 +16,8 @@ namespace osu.Game.Online
     /// <summary>
     /// TumThai: one digest over the game's own files, so a TomYum server can tell a release as it was shipped from one
     /// whose files were changed. The files are the ones next to the game: every <c>osu*.dll</c> (the game, its rulesets,
-    /// the framework), the game's own <c>tumthai.dll</c> and its <c>.runtimeconfig.json</c> and <c>.deps.json</c>. Each
+    /// the framework), the game's own <c>tumthai.dll</c>, any <c>tumthai.*.dll</c> shipped with it, and its
+    /// <c>.runtimeconfig.json</c> and <c>.deps.json</c>. Each
     /// is hashed (SHA-256) into a line <c>name:hash</c>; the lines, sorted, are hashed again. A game file that was loaded
     /// from somewhere else (a copy with the same name) adds a <c>loaded/</c> line, so it changes the digest too.
     /// scripts/tumthai-files.py works the same out for each release, from its published files.
@@ -145,6 +146,9 @@ namespace osu.Game.Online
         public static bool IsGameFile(string name, string entryName)
         {
             if (name.StartsWith(@"osu", StringComparison.OrdinalIgnoreCase) && name.EndsWith(@".dll", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (name.StartsWith(entryName + @".", StringComparison.OrdinalIgnoreCase) && name.EndsWith(@".dll", StringComparison.OrdinalIgnoreCase))
                 return true;
 
             return string.Equals(name, entryName + @".dll", StringComparison.OrdinalIgnoreCase)
