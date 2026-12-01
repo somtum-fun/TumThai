@@ -47,6 +47,7 @@ namespace osu.Game.Online.Solo
                 req.AddParameter("ruleset_hash", rulesetHash);
             // TumThai: the game's files as they are now.
             TumThaiGameFiles.AddTo(req);
+            TumThaiExtension.AddTo(req);
             return req;
         }
 
