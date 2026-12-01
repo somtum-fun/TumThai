@@ -45,6 +45,8 @@ namespace osu.Game.Online.Solo
                 req.AddParameter("mods", string.Join(',', modAcronyms.Where(a => !string.IsNullOrEmpty(a))));
             if (rulesetHash != null)
                 req.AddParameter("ruleset_hash", rulesetHash);
+            // TumThai: the game's files as they are now.
+            TumThaiGameFiles.AddTo(req);
             return req;
         }
 
