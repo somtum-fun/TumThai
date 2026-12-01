@@ -34,7 +34,7 @@ namespace osu.Game.Online
         private const string update_suffix = @".update";
         private const string delete_suffix = @".delete";
 
-        private static readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+        private static readonly HttpClient http = new HttpClient(TumThaiCertificatePins.CreateHandler()) { Timeout = TimeSpan.FromMinutes(2) };
 
         /// <summary>The rulesets the server ranks (empty until read, or when it has none).</summary>
         public IBindableList<APISomtumCustomRuleset> Available => available;
