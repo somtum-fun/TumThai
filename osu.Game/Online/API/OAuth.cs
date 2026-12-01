@@ -212,6 +212,8 @@ namespace osu.Game.Online.API
 
                 // TumThai: a TomYum server checks the machine at sign-in, as osu!(stable)'s login does.
                 TumThaiClient.AddTo(this);
+                if (TumThaiClient.IsTomYumServer && TumThaiGameFiles.AtStartup() is string files)
+                    AddHeader(TumThaiGameFiles.HEADER, files);
 
                 base.PrePerform();
             }
