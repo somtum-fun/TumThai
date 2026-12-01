@@ -25,6 +25,46 @@ namespace osu.Game.Online
         private static Func<string?>? scoreValue;
         private static bool started;
 
+        /// <summary>The most notices an extension may show in one launch.</summary>
+        private const int max_notices = 3;
+
+        private static readonly System.Collections.Concurrent.ConcurrentQueue<string> pendingNotices = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        private static Action<string>? noticeHandler;
+        private static int noticesShown;
+
+        /// <summary>Where the extension's notices go (set by the game once its notifications are up). Earlier ones wait.</summary>
+        public static Action<string>? NoticeHandler
+        {
+            set
+            {
+                noticeHandler = value;
+                flushNotices();
+            }
+        }
+
+        private static void notice(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text) || text.Length > 400)
+                return;
+
+            pendingNotices.Enqueue(text);
+            flushNotices();
+        }
+
+        private static void flushNotices()
+        {
+            if (noticeHandler is not Action<string> handler)
+                return;
+
+            while (pendingNotices.TryDequeue(out string? text))
+            {
+                if (System.Threading.Interlocked.Increment(ref noticesShown) > max_notices)
+                    return;
+
+                handler(text);
+            }
+        }
+
         /// <summary>Starts the extension, if this build has one. Call once the API exists.</summary>
         public static void Start(IAPIProvider api)
         {
@@ -62,6 +102,7 @@ namespace osu.Game.Online
                     [@"user"] = (Func<long?>)(() => api.State.Value == APIState.Online && api.LocalUser.Value.Id > 1 ? api.LocalUser.Value.Id : null),
                     [@"handler"] = (Func<HttpMessageHandler>)(() => TumThaiCertificatePins.CreateHandler()),
                     [@"files"] = (Func<string?>)TumThaiGameFiles.AtStartup,
+                    [@"notify"] = (Action<string>)notice,
                 };
 
                 if (start.Invoke(null, new object[] { host }) is IReadOnlyDictionary<string, object> returned
