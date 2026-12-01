@@ -9,6 +9,7 @@ using osu.Framework.Extensions;
 using osu.Framework.Graphics.Sprites;
 using osu.Game.Configuration;
 using osu.Game.Database;
+using osu.Game.Database.LazerShare;
 using osu.Game.Localisation;
 using osu.Game.Overlays.FirstRunSetup;
 using osu.Game.Overlays.Notifications;
@@ -25,17 +26,24 @@ namespace osu.Game.Overlays
         /// TumThai: goes up by one in a release that adds setup steps. Players who already finished setup are then told once
         /// (<see cref="OsuSetting.SetupVersionSeen"/>), and can open just the new steps.
         /// </summary>
-        public const int SETUP_VERSION = 2;
+        public const int SETUP_VERSION = 3;
 
         /// <summary>
         /// TumThai's own steps: the <see cref="SETUP_VERSION"/> that added each, and whether this device gets it.
         /// </summary>
-        private static readonly (Type Step, int AddedIn, Func<bool> Available)[] tumthai_steps =
+        private (Type Step, int AddedIn, Func<bool> Available)[] tumthaiSteps => new (Type, int, Func<bool>)[]
         {
             (typeof(ScreenDroid), 1, () => ScreenDroid.IsAvailable),
             (typeof(ScreenTheme), 2, () => true),
             (typeof(ScreenResultsStyle), 2, () => true),
+            (typeof(ScreenLazerShare), 3, lazerShareAvailable),
         };
+
+        [Resolved]
+        private LazerShareRunner? lazerShare { get; set; }
+
+        // osu!lazer is on this computer (computers only).
+        private bool lazerShareAvailable() => lazerShare?.FindInstall() != null;
 
         private LegacyImportManager? legacyImportManager;
         private readonly Bindable<int> setupVersionSeen = new Bindable<int>();
@@ -107,6 +115,9 @@ namespace osu.Game.Overlays
             AddStep<ScreenTheme>();
             AddStep<ScreenResultsStyle>();
             AddStep<ScreenBeatmaps>();
+            // TumThai: share osu!lazer's beatmaps and skins, beside importing osu!stable's.
+            if (lazerShareAvailable())
+                AddStep<ScreenLazerShare>();
             if (legacyImportManager?.SupportsImportFromStable == true)
                 AddStep<ScreenImportFromStable>();
             AddStep<ScreenBehaviour>();
@@ -118,7 +129,7 @@ namespace osu.Game.Overlays
         private void announceNewSteps()
         {
             int seen = setupVersionSeen.Value;
-            var newSteps = tumthai_steps.Where(s => s.AddedIn > seen && s.Available()).Select(s => s.Step).ToArray();
+            var newSteps = tumthaiSteps.Where(s => s.AddedIn > seen && s.Available()).Select(s => s.Step).ToArray();
 
             // Once, whether or not anything applies to this device (a computer gets no osu!droid step).
             setupVersionSeen.Value = SETUP_VERSION;

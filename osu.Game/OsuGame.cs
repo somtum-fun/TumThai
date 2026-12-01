@@ -39,6 +39,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Collections;
 using osu.Game.Configuration;
 using osu.Game.Database;
+using osu.Game.Database.LazerShare;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
@@ -1243,6 +1244,8 @@ namespace osu.Game
             loadComponentSingleFile(CreateUpdateManager(), Add, true);
 
             // overlay elements
+            // TumThai: sharing osu!lazer's beatmaps and skins (cached before first-run setup, which offers it).
+            loadComponentSingleFile(new LazerShareRunner(Dependencies.Get<RealmAccess>(), Host, Storage, LocalConfig, API, Notifications), Add, true);
             loadComponentSingleFile(FirstRunOverlay = new FirstRunSetupOverlay(), footerBasedOverlayContent.Add, true);
             loadComponentSingleFile(new ManageCollectionsDialog(), overlayContent.Add, true);
             // TumThai: Settings > General > Custom rulesets opens it.

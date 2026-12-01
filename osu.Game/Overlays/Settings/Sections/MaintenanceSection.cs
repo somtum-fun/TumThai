@@ -30,6 +30,10 @@ namespace osu.Game.Overlays.Settings.Sections
                 new ScoreSettings(),
                 new ModPresetSettings()
             };
+
+            // TumThai: sharing osu!lazer's beatmaps and skins (computers only).
+            if (Database.LazerShare.LazerShareRunner.Supported)
+                Add(new LazerShareSettings());
         }
     }
 }

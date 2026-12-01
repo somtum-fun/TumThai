@@ -146,6 +146,11 @@ We recommend you give the new defaults a try, but if you'd like to have things f
         public static LocalisableString ResultsAutoNote => new TranslatableString(getKey(@"tumthai_results_auto_note"),
             @"Automatic: osu!stable's results with the osu!stable theme, osu!lazer's otherwise.");
 
+        /// <summary>
+        /// "Share with osu!lazer"
+        /// </summary>
+        public static LocalisableString LazerShare => new TranslatableString(getKey(@"tumthai_lazer_share"), @"Share with osu!lazer");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

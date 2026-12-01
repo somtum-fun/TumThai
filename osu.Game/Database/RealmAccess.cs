@@ -810,6 +810,22 @@ namespace osu.Game.Database
             }
         }
 
+        /// <summary>
+        /// TumThai: opens another realm file in this storage (a copy of osu!lazer's database) with this schema.
+        /// An older file is migrated (so it must not be opened read-only); a newer one throws ("Provided schema version ...").
+        /// </summary>
+        internal Realm OpenOtherFile(string filename, bool readOnly)
+        {
+            var configuration = getConfiguration(filename);
+            configuration.IsReadOnly = readOnly;
+            return Realm.GetInstance(configuration);
+        }
+
+        /// <summary>
+        /// TumThai: the schema version this build's database uses.
+        /// </summary>
+        internal static ulong SchemaVersion => schema_version;
+
         private RealmConfiguration getConfiguration(string? filename = null)
         {
             // This is currently the only usage of temporary files at the osu! side.
