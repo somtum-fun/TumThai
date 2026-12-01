@@ -9,6 +9,17 @@
     <ApplicationVersion Condition=" '$(ApplicationVersion)' == '' ">1</ApplicationVersion>
     <ApplicationDisplayVersion Condition=" '$(ApplicationDisplayVersion)' == '' ">$(Version)</ApplicationDisplayVersion>
   </PropertyGroup>
+  <!-- TumThai: the release is fun.somtum.tumthai. Never change it: it's how phones find the release's updates.
+       TumThai Dev (-p:SomtumServer=dev) is its own app, fun.somtum.tumthai.dev, so it installs beside the release
+       (its file provider follows the id: two apps can't share one). -->
+  <PropertyGroup>
+    <ApplicationId>fun.somtum.tumthai</ApplicationId>
+    <AndroidManifestPlaceholders>tumthaiLabel=TumThai</AndroidManifestPlaceholders>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SomtumServer)' == 'dev'">
+    <ApplicationId>fun.somtum.tumthai.dev</ApplicationId>
+    <AndroidManifestPlaceholders>tumthaiLabel=TumThai Dev</AndroidManifestPlaceholders>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\osu.Game.Rulesets.Catch\osu.Game.Rulesets.Catch.csproj" />
     <ProjectReference Include="..\osu.Game.Rulesets.Mania\osu.Game.Rulesets.Mania.csproj" />
