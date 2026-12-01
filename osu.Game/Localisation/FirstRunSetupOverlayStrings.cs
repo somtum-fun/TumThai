@@ -146,6 +146,11 @@ We recommend you give the new defaults a try, but if you'd like to have things f
         public static LocalisableString NewSetupOptions(string names) => new TranslatableString(getKey(@"tumthai_new_setup_options"),
             @"This update added setup options: {0}. Click to set them up.", names);
 
+        /// <summary>
+        /// "Share with osu!lazer"
+        /// </summary>
+        public static LocalisableString LazerShare => new TranslatableString(getKey(@"tumthai_lazer_share"), @"Share with osu!lazer");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

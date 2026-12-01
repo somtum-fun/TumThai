@@ -308,6 +308,11 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.ResultsScreenStyle, ResultsScreenStyle.Auto); // TumThai
             SetDefault(OsuSetting.DroidByDefault, false); // TumThai: touch devices, asked in first-run setup
             SetDefault(OsuSetting.SetupVersionSeen, 0); // TumThai: which first-run setup steps this player has been offered
+            // TumThai: sharing osu!lazer's beatmaps and skins (LazerShareManager).
+            SetDefault(OsuSetting.LazerShareFolder, string.Empty);
+            SetDefault(OsuSetting.LazerShareKeepInSync, false);
+            SetDefault(OsuSetting.LazerShareMarker, string.Empty);
+            SetDefault(OsuSetting.LazerShareSkinsSeen, string.Empty);
         }
 
         protected override bool CheckLookupContainsPrivateInformation(OsuSetting lookup)
@@ -645,6 +650,26 @@ namespace osu.Game.Configuration
         /// setup, or being told once about steps an update added).
         /// </summary>
         SetupVersionSeen,
+
+        /// <summary>
+        /// TumThai: the osu!lazer folder whose beatmaps and skins are shared (empty: the one found by itself).
+        /// </summary>
+        LazerShareFolder,
+
+        /// <summary>
+        /// TumThai: bring over what's new in osu!lazer at every start.
+        /// </summary>
+        LazerShareKeepInSync,
+
+        /// <summary>
+        /// TumThai: the newest osu!lazer beatmap set already seen (Unix ms), so only newer ones are brought over.
+        /// </summary>
+        LazerShareMarker,
+
+        /// <summary>
+        /// TumThai: osu!lazer skins already brought over (ids), so one deleted in TumThai isn't brought back.
+        /// </summary>
+        LazerShareSkinsSeen,
 
         CustomWebsiteUrl,
         CustomClientId,

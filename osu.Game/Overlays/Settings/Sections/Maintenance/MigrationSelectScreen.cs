@@ -28,6 +28,9 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
         [Resolved(canBeNull: true)]
         private IDialogOverlay dialogOverlay { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private Database.LazerShare.LazerShareRunner lazerShare { get; set; }
+
         protected override DirectoryInfo InitialPath => new DirectoryInfo(storage.GetFullPath(string.Empty)).Parent;
 
         public override bool AllowExternalScreenChange => false;
@@ -40,6 +43,22 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
 
         protected override void OnSelection(DirectoryInfo directory)
         {
+            // TumThai: never osu!lazer's own folder (both games would write to one database). Offer sharing instead.
+            if (lazerShare?.IsLazerFolder(directory.FullName) == true)
+            {
+                dialogOverlay?.Push(new LazerFolderDialog(() =>
+                {
+                    var install = Database.LazerShare.LazerInstall.FromFolder(directory.FullName);
+
+                    if (install != null)
+                        lazerShare.Start(install);
+
+                    this.Exit();
+                }));
+
+                return;
+            }
+
             var target = directory;
 
             try
@@ -79,5 +98,27 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
         }
 
         protected virtual void BeginMigration(DirectoryInfo target) => this.Push(new MigrationRunScreen(target));
+
+        private partial class LazerFolderDialog : PopupDialog
+        {
+            public LazerFolderDialog(Action setUpSharing)
+            {
+                HeaderText = @"That's osu!lazer's folder";
+                BodyText = @"TumThai keeps its own folder, but can share osu!lazer's beatmaps and skins without using extra space.";
+                Icon = osu.Framework.Graphics.Sprites.FontAwesome.Solid.ExclamationTriangle;
+                Buttons = new PopupDialogButton[]
+                {
+                    new PopupDialogOkButton
+                    {
+                        Text = @"Set up sharing",
+                        Action = setUpSharing,
+                    },
+                    new PopupDialogCancelButton
+                    {
+                        Text = @"Pick another folder",
+                    },
+                };
+            }
+        }
     }
 }
