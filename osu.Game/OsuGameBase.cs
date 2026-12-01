@@ -293,7 +293,7 @@ namespace osu.Game
             // TumThai: before anything loads an image from a beatmap or skin.
             ImageFormatRestrictions.Apply();
 
-            // TumThai: somtum.fun's hosts only with their own certificates, before the first web request.
+            // TumThai: somtum.fun's API host only with its own certificate, before the first web request.
             TumThaiCertificatePins.InstallInFramework();
 
             allowableExceptions = UnhandledExceptionsBeforeCrash;

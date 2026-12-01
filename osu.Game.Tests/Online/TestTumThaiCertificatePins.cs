@@ -48,8 +48,10 @@ namespace osu.Game.Tests.Online
             + "-----END CERTIFICATE-----\n";
 
         [TestCase(@"osu.somtum.fun", true)]
-        [TestCase(@"somtum.fun", true)]
-        [TestCase(@"spectator.blueskychan.dev", true)]
+        [TestCase(@"osu.blueskychan.dev", true)]
+        [TestCase(@"somtum.fun", false)]
+        [TestCase(@"spectator.blueskychan.dev", false)]
+        [TestCase(@"a.somtum.fun", false)]
         [TestCase(@"OSU.SOMTUM.FUN.", true)]
         [TestCase(@"notsomtum.fun", false)]
         [TestCase(@"somtum.fun.example.com", false)]

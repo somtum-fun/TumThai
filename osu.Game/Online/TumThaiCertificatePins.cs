@@ -16,7 +16,7 @@ using osu.Framework.Logging;
 namespace osu.Game.Online
 {
     /// <summary>
-    /// TumThai: somtum.fun's own hosts (and the development server's) are only trusted with a certificate that chains to
+    /// TumThai: somtum.fun's API host (and the development server's) is only trusted with a certificate that chains to
     /// one of a few certificate authorities, by their public keys (SPKI SHA-256). A proxy that reads or edits the game's
     /// traffic (with its own root certificate installed on the machine) is refused there, even though the machine trusts it.
     /// <para>
@@ -24,12 +24,13 @@ namespace osu.Game.Online
     /// Encrypt, Google Trust Services and SSL.com at any time, and Let's Encrypt rotates its intermediates. Every one of
     /// them stays pinned so a switch can't lock an old build out. The normal certificate checks still apply first.
     /// </para>
-    /// Other servers (a private server profile) aren't pinned.
+    /// Only the API host (sign-in, scores, the account's requests) is pinned; downloads, avatars, spectating and other
+    /// servers (a private server profile) aren't.
     /// </summary>
     public static class TumThaiCertificatePins
     {
-        /// <summary>The pinned domains (and every subdomain).</summary>
-        public static readonly IReadOnlyList<string> DOMAINS = new[] { @"somtum.fun", @"blueskychan.dev" };
+        /// <summary>The pinned hosts.</summary>
+        public static readonly IReadOnlyList<string> HOSTS = new[] { @"osu.somtum.fun", @"osu.blueskychan.dev" };
 
         /// <summary>SPKI SHA-256 (base64) of the pinned authorities.</summary>
         public static readonly IReadOnlySet<string> PINS = new HashSet<string>
@@ -55,14 +56,14 @@ namespace osu.Game.Online
 
         private static readonly ConcurrentDictionary<string, bool> reported = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>Whether <paramref name="host"/> is one of the pinned domains or under one.</summary>
+        /// <summary>Whether <paramref name="host"/> is one of the pinned hosts.</summary>
         public static bool IsPinnedHost(string? host)
         {
             if (string.IsNullOrEmpty(host))
                 return false;
 
             host = host.TrimEnd('.');
-            return DOMAINS.Any(d => host.Equals(d, StringComparison.OrdinalIgnoreCase) || host.EndsWith(@"." + d, StringComparison.OrdinalIgnoreCase));
+            return HOSTS.Any(h => host.Equals(h, StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>The certificate's SPKI SHA-256, base64.</summary>
@@ -128,7 +129,7 @@ namespace osu.Game.Online
         private static bool installed;
 
         /// <summary>
-        /// Pins the framework's web requests (every API call, download and avatar). osu!framework makes them through one
+        /// Gives the framework's web requests the check (it pins only the API host). osu!framework makes them through one
         /// static client of its own with no setting for this, so its handler is found by reflection and given the check
         /// before the first request. Returns whether that worked; call it as early as possible.
         /// </summary>
