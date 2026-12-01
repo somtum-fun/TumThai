@@ -383,9 +383,14 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  # A GitHub Release for a pushed tag: a second place to download TumThai (the game still updates from dl.somtum.fun, the
+  # launcher's source). Off until the repository variable TUMTHAI_GITHUB_RELEASES is "on" (Settings -> Secrets and
+  # variables -> Actions -> Variables), so a tag pushed before then builds without publishing anything. TumThai!Next
+  # (a -next version) is marked as a pre-release. Only what players download is attached: no update-feed files, and
+  # never an APK signed with a throwaway key (without the ANDROID_* secrets the release has no APK).
   release:
     name: GitHub Release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.TUMTHAI_GITHUB_RELEASES == 'on'
     needs: [ version, windows, linux, macos, android ]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -393,6 +398,7 @@ jobs:
       contents: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
+      SERVER_PROP: ${{ needs.version.outputs.server_prop }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@v8
@@ -401,7 +407,44 @@ jobs:
           merge-multiple: true
 
       - name: Create the release
+        shell: bash
         run: |
-          ls -la artifacts
-          gh release create "$GITHUB_REF_NAME" artifacts/* --repo "$GITHUB_REPOSITORY" --title "TumThai $VERSION" \
-            --notes "TumThai $VERSION. Windows: Setup.exe (or the Portable zip). Linux: the AppImage. macOS: the zip for your Mac (osx-arm64 = Apple Silicon, osx-x64 = Intel), unsigned: open it with right-click -> Open the first time, or run xattr -dr com.apple.quarantine on TumThai.app. Android: the .apk."
+          # somtum.fun's builds only: a development-server build never goes on the public page.
+          if [[ -n "$SERVER_PROP" ]]; then
+            echo "::error::not a somtum.fun build ($SERVER_PROP)"; exit 1
+          fi
+          mkdir -p public
+          shopt -s nullglob
+          for f in artifacts/*-win-Setup.exe artifacts/*-win-Portable.zip artifacts/*.AppImage \
+                   artifacts/*-osx-arm64.zip artifacts/*-osx-x64.zip artifacts/*.apk; do
+            case "$f" in
+              *-debugkey.apk|*-Portable.zip) [[ "$f" == *-win-Portable.zip ]] || continue ;;
+            esac
+            cp "$f" public/
+          done
+          ls -la public
+          [[ -n "$(ls public)" ]] || { echo "::error::nothing to publish"; exit 1; }
+          (cd public && sha256sum * > SHA256SUMS.txt)
+
+          if [[ "$VERSION" == *-next ]]; then
+            NAME='TumThai!Next'; PRE=(--prerelease)
+            ABOUT='TumThai!Next follows osu!lazer'"'"'s development branch: newer, and less tested than TumThai.'
+          else
+            NAME='TumThai'; PRE=(--latest)
+            ABOUT='TumThai is the osu!lazer client for somtum.fun.'
+          fi
+          cat > notes.md <<NOTES
+          $NAME $VERSION. $ABOUT
+
+          The easiest way to install and keep it up to date is the launcher or the download page on https://osu.somtum.fun/home/download.
+          Installed copies update themselves from dl.somtum.fun; these files are the same builds.
+
+          - **Windows**: the Setup.exe (or the Portable zip).
+          - **Linux**: the AppImage (x86_64, or aarch64 for ARM).
+          - **macOS**: the zip for your Mac (osx-arm64 = Apple Silicon, osx-x64 = Intel). It isn't signed by Apple: open it with right-click -> Open the first time.
+          - **Android**: the .apk, when there is one here; otherwise use the download page.
+
+          SHA256SUMS.txt lists the files' checksums.
+          NOTES
+          gh release create "$GITHUB_REF_NAME" public/* --repo "$GITHUB_REPOSITORY" --title "$NAME $VERSION" \
+            --notes-file notes.md "${PRE[@]}"
