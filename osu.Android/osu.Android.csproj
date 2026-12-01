@@ -30,4 +30,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Essentials" Version="8.0.3" />
   </ItemGroup>
+  <!-- TumThai: an optional extension assembly (see osu.Game.csproj) is only loaded by name, so the trimmer must keep it. -->
+  <ItemGroup Condition="'$(TumThaiExtension)' != ''">
+    <TrimmerRootAssembly Include="TumThai.Extension" />
+  </ItemGroup>
 </Project>
