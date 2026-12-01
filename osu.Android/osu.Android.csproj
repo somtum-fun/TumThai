@@ -34,4 +34,12 @@
   <ItemGroup Condition="'$(TumThaiExtension)' != ''">
     <TrimmerRootAssembly Include="TumThai.Extension" />
   </ItemGroup>
+  <!-- TumThai: the optional extension assembly (see osu.Game.csproj) is referenced here too, so it lands in the app's output
+       and its deps.json, where loading it by name finds it. -->
+  <ItemGroup Condition="'$(TumThaiExtension)' != ''">
+    <Reference Include="TumThai.Extension">
+      <HintPath>$(TumThaiExtension)</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
 </Project>
