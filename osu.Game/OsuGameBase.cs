@@ -82,6 +82,8 @@ namespace osu.Game
         public const string GAME_NAME = "TumThai (development)";
 #elif SOMTUM_DEV
         public const string GAME_NAME = "TumThai Dev";
+#elif SOMTUM_FD
+        public const string GAME_NAME = "TumThai Freedomdive";
 #else
         public const string GAME_NAME = "TumThai";
 #endif
