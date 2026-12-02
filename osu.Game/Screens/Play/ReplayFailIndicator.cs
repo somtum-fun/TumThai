@@ -164,10 +164,16 @@ namespace osu.Game.Screens.Play
 
         protected override void Dispose(bool isDisposing)
         {
-            failSample.Stop();
-            failSample.Dispose();
-            track.RemoveAdjustment(AdjustableProperty.Frequency, trackFreq);
-            track.RemoveAdjustment(AdjustableProperty.Volume, volumeAdjustment);
+            // can be disposed without ever having loaded (e.g. an unconsumed player being disposed by PlayerLoader),
+            // in which case none of the fields below were assigned and no adjustments were added to the track.
+            if (LoadState >= LoadState.Ready)
+            {
+                failSample.Stop();
+                failSample.Dispose();
+                track.RemoveAdjustment(AdjustableProperty.Frequency, trackFreq);
+                track.RemoveAdjustment(AdjustableProperty.Volume, volumeAdjustment);
+            }
+
             base.Dispose(isDisposing);
         }
     }
