@@ -27,6 +27,10 @@ namespace osu.Desktop
         // TumThai Dev keeps its own data folder (and single-instance channel), apart from TumThai's.
         private const string base_game_name = @"TumThaiDev";
         private const string old_base_game_name = @"osu-tumthai-dev";
+#elif SOMTUM_FD
+        // TumThai Freedomdive keeps its own data folder too, apart from TumThai's and TumThai Dev's.
+        private const string base_game_name = @"TumThaiFreedomdive";
+        private const string old_base_game_name = @"osu-tumthai-freedomdive";
 #else
         private const string base_game_name = @"TumThai";
         private const string old_base_game_name = @"osu-tumthai";
@@ -224,7 +228,7 @@ namespace osu.Desktop
         private static void configureWindows(VelopackApp app)
         {
             // TumThai Dev leaves osu:// links and .osz/.osr files to TumThai.
-#if !SOMTUM_DEV
+#if !SOMTUM_DEV && !SOMTUM_FD
             app.OnFirstRun(_ => WindowsAssociationManager.InstallAssociations());
             app.OnAfterUpdateFastCallback(_ => WindowsAssociationManager.UpdateAssociations());
             app.OnBeforeUninstallFastCallback(_ => WindowsAssociationManager.UninstallAssociations());

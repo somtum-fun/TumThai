@@ -11,9 +11,13 @@
     <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
   </PropertyGroup>
   <!-- TumThai: `-p:SomtumServer=dev` builds TumThai Dev, for the development server (blueskychan.dev): its own
-       hosts, name, data folder and update feed, so it installs next to TumThai without either touching the other. -->
+       hosts, name, data folder and update feed, so it installs next to TumThai without either touching the other.
+       `-p:SomtumServer=fd` is a further flavour (freedomdive.dev) with its own hosts, name, data folder and feed. -->
   <PropertyGroup Condition="'$(SomtumServer)' == 'dev'">
     <DefineConstants>$(DefineConstants);SOMTUM_DEV</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SomtumServer)' == 'fd'">
+    <DefineConstants>$(DefineConstants);SOMTUM_FD</DefineConstants>
   </PropertyGroup>
   <PropertyGroup>
     <ApplicationManifest>$(MSBuildThisFileDirectory)app.manifest</ApplicationManifest>

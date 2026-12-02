@@ -18,6 +18,11 @@
     <Title>TumThai Dev</Title>
     <Product>TumThai Dev</Product>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(SomtumServer)' == 'fd'">
+    <AssemblyTitle>TumThai!Next Freedomdive</AssemblyTitle>
+    <Title>TumThai!Next Freedomdive</Title>
+    <Product>TumThai!Next Freedomdive</Product>
+  </PropertyGroup>
 
   <!-- Required for deployment. -->
   <PropertyGroup Condition="'$(Configuration)'=='Release'">

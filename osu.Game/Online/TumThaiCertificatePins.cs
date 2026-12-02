@@ -30,7 +30,7 @@ namespace osu.Game.Online
     public static class TumThaiCertificatePins
     {
         /// <summary>The pinned hosts.</summary>
-        public static readonly IReadOnlyList<string> HOSTS = new[] { @"osu.somtum.fun", @"osu.blueskychan.dev" };
+        public static readonly IReadOnlyList<string> HOSTS = new[] { @"osu.somtum.fun", @"osu.blueskychan.dev", @"osu.freedomdive.dev" };
 
         /// <summary>SPKI SHA-256 (base64) of the pinned authorities.</summary>
         public static readonly IReadOnlySet<string> PINS = new HashSet<string>

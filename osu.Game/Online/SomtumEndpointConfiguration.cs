@@ -17,6 +17,8 @@ namespace osu.Game.Online
         /// </summary>
 #if SOMTUM_DEV
         public const string API_HOST = @"osu.blueskychan.dev";
+#elif SOMTUM_FD
+        public const string API_HOST = @"osu.freedomdive.dev";
 #else
         public const string API_HOST = @"osu.somtum.fun";
 #endif
@@ -27,6 +29,8 @@ namespace osu.Game.Online
         /// </summary>
 #if SOMTUM_DEV
         public const string SPECTATOR_HOST = @"spectator.blueskychan.dev";
+#elif SOMTUM_FD
+        public const string SPECTATOR_HOST = @"spectator.freedomdive.dev";
 #else
         public const string SPECTATOR_HOST = @"spectator.somtum.fun";
 #endif
@@ -37,6 +41,8 @@ namespace osu.Game.Online
         /// </summary>
 #if SOMTUM_DEV
         public const string AVATAR_HOST = @"a.blueskychan.dev";
+#elif SOMTUM_FD
+        public const string AVATAR_HOST = @"a.freedomdive.dev";
 #else
         public const string AVATAR_HOST = @"a.somtum.fun";
 #endif
@@ -46,6 +52,8 @@ namespace osu.Game.Online
         /// </summary>
 #if SOMTUM_DEV
         public const string UPDATE_URL = @"https://dl.blueskychan.dev/lazer/releases";
+#elif SOMTUM_FD
+        public const string UPDATE_URL = @"https://dl.freedomdive.dev/lazer/releases";
 #else
         public const string UPDATE_URL = @"https://dl.somtum.fun/lazer/releases";
 #endif
@@ -55,6 +63,8 @@ namespace osu.Game.Online
         /// </summary>
 #if SOMTUM_DEV
         public const string MANIFEST_URL = @"https://dl.blueskychan.dev/manifest.json";
+#elif SOMTUM_FD
+        public const string MANIFEST_URL = @"https://dl.freedomdive.dev/manifest.json";
 #else
         public const string MANIFEST_URL = @"https://dl.somtum.fun/manifest.json";
 #endif
