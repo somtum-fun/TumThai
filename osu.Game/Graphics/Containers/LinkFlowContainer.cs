@@ -85,6 +85,11 @@ namespace osu.Game.Graphics.Containers
         public void AddUserLink(IUser user, Action<SpriteText> creationParameters = null)
             => createLink(CreateChunkFor(user.Username, true, CreateSpriteText, creationParameters), new LinkDetails(LinkAction.OpenUserProfile, user), ContextMenuStrings.ViewProfile);
 
+        /// <summary>TumThai: a beatmap's mapper (see <see cref="MapperLinks"/>).</summary>
+        public void AddMapperLink(IUser mapper, Action<SpriteText> creationParameters = null)
+            => createLink(CreateChunkFor(mapper.Username, true, CreateSpriteText, creationParameters), MapperLinks.For(mapper),
+                MapperLinks.HasLocalAccount(mapper) ? ContextMenuStrings.ViewProfile : "View osu! profile");
+
         private void createLink(ITextPart textPart, LinkDetails link, LocalisableString tooltipText, Action action = null)
         {
             Action onClickAction = () =>
