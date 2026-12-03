@@ -22,7 +22,7 @@ namespace osu.Game.Online
 
         /// <summary>
         /// The operating system's id for this machine (Windows: <c>MachineGuid</c>, Linux: <c>/etc/machine-id</c>,
-        /// Android: <c>ANDROID_ID</c>), or null.
+        /// macOS: <c>IOPlatformUUID</c>, Android: <c>ANDROID_ID</c>), or null.
         /// </summary>
         string? MachineId { get; }
     }

@@ -5,10 +5,18 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
+using System.Globalization;
+using System.Linq;
 using System.Reflection;
+using osu.Framework.Bindables;
+using osu.Framework.Configuration;
+using osu.Framework.Input.Handlers.Tablet;
 using osu.Framework.IO.Network;
 using osu.Framework.Logging;
+using osu.Framework.Platform;
+using osu.Game.Configuration;
 using osu.Game.Online.API;
+using osuTK;
 
 namespace osu.Game.Online
 {
@@ -65,8 +73,70 @@ namespace osu.Game.Online
             }
         }
 
+        /// <summary>
+        /// A few of the player's input, display and audio settings (tablet area, display mode, window mode, audio offset),
+        /// as plain text values, for the extension to include in what it sends. Read when asked; a value that can't be
+        /// read is left out.
+        /// </summary>
+        public static Func<IReadOnlyDictionary<string, string>> SettingsFrom(GameHost host, OsuConfigManager config, FrameworkConfigManager framework)
+        {
+            IBindable<WindowMode> windowMode = framework.GetBindable<WindowMode>(FrameworkSetting.WindowMode);
+            IBindable<double> audioOffset = config.GetBindable<double>(OsuSetting.AudioOffset);
+
+            return () =>
+            {
+                var values = new Dictionary<string, string>();
+
+                void add(string key, Func<string?> value)
+                {
+                    try
+                    {
+                        if (value() is string v)
+                            values[key] = v;
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+
+                static string num(double v) => v.ToString(@"0.##", CultureInfo.InvariantCulture);
+                static string size(Vector2 v) => num(v.X) + @"x" + num(v.Y);
+                static string pos(Vector2 v) => num(v.X) + @"," + num(v.Y);
+
+                ITabletHandler? tablet;
+
+                try
+                {
+                    tablet = host.AvailableInputHandlers.OfType<ITabletHandler>().FirstOrDefault();
+                }
+                catch (Exception)
+                {
+                    tablet = null;
+                }
+
+                if (tablet != null)
+                {
+                    add(@"tablet_enabled", () => tablet.Enabled.Value ? @"1" : @"0");
+                    add(@"tablet", () => tablet.Tablet.Value?.Name);
+                    add(@"tablet_size", () => tablet.Tablet.Value is TabletInfo info ? size(info.Size) : null);
+                    add(@"tablet_area", () => size(tablet.AreaSize.Value));
+                    add(@"tablet_position", () => pos(tablet.AreaOffset.Value));
+                    add(@"tablet_rotation", () => num(tablet.Rotation.Value));
+                    add(@"tablet_output_area", () => size(tablet.OutputAreaSize.Value));
+                    add(@"tablet_output_position", () => pos(tablet.OutputAreaOffset.Value));
+                }
+
+                add(@"display", () => host.Window?.CurrentDisplayMode.Value is DisplayMode mode
+                    ? mode.Size.Width.ToString(CultureInfo.InvariantCulture) + @"x" + mode.Size.Height.ToString(CultureInfo.InvariantCulture) + @"@" + num(mode.RefreshRate)
+                    : null);
+                add(@"window_mode", () => windowMode.Value.ToString());
+                add(@"audio_offset", () => num(audioOffset.Value));
+                return values;
+            };
+        }
+
         /// <summary>Starts the extension, if this build has one. Call once the API exists.</summary>
-        public static void Start(IAPIProvider api)
+        public static void Start(IAPIProvider api, Func<IReadOnlyDictionary<string, string>>? settings = null)
         {
             if (started)
                 return;
@@ -104,6 +174,9 @@ namespace osu.Game.Online
                     [@"files"] = (Func<string?>)TumThaiGameFiles.AtStartup,
                     [@"notify"] = (Action<string>)notice,
                 };
+
+                if (settings != null)
+                    host[@"settings"] = settings;
 
                 if (start.Invoke(null, new object[] { host }) is IReadOnlyDictionary<string, object> returned
                     && returned.TryGetValue(@"score", out object? score))

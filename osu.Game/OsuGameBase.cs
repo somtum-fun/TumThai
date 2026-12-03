@@ -367,7 +367,7 @@ namespace osu.Game
             dependencies.CacheAs(API ??= new APIAccess(this, LocalConfig, endpoints, VersionHash));
 
             // TumThai: the optional extension of release builds (see TumThaiExtension).
-            TumThaiExtension.Start(API);
+            TumThaiExtension.Start(API, TumThaiExtension.SettingsFrom(Host, LocalConfig, frameworkConfig));
 
             var defaultBeatmap = new DummyWorkingBeatmap(Audio, Textures);
 
