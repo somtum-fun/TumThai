@@ -62,6 +62,13 @@ namespace osu.Game.Graphics
         public Color4 ForStarDifficulty(double starDifficulty) => ColourUtils.SampleFromLinearGradient(STAR_DIFFICULTY_SPECTRUM, (float)Math.Round(starDifficulty, 2, MidpointRounding.AwayFromZero));
 
         /// <summary>
+        /// TumThai: a star colour for text on a dark background. From <see cref="STAR_DIFFICULTY_DEFINED_COLOUR_CUTOFF"/> up the
+        /// spectrum goes dark (navy, then black), so that range uses the badge's own text colour instead.
+        /// </summary>
+        public Color4 ForStarDifficultyOnDark(double starDifficulty) =>
+            starDifficulty < STAR_DIFFICULTY_DEFINED_COLOUR_CUTOFF ? ForStarDifficulty(starDifficulty) : ForStarDifficultyText(starDifficulty);
+
+        /// <summary>
         /// Retrieves the colour for the text inside the star rating display.
         /// </summary>
         public Color4 ForStarDifficultyText(double starDifficulty)
