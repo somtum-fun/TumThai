@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Game.Rulesets.Difficulty;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Osu.Difficulty.Akatsuki.Skills;
 using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Rulesets.Scoring;
@@ -48,11 +49,11 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Akatsuki
         {
         }
 
-        protected override PerformanceAttributes CreatePerformanceAttributes(ScoreInfo score, DifficultyAttributes attributes)
+        protected override PerformanceAttributes CreatePerformanceAttributes(IScoreInfo score, Mod[] mods, DifficultyAttributes attributes)
         {
             var osuAttributes = (AkatsukiAutopilotDifficultyAttributes)attributes;
 
-            usingClassicSliderAccuracy = score.Mods.OfType<OsuModClassic>().Any(m => m.NoSliderHeadAccuracy.Value);
+            usingClassicSliderAccuracy = mods.OfType<OsuModClassic>().Any(m => m.NoSliderHeadAccuracy.Value);
 
             accuracy = score.Accuracy;
             scoreMaxCombo = score.MaxCombo;
@@ -95,13 +96,13 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Akatsuki
 
             double multiplier = PERFORMANCE_BASE_MULTIPLIER;
 
-            if (score.Mods.Any(m => m is OsuModNoFail))
+            if (mods.Any(m => m is OsuModNoFail))
                 multiplier *= Math.Max(0.90, 1.0 - 0.02 * effectiveMissCount);
 
-            if (score.Mods.Any(m => m is OsuModSpunOut) && totalHits > 0)
+            if (mods.Any(m => m is OsuModSpunOut) && totalHits > 0)
                 multiplier *= 1.0 - Math.Pow((double)osuAttributes.SpinnerCount / totalHits, 0.85);
 
-            if (score.Mods.Any(h => h is OsuModRelax))
+            if (mods.Any(h => h is OsuModRelax))
             {
                 // https://www.desmos.com/calculator/bc9eybdthb
                 // we use OD13.3 as maximum since it's the value at which great hitwidow becomes 0
@@ -113,10 +114,10 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Akatsuki
                 effectiveMissCount = Math.Min(effectiveMissCount + countOk * okMultiplier + countMeh * mehMultiplier, totalHits);
             }
 
-            double aimValue = computeAimValue(score, osuAttributes);
-            double speedValue = computeSpeedValue(score, osuAttributes);
-            double accuracyValue = computeAccuracyValue(score, osuAttributes);
-            double flashlightValue = computeFlashlightValue(score, osuAttributes);
+            double aimValue = computeAimValue(score, mods, osuAttributes);
+            double speedValue = computeSpeedValue(score, mods, osuAttributes);
+            double accuracyValue = computeAccuracyValue(score, mods, osuAttributes);
+            double flashlightValue = computeFlashlightValue(score, mods, osuAttributes);
             double totalValue =
                 Math.Pow(
                     Math.Pow(aimValue, 1.1) +
@@ -136,10 +137,10 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Akatsuki
             };
         }
 
-        private double computeAimValue(ScoreInfo score, AkatsukiAutopilotDifficultyAttributes attributes)
+        private double computeAimValue(IScoreInfo score, Mod[] mods, AkatsukiAutopilotDifficultyAttributes attributes)
         {
             // Akatsuki: Autopilot aims for the player.
-            if (score.Mods.Any(h => h is OsuModAutopilot))
+            if (mods.Any(h => h is OsuModAutopilot))
                 return 0.0;
 
             double aimValue = AkatsukiOsuStrainSkill.DifficultyToPerformance(attributes.AimDifficulty);
@@ -157,14 +158,14 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Akatsuki
             else if (attributes.ApproachRate < 8.0)
                 approachRateFactor = 0.05 * (8.0 - attributes.ApproachRate);
 
-            if (score.Mods.Any(h => h is OsuModRelax))
+            if (mods.Any(h => h is OsuModRelax))
                 approachRateFactor = 0.0;
 
             aimValue *= 1.0 + approachRateFactor * lengthBonus; // Buff for longer maps with high AR.
 
-            if (score.Mods.Any(m => m is OsuModBlinds))
+            if (mods.Any(m => m is OsuModBlinds))
                 aimValue *= 1.3 + (totalHits * (0.0016 / (1 + 2 * effectiveMissCount)) * Math.Pow(accuracy, 16)) * (1 - 0.003 * attributes.DrainRate * attributes.DrainRate);
-            else if (score.Mods.Any(m => m is OsuModHidden || m is OsuModTraceable))
+            else if (mods.Any(m => m is OsuModHidden || m is OsuModTraceable))
             {
                 // We want to give more reward for lower AR when it comes to aim and HD. This nerfs high AR and buffs lower AR.
                 aimValue *= 1.0 + 0.04 * (12.0 - attributes.ApproachRate);
@@ -201,9 +202,9 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Akatsuki
             return aimValue;
         }
 
-        private double computeSpeedValue(ScoreInfo score, AkatsukiAutopilotDifficultyAttributes attributes)
+        private double computeSpeedValue(IScoreInfo score, Mod[] mods, AkatsukiAutopilotDifficultyAttributes attributes)
         {
-            if (score.Mods.Any(h => h is OsuModRelax))
+            if (mods.Any(h => h is OsuModRelax))
                 return 0.0;
 
             double speedValue = AkatsukiOsuStrainSkill.DifficultyToPerformance(attributes.SpeedDifficulty);
@@ -220,17 +221,17 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Akatsuki
                 approachRateFactor = 0.3 * (attributes.ApproachRate - 10.33);
 
             // Akatsuki: no high AR bonus for speed under Autopilot.
-            if (score.Mods.Any(h => h is OsuModAutopilot))
+            if (mods.Any(h => h is OsuModAutopilot))
                 approachRateFactor = 0.0;
 
             speedValue *= 1.0 + approachRateFactor * lengthBonus; // Buff for longer maps with high AR.
 
-            if (score.Mods.Any(m => m is OsuModBlinds))
+            if (mods.Any(m => m is OsuModBlinds))
             {
                 // Increasing the speed value by object count for Blinds isn't ideal, so the minimum buff is given.
                 speedValue *= 1.12;
             }
-            else if (score.Mods.Any(m => m is OsuModHidden || m is OsuModTraceable))
+            else if (mods.Any(m => m is OsuModHidden || m is OsuModTraceable))
             {
                 // We want to give more reward for lower AR when it comes to aim and HD. This nerfs high AR and buffs lower AR.
                 speedValue *= 1.0 + 0.04 * (12.0 - attributes.ApproachRate);
@@ -252,9 +253,9 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Akatsuki
             return speedValue;
         }
 
-        private double computeAccuracyValue(ScoreInfo score, AkatsukiAutopilotDifficultyAttributes attributes)
+        private double computeAccuracyValue(IScoreInfo score, Mod[] mods, AkatsukiAutopilotDifficultyAttributes attributes)
         {
-            if (score.Mods.Any(h => h is OsuModRelax))
+            if (mods.Any(h => h is OsuModRelax))
                 return 0.0;
 
             // This percentage only considers HitCircles of any value - in this part of the calculation we focus on hitting the timing hit window.
@@ -280,20 +281,20 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Akatsuki
             accuracyValue *= Math.Min(1.15, Math.Pow(amountHitObjectsWithAccuracy / 1000.0, 0.3));
 
             // Increasing the accuracy value by object count for Blinds isn't ideal, so the minimum buff is given.
-            if (score.Mods.Any(m => m is OsuModBlinds))
+            if (mods.Any(m => m is OsuModBlinds))
                 accuracyValue *= 1.14;
-            else if (score.Mods.Any(m => m is OsuModHidden || m is OsuModTraceable))
+            else if (mods.Any(m => m is OsuModHidden || m is OsuModTraceable))
                 accuracyValue *= 1.08;
 
-            if (score.Mods.Any(m => m is OsuModFlashlight))
+            if (mods.Any(m => m is OsuModFlashlight))
                 accuracyValue *= 1.02;
 
             return accuracyValue;
         }
 
-        private double computeFlashlightValue(ScoreInfo score, AkatsukiAutopilotDifficultyAttributes attributes)
+        private double computeFlashlightValue(IScoreInfo score, Mod[] mods, AkatsukiAutopilotDifficultyAttributes attributes)
         {
-            if (!score.Mods.Any(h => h is OsuModFlashlight))
+            if (!mods.Any(h => h is OsuModFlashlight))
                 return 0.0;
 
             double flashlightValue = AkatsukiFlashlight.DifficultyToPerformance(attributes.FlashlightDifficulty ?? 0);

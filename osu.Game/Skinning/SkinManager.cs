@@ -76,6 +76,7 @@ namespace osu.Game.Skinning
         {
             ID = SkinInfo.RANDOM_SKIN,
             Name = "<Random Skin>",
+            Protected = true,
         }.ToLiveUnmanaged();
 
         public override bool PauseImports
@@ -516,11 +517,13 @@ namespace osu.Game.Skinning
             });
         }
 
-        public void Rename(Live<SkinInfo> skin, string newName)
+        public void Rename(Live<SkinInfo> skin, string newName) => UpdateMetadata(skin, s => s.Name = newName);
+
+        public void UpdateMetadata(Live<SkinInfo> skin, Action<SkinInfo> performUpdate)
         {
             skin.PerformWrite(s =>
             {
-                s.Name = newName;
+                performUpdate(s);
                 skinImporter.UpdateSkinIniMetadata(s, s.Realm!);
             });
         }
