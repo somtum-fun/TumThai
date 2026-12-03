@@ -353,7 +353,11 @@ namespace osu.Game.Screens.Select
             var metadata = beatmap.Value.Metadata;
             var beatmapSetInfo = beatmap.Value.BeatmapSetInfo;
 
-            creator.Data = (metadata.Author.Username, () => linkHandler?.HandleLink(MapperLinks.For(metadata.Author)));
+            creator.Data = (metadata.Author.Username, () =>
+            {
+                if (MapperLinks.For(metadata.Author, beatmapSetInfo.OnlineID) is LinkDetails link)
+                    linkHandler?.HandleLink(link);
+            });
 
             if (!string.IsNullOrEmpty(metadata.Source))
                 source.Data = (metadata.Source, () => songSelect?.AddToSearch(metadata.Source));
