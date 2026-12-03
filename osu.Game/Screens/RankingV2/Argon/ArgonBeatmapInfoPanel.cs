@@ -198,6 +198,15 @@ namespace osu.Game.Screens.RankingV2.Argon
             base.LoadComplete();
 
             score.BindValueChanged(_ => updateScore(), true);
+
+            // TumThai: follow the badge's colour while its stars animate up (read once, it was still the 0-star colour:
+            // a blue difficulty line and ruleset icon on the dark wedge).
+            starRatingDisplay.DisplayedStars.BindValueChanged(_ =>
+            {
+                var col = starRatingDisplay.ForegroundTextColour;
+                rulesetIconContainer.Colour = col;
+                difficultyText.Colour = col;
+            }, true);
         }
 
         private void updateScore()
@@ -247,10 +256,6 @@ namespace osu.Game.Screens.RankingV2.Argon
                                Schedule(() =>
                                {
                                    starRatingDisplay.Current.Value = difficulty;
-
-                                   var col = starRatingDisplay.ForegroundTextColour;
-                                   rulesetIconContainer.Colour = col;
-                                   difficultyText.Colour = col;
                                });
                            }, TaskContinuationOptions.OnlyOnRanToCompletion);
         }
