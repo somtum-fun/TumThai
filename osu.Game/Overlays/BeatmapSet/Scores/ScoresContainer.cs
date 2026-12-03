@@ -121,10 +121,12 @@ namespace osu.Game.Overlays.BeatmapSet.Scores
                 var topScore = scores.First();
 
                 // TumThai: a custom ruleset's plays have Pla-ra pp (its board stays sorted by score).
-                bool showPerformance = apiBeatmap.Status.GrantsPerformancePoints();
+                // somtum.fun: a Relax/Autopilot board of a loved or qualified map comes ranked by pp the plays aren't awarded.
+                bool boardPerformance = customRuleset == null && variant.Value != LeaderboardVariant.Vanilla && apiBeatmap.Status.ShowsBoardPerformancePoints();
+                bool showPerformance = apiBeatmap.Status.GrantsPerformancePoints() || boardPerformance;
 
                 // somtum.fun: show pp in place of score when sorted by pp.
-                bool sortedByPerformance = showPerformance && requestedByPerformance;
+                bool sortedByPerformance = showPerformance && (requestedByPerformance || boardPerformance);
 
                 scoreTable.DisplayScores(scores, showPerformance, sortedByPerformance);
                 scoreTable.Show();

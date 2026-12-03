@@ -402,7 +402,9 @@ namespace osu.Game.Screens.Select
             // never calculated here: local scores are sorted by their stored pp, so calculated values would not match the order.
             var criteria = leaderboardManager.CurrentCriteria;
             showPerformance = criteria?.Sorting == LeaderboardSortMode.PerformancePoints
-                              && (criteria.Scope == BeatmapLeaderboardScope.Local || criteria.Beatmap?.Status.GrantsPerformancePoints() == true);
+                              && (criteria.Scope == BeatmapLeaderboardScope.Local || criteria.Beatmap?.Status.GrantsPerformancePoints() == true
+                                  // A Relax/Autopilot board of a loved or qualified map is ranked by pp too (never awarded).
+                                  || (criteria.Ruleset != null && osu.Game.Extensions.ModelExtensions.IsSpecialRuleset(criteria.Ruleset) && criteria.Beatmap?.Status.ShowsBoardPerformancePoints() == true));
             calculateMissingPerformance = false;
 
             if (scores.FailState != null)
