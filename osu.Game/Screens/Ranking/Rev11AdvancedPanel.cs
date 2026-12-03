@@ -17,6 +17,9 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
+using osu.Game.Configuration;
+using osu.Game.Rulesets.Scoring;
+using osu.Game.Scoring.Legacy;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.Database;
 using osu.Game.Graphics;
@@ -24,7 +27,6 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Online.Leaderboards;
-using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.Ranking.Statistics;
@@ -75,9 +77,18 @@ namespace osu.Game.Screens.Ranking
             RelativeSizeAxes = Axes.Both;
         }
 
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
+        // the total as the board shows it (standardised or classic, per the score display setting)
+        private ScoringMode scoringMode;
+        private long displayScore;
+
         [BackgroundDependencyLoader]
         private void load()
         {
+            scoringMode = config.Get<ScoringMode>(OsuSetting.ScoreDisplayMode);
+            displayScore = score.GetDisplayScore(scoringMode);
             var beatmap = score.BeatmapInfo!;
             var working = beatmaps.GetWorkingBeatmap(beatmap);
             var stats = score.GetStatisticsForDisplay().ToList();
@@ -448,12 +459,12 @@ namespace osu.Game.Screens.Ranking
                             {
                                 Anchor = Anchor.CentreLeft,
                                 Origin = Anchor.CentreLeft,
-                                Text = score.TotalScore.ToString(@"N0"),
+                                Text = displayScore.ToString(@"N0"),
                                 Font = OsuFont.Torus.With(size: 64, weight: FontWeight.Light, fixedWidth: true),
                                 Spacing = new Vector2(-4, 0),
                                 Colour = ColourInfo.GradientVertical(Color4.White, Color4Extensions.FromHex(@"cfeaff")),
                             },
-                            deltaText(previousBest == null ? null : score.TotalScore - previousBest.TotalScore, @"#,0", 20).With(d =>
+                            deltaText(previousBest == null ? null : displayScore - previousBest.GetDisplayScore(scoringMode), @"#,0", 20).With(d =>
                             {
                                 d.Anchor = Anchor.CentreLeft;
                                 d.Origin = Anchor.CentreLeft;
