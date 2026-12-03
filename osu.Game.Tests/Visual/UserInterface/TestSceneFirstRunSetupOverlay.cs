@@ -287,7 +287,7 @@ namespace osu.Game.Tests.Visual.UserInterface
             };
 
             // Names of other clients, modes and themes are fine (TumThai's theme and results choices name them).
-            string[] allowedNames = { "osu!stable", "osu!lazer", "osu!droid", "osu!taiko", "osu!catch", "osu!mania" };
+            string[] allowedNames = { "osu!(stable)", "osu!stable", "osu!lazer", "osu!droid", "osu!taiko", "osu!catch", "osu!mania" };
 
             for (int i = 0; i < expectedScreens.Length; i++)
             {
@@ -297,6 +297,9 @@ namespace osu.Game.Tests.Visual.UserInterface
                 {
                     return overlay.ChildrenOfType<IHasText>()
                                   .Select(t => t.Text.ToString())
+                                  // "osu!" as a word on its own: the osu! ruleset's name (the mode menu in the scaled preview) and the classic
+                                  // game the osu!stable theme is described by. Text flows hand these out one word at a time.
+                                  .Where(s => s.Trim().TrimEnd(',', '.') != "osu!")
                                   .Select(s => allowedNames.Aggregate(s, (text, name) => text.Replace(name, string.Empty, StringComparison.OrdinalIgnoreCase)))
                                   .Where(s => s.Contains("osu!", StringComparison.OrdinalIgnoreCase)
                                               || s.Contains("lazer", StringComparison.OrdinalIgnoreCase))
