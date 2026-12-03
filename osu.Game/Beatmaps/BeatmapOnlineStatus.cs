@@ -45,5 +45,12 @@ namespace osu.Game.Beatmaps
     {
         public static bool GrantsPerformancePoints(this BeatmapOnlineStatus status)
             => status == BeatmapOnlineStatus.Ranked || status == BeatmapOnlineStatus.Approved;
+
+        /// <summary>
+        /// somtum.fun: a Relax/Autopilot board of a map with this status (loved, qualified) is ranked by pp the play isn't
+        /// awarded; the server sends it with each score, so the board shows it (greyed where the score's own pp is shown).
+        /// </summary>
+        public static bool ShowsBoardPerformancePoints(this BeatmapOnlineStatus status)
+            => status == BeatmapOnlineStatus.Loved || status == BeatmapOnlineStatus.Qualified;
     }
 }
