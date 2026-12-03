@@ -95,7 +95,7 @@ namespace osu.Game.Graphics.Containers
             }
 
             createLink(CreateChunkFor(mapper.Username, true, CreateSpriteText, creationParameters), link,
-                MapperLinks.HasLocalAccount(mapper) ? ContextMenuStrings.ViewProfile : "View osu! profile");
+                link.Action == LinkAction.External ? "View osu! profile" : ContextMenuStrings.ViewProfile);
         }
 
         private void createLink(ITextPart textPart, LinkDetails link, LocalisableString tooltipText, Action action = null)
