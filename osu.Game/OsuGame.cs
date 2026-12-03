@@ -1322,6 +1322,8 @@ namespace osu.Game
             Add(new MusicKeyBindingHandler());
             Add(new OnlineStatusNotifier(() => ScreenStack.CurrentScreen));
             Add(new FriendPresenceNotifier());
+            // TumThai: tosu-compatible data source for stream overlays (off unless enabled in the settings)
+            Add(new TumThaiOverlayDataSource(() => ScreenStack.CurrentScreen));
 
             // side overlays which cancel each other.
             var singleDisplaySideOverlays = new OverlayContainer[] { Settings, Notifications, FirstRunOverlay, loginOverlay, nowPlayingOverlay };
