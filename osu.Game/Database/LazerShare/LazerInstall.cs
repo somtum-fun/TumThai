@@ -37,9 +37,26 @@ namespace osu.Game.Database.LazerShare
 
         /// <summary>
         /// osu!lazer's default folders on this computer (<c>%AppData%\osu</c>, <c>~/.local/share/osu</c>, ...), given the host's user storage paths.
+        /// On Linux this also includes the Flatpak and Snap locations, which a sandboxed osu!lazer keeps outside this process's user storage paths.
         /// </summary>
-        public static IEnumerable<string> DefaultFolders(IEnumerable<string> userStoragePaths) =>
-            userStoragePaths.Select(p => Path.Combine(p, @"osu")).Distinct();
+        public static IEnumerable<string> DefaultFolders(IEnumerable<string> userStoragePaths)
+        {
+            IEnumerable<string> folders = userStoragePaths.Select(p => Path.Combine(p, @"osu"));
+
+            if (OperatingSystem.IsLinux())
+            {
+                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+                if (!string.IsNullOrEmpty(home))
+                {
+                    folders = folders
+                              .Append(Path.Combine(home, @".var", @"app", @"sh.ppy.osu", @"data", @"osu")) // Flatpak (sandbox XDG_DATA_HOME)
+                              .Append(Path.Combine(home, @"snap", @"osu", @"current", @".local", @"share", @"osu")); // Snap
+                }
+            }
+
+            return folders.Distinct();
+        }
 
         /// <summary>
         /// The first osu!lazer install found in <paramref name="folders"/> that isn't <paramref name="ownDataPath"/> (TumThai's own folder).
