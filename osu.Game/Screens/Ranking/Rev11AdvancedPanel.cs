@@ -54,6 +54,8 @@ namespace osu.Game.Screens.Ranking
         private Container accuracyGraph = null!;
         private readonly Container[] bottomPanels = new Container[4];
         private readonly CancellationTokenSource cancellation = new CancellationTokenSource();
+        private StarRatingDisplay starRating = null!;
+        private readonly List<Drawable> difficultyLine = new List<Drawable>();
 
         [Resolved]
         private OsuColour colours { get; set; } = null!;
@@ -241,21 +243,22 @@ namespace osu.Game.Screens.Ranking
                                 Spacing = new Vector2(10, 0),
                                 Children = new Drawable[]
                                 {
-                                    new StarRatingDisplay(new StarDifficulty(beatmap.StarRating, 0), StarRatingDisplaySize.Small),
+                                    starRating = new StarRatingDisplay(new StarDifficulty(beatmap.StarRating, 0), StarRatingDisplaySize.Small),
                                     new TruncatingSpriteText
                                     {
                                         Text = beatmap.DifficultyName,
                                         Font = OsuFont.Torus.With(size: 15, weight: FontWeight.Bold),
                                         Colour = colours.ForStarDifficultyOnDark(beatmap.StarRating),
                                         MaxWidth = 380,
-                                    },
+                                    }.With(difficultyLine.Add),
                                     new TruncatingSpriteText
                                     {
                                         Text = $"mapped by {beatmap.Metadata.Author.Username}",
                                         Font = OsuFont.Torus.With(size: 13, weight: FontWeight.SemiBold),
-                                        Colour = colours.ForStarDifficultyOnDark(beatmap.StarRating).Opacity(0.85f),
+                                        Colour = colours.ForStarDifficultyOnDark(beatmap.StarRating),
+                                        Alpha = 0.85f,
                                         MaxWidth = 230,
-                                    },
+                                    }.With(difficultyLine.Add),
                                 },
                             },
                             new FillFlowContainer
@@ -842,6 +845,32 @@ namespace osu.Game.Screens.Ranking
                 var result = await calculator.CalculateAsync(score, attributes.Value.DifficultyAttributes, token).ConfigureAwait(false);
                 Schedule(() => target.Text = $"{result.Total:N0}");
             }, token);
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            // TumThai: the star rating with this play's mods, as on the results page.
+            var token = cancellation.Token;
+            difficultyCache.GetDifficultyAsync(score.BeatmapInfo!, score.Ruleset, score.Mods, token)
+                           .ContinueWith(t =>
+                           {
+                               // a map the calculator couldn't load comes back as 0 stars: keep the map's own rating then
+                               if (t.GetResultSafely() is not StarDifficulty difficulty || (difficulty.Stars <= 0 && score.BeatmapInfo!.StarRating > 0))
+                                   return;
+
+                               Schedule(() =>
+                               {
+                                   if (token.IsCancellationRequested)
+                                       return;
+
+                                   starRating.Current.Value = difficulty;
+                                   var colour = colours.ForStarDifficultyOnDark(difficulty.Stars);
+                                   foreach (var d in difficultyLine)
+                                       d.Colour = colour;
+                               });
+                           }, TaskContinuationOptions.OnlyOnRanToCompletion);
         }
 
         protected override void Dispose(bool isDisposing)
