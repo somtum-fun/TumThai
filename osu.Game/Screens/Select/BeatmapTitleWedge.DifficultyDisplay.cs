@@ -259,7 +259,7 @@ namespace osu.Game.Screens.Select
                 {
                     ratingAndNameContainer.FadeIn(fadeDuration, Easing.OutQuint);
                     difficultyText.Text = beatmap.Value.BeatmapInfo.DifficultyName;
-                    mapperLink.Action = () => linkHandler?.HandleLink(new LinkDetails(LinkAction.OpenUserProfile, beatmap.Value.Metadata.Author));
+                    mapperLink.Action = () => linkHandler?.HandleLink(MapperLinks.For(beatmap.Value.Metadata.Author));
                     mapperText.Text = beatmap.Value.Metadata.Author.Username;
                 }
 
