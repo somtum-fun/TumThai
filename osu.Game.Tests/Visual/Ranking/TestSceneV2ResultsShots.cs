@@ -77,6 +77,10 @@ namespace osu.Game.Tests.Visual.Ranking
                 AddWaitStep("after marker", 5);
             }
 
+            // HARNESS_V2_CLASSIC=1: the score display setting on Classic.
+            if (Environment.GetEnvironmentVariable("HARNESS_V2_CLASSIC") == "1")
+                AddStep("classic scoring", () => config.SetValue(OsuSetting.ScoreDisplayMode, osu.Game.Rulesets.Scoring.ScoringMode.Classic));
+
             AddStep("show results", showResults);
 
             void showResults()
