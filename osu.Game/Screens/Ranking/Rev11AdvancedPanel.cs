@@ -242,17 +242,19 @@ namespace osu.Game.Screens.Ranking
                                 Children = new Drawable[]
                                 {
                                     new StarRatingDisplay(new StarDifficulty(beatmap.StarRating, 0), StarRatingDisplaySize.Small),
-                                    new OsuSpriteText
+                                    new TruncatingSpriteText
                                     {
                                         Text = beatmap.DifficultyName,
                                         Font = OsuFont.Torus.With(size: 15, weight: FontWeight.Bold),
-                                        Colour = colours.ForStarDifficulty(beatmap.StarRating),
+                                        Colour = colours.ForStarDifficultyOnDark(beatmap.StarRating),
+                                        MaxWidth = 380,
                                     },
-                                    new OsuSpriteText
+                                    new TruncatingSpriteText
                                     {
                                         Text = $"mapped by {beatmap.Metadata.Author.Username}",
                                         Font = OsuFont.Torus.With(size: 13, weight: FontWeight.SemiBold),
-                                        Colour = colours.ForStarDifficulty(beatmap.StarRating).Opacity(0.85f),
+                                        Colour = colours.ForStarDifficultyOnDark(beatmap.StarRating).Opacity(0.85f),
+                                        MaxWidth = 230,
                                     },
                                 },
                             },
