@@ -403,6 +403,9 @@ namespace osu.Game.Online.Chat
         OpenChangelog,
         FilterBeatmapSetGenre,
         FilterBeatmapSetLanguage,
+
+        /// <summary>TumThai: a beatmap mapper's name; the server decides where it leads (<see cref="MapperLinks"/>).</summary>
+        OpenMapperProfile,
     }
 
     public class Link : IComparable<Link>

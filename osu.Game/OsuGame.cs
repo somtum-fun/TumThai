@@ -551,6 +551,10 @@ namespace osu.Game
                     ShowUser((IUser)link.Argument);
                     break;
 
+                case LinkAction.OpenMapperProfile:
+                    openMapperProfile((MapperLinkTarget)link.Argument);
+                    break;
+
                 case LinkAction.OpenWiki:
                     ShowWiki(argString);
                     break;
@@ -581,6 +585,24 @@ namespace osu.Game
             Dependencies.Get<Clipboard>().SetText(value);
             onScreenDisplay.Display(new CopiedToClipboardToast());
         });
+
+        /// <summary>
+        /// TumThai: a mapper's name was clicked. Their id may be osu!'s (from the local metadata cache), so ask the server who
+        /// has it, and open a profile here only when that account is the mapper (<see cref="MapperLinks.Resolve"/>).
+        /// </summary>
+        private void openMapperProfile(MapperLinkTarget target)
+        {
+            void go(Online.API.Requests.Responses.APIUser? found)
+            {
+                if (MapperLinks.Resolve(target, found) is LinkDetails link)
+                    HandleLink(link);
+            }
+
+            var request = new GetUserRequest(target.Mapper.OnlineID);
+            request.Success += user => Schedule(() => go(user));
+            request.Failure += _ => Schedule(() => go(null));
+            API.Queue(request);
+        }
 
         public void OpenUrlExternally(string url, LinkWarnMode warnMode = LinkWarnMode.Default) => waitForReady(() => externalLinkOpener, _ => externalLinkOpener.OpenUrlExternally(url, warnMode));
 
