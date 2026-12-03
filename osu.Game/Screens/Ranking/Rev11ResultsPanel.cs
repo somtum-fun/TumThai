@@ -16,10 +16,12 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
+using osu.Game.Configuration;
+using osu.Game.Rulesets.Scoring;
+using osu.Game.Scoring.Legacy;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
-using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.Ranking.Expanded;
@@ -71,9 +73,16 @@ namespace osu.Game.Screens.Ranking
         private bool placeFromBoard;
         private bool ppFromServer;
 
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
+        /// <summary>The total as the board shows it: standardised or classic, per the player's score display setting.</summary>
+        private long displayScore;
+
         [BackgroundDependencyLoader]
         private void load()
         {
+            displayScore = score.GetDisplayScore(config.Get<ScoringMode>(OsuSetting.ScoreDisplayMode));
             var beatmap = score.BeatmapInfo!;
             var stats = score.GetStatisticsForDisplay().ToList();
             var basic = stats.Where(s => s.Result.IsBasic()).ToList();
@@ -217,7 +226,7 @@ namespace osu.Game.Screens.Ranking
                                     Position = new Vector2(66, 8),
                                     RelativeSizeAxes = Axes.None,
                                     AutoSizeAxes = Axes.Both,
-                                    Current = { Value = withFlair ? 0 : score.TotalScore },
+                                    Current = { Value = withFlair ? 0 : displayScore },
                                 },
                                 new V2ScoreFlair
                                 {
@@ -362,7 +371,7 @@ namespace osu.Game.Screens.Ranking
             if (withFlair)
             {
                 using (BeginDelayedSequence(AccuracyCircle.ACCURACY_TRANSFORM_DELAY))
-                    scoreCounter.Current.Value = score.TotalScore;
+                    scoreCounter.Current.Value = displayScore;
 
                 double at = 150;
 
