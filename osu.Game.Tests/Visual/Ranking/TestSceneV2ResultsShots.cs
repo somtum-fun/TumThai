@@ -94,6 +94,11 @@ namespace osu.Game.Tests.Visual.Ranking
                     score.BeatmapInfo.DifficultyName = difficulty;
                 if (Environment.GetEnvironmentVariable("HARNESS_V2_MAPPER") is { Length: > 0 } mapper)
                     score.BeatmapInfo.Metadata.Author.Username = mapper;
+                // HARNESS_V2_DT=1: the play had DoubleTime. HARNESS_V2_NO_MAX=1: no maximum statistics (as an online score).
+                if (Environment.GetEnvironmentVariable("HARNESS_V2_DT") == "1")
+                    score.Mods = score.Mods.Append(new osu.Game.Rulesets.Osu.Mods.OsuModDoubleTime()).ToArray();
+                if (Environment.GetEnvironmentVariable("HARNESS_V2_NO_MAX") == "1")
+                    score.MaximumStatistics = new System.Collections.Generic.Dictionary<HitResult, int>();
                 // hit events for the graphs (as after a play)
                 score.HitEvents = TestSceneHitEventTimingDistributionGraph.CreateDistributedHitEvents(0, 35).ToList();
                 Child = new ResultsHost(new ShotResultsScreen(score));
