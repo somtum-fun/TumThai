@@ -237,7 +237,8 @@ namespace osu.Game.Screens.Select
 
             themeTintBox.Alpha = themed ? 0.94f : 0;
             setBackground.Alpha = themed ? 0 : 1;
-            stableThumbContainer.Alpha = themed ? 1 : 0;
+            // osu!stable fades a collapsed set's thumbnail into its row; only the open set's difficulties show it at full
+            stableThumbContainer.Alpha = themed ? (CurrentInterfaceTheme == InterfaceTheme.OsuStable ? 0.3f : 1) : 0;
             badgesFlow.Alpha = themed ? 0 : 1;
 
             Color4 inactiveText = themed ? (SkinManager?.GetSongSelectInactiveTextColour() ?? Color4.White) : Color4.White;
