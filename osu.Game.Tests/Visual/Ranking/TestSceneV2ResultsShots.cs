@@ -87,7 +87,13 @@ namespace osu.Game.Tests.Visual.Ranking
                 score.Accuracy = score.Rank >= ScoreRank.X ? 1 : 0.95;
                 score.MaxCombo = score.GetMaximumAchievableCombo();
                 score.Statistics[HitResult.Miss] = 0;
-                score.BeatmapInfo!.StarRating = 6.93;
+                // HARNESS_V2_STARS / HARNESS_V2_DIFFICULTY / HARNESS_V2_MAPPER: the map's star rating, difficulty and mapper name.
+                score.BeatmapInfo!.StarRating = double.TryParse(Environment.GetEnvironmentVariable("HARNESS_V2_STARS"), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out double stars) ? stars : 6.93;
+                if (Environment.GetEnvironmentVariable("HARNESS_V2_DIFFICULTY") is { Length: > 0 } difficulty)
+                    score.BeatmapInfo.DifficultyName = difficulty;
+                if (Environment.GetEnvironmentVariable("HARNESS_V2_MAPPER") is { Length: > 0 } mapper)
+                    score.BeatmapInfo.Metadata.Author.Username = mapper;
                 // hit events for the graphs (as after a play)
                 score.HitEvents = TestSceneHitEventTimingDistributionGraph.CreateDistributedHitEvents(0, 35).ToList();
                 Child = new ResultsHost(new ShotResultsScreen(score));
