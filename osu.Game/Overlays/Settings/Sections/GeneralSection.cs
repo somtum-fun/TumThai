@@ -33,6 +33,8 @@ namespace osu.Game.Overlays.Settings.Sections
             if (RuntimeInfo.IsDesktop)
             {
                 Add(new InstallationSettings());
+                // TumThai: tosu-compatible data source for stream overlays
+                Add(new StreamOverlaySettings());
                 // TumThai: custom rulesets load from disk, which lazer only does on desktop; a server that isn't TomYum has none.
                 if (TumThaiClient.IsTomYumServer)
                     Add(new CustomRulesetsSettings());
