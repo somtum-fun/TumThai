@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Game.Rulesets.Difficulty;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Osu.Difficulty.Akatsuki.Relax;
 using osu.Game.Scoring;
 
@@ -16,7 +17,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Akatsuki
         private readonly AkatsukiRelaxPerformanceCalculator relax = new AkatsukiRelaxPerformanceCalculator();
         private readonly AkatsukiAutopilotPerformanceCalculator autopilot = new AkatsukiAutopilotPerformanceCalculator();
 
-        protected override PerformanceAttributes CreatePerformanceAttributes(ScoreInfo score, DifficultyAttributes attributes)
+        protected override PerformanceAttributes CreatePerformanceAttributes(IScoreInfo score, Mod[] mods, DifficultyAttributes attributes)
         {
             switch (attributes)
             {
@@ -27,7 +28,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Akatsuki
                     return autopilot.Calculate(score, attributes);
 
                 default:
-                    return base.CreatePerformanceAttributes(score, attributes);
+                    return base.CreatePerformanceAttributes(score, mods, attributes);
             }
         }
     }

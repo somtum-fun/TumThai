@@ -7,6 +7,7 @@ using System.Linq;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Difficulty;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 
@@ -86,13 +87,13 @@ public class PlaraPerformanceCalculator : PerformanceCalculator
     public static int BasicCount(IReadOnlyDictionary<HitResult, int> statistics) =>
         statistics.Where(s => s.Key.IsBasic()).Sum(s => s.Value);
 
-    protected override PerformanceAttributes CreatePerformanceAttributes(ScoreInfo score, DifficultyAttributes attributes)
+    protected override PerformanceAttributes CreatePerformanceAttributes(IScoreInfo score, Mod[] mods, DifficultyAttributes attributes)
     {
         int objects = BasicCount(score.MaximumStatistics);
         if (objects == 0)
             objects = attributes is PlaraDifficultyAttributes plara ? plara.ObjectCount : BasicCount(score.Statistics);
 
-        double? pp = Calculate(profile, attributes.StarRating, objects, score.Accuracy, score.Statistics.GetValueOrDefault(HitResult.Miss), score.Mods.Select(m => m.Acronym));
+        double? pp = Calculate(profile, attributes.StarRating, objects, score.Accuracy, score.Statistics.GetValueOrDefault(HitResult.Miss), mods.Select(m => m.Acronym));
 
         return new PlaraPerformanceAttributes { Total = pp ?? 0, HasPp = pp != null };
     }
