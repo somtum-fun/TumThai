@@ -341,7 +341,7 @@ namespace osu.Game.Screens.OnlinePlay
                 if (!string.IsNullOrEmpty(beatmap?.Metadata.Author.Username))
                 {
                     authorText.AddText("mapped by ");
-                    authorText.AddMapperLink(beatmap.Metadata.Author);
+                    authorText.AddMapperLink(beatmap.Metadata.Author, beatmap.BeatmapSet?.OnlineID ?? 0);
                 }
             }
 

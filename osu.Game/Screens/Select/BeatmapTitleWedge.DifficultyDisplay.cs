@@ -247,7 +247,11 @@ namespace osu.Game.Screens.Select
                 {
                     ratingAndNameContainer.FadeIn(300, Easing.OutQuint);
                     difficultyText.Text = beatmap.Value.BeatmapInfo.DifficultyName;
-                    mapperLink.Action = () => linkHandler?.HandleLink(MapperLinks.For(beatmap.Value.Metadata.Author));
+                    mapperLink.Action = () =>
+                    {
+                        if (MapperLinks.For(beatmap.Value.Metadata.Author, beatmap.Value.BeatmapSetInfo.OnlineID) is LinkDetails link)
+                            linkHandler?.HandleLink(link);
+                    };
                     mapperText.Text = beatmap.Value.Metadata.Author.Username;
                 }
 

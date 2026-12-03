@@ -88,7 +88,7 @@ namespace osu.Game.Overlays.Profile.Sections.Historical
                                                     }.With(d =>
                                                     {
                                                         d.AddText("mapped by ");
-                                                        d.AddMapperLink(mostPlayed.BeatmapSet.Author);
+                                                        d.AddMapperLink(mostPlayed.BeatmapSet.Author, mostPlayed.BeatmapSet.OnlineID);
                                                     }),
                                                 }
                                             },
