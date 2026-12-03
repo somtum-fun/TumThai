@@ -121,7 +121,7 @@ namespace osu.Game.Overlays.Dashboard.Home
                                             }.With(c =>
                                             {
                                                 c.AddText("by");
-                                                c.AddMapperLink(BeatmapSet.Author);
+                                                c.AddMapperLink(BeatmapSet.Author, BeatmapSet.OnlineID);
                                                 c.AddArbitraryDrawable(CreateInfo());
                                             })
                                         }

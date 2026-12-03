@@ -444,7 +444,11 @@ namespace osu.Game.Screens.Select
 
             line1Title.Text = LocalisableString.Interpolate($"{artist} - {title} [{beatmapInfo.DifficultyName}]");
             line2Mapper.Text = $"Mapped by {meta.Author.Username}";
-            mapperHover.Action = () => linkHandler?.HandleLink(MapperLinks.For(meta.Author));
+            mapperHover.Action = () =>
+            {
+                if (MapperLinks.For(meta.Author, beatmapInfo.BeatmapSet?.OnlineID ?? 0) is LinkDetails link)
+                    linkHandler?.HandleLink(link);
+            };
 
             if (PotatoMode.UltraActive && mods.Value.Count == 0 && beatmapInfo.Ruleset.Equals(ruleset.Value))
             {

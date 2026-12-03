@@ -88,7 +88,7 @@ namespace osu.Game.Overlays.BeatmapSet
 
             fields.Children = new Drawable[]
             {
-                new Field("mapped by", BeatmapSet.Author, OsuFont.GetFont(weight: FontWeight.Regular, italics: true)),
+                new Field("mapped by", BeatmapSet.Author, BeatmapSet.OnlineID, OsuFont.GetFont(weight: FontWeight.Regular, italics: true)),
                 new Field("submitted", BeatmapSet.Submitted, OsuFont.GetFont(weight: FontWeight.Bold))
                 {
                     Margin = new MarginPadding { Top = 5 },
@@ -146,7 +146,7 @@ namespace osu.Game.Overlays.BeatmapSet
                 };
             }
 
-            public Field(string first, APIUser second, FontUsage secondFont)
+            public Field(string first, APIUser second, int setOnlineId, FontUsage secondFont)
             {
                 AutoSizeAxes = Axes.Both;
                 Direction = FillDirection.Horizontal;
@@ -160,7 +160,7 @@ namespace osu.Game.Overlays.BeatmapSet
                     {
                         d.AutoSizeAxes = Axes.Both;
                         d.AddText($"{first} ");
-                        d.AddMapperLink(second, s => s.Font = secondFont.With(size: 11));
+                        d.AddMapperLink(second, setOnlineId, s => s.Font = secondFont.With(size: 11));
                     }),
                 };
             }

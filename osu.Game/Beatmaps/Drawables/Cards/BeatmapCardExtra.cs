@@ -192,7 +192,7 @@ namespace osu.Game.Beatmaps.Drawables.Cards
                                                     d.AutoSizeAxes = Axes.Both;
                                                     d.Margin = new MarginPadding { Top = 1 };
                                                     d.AddText("mapped by ", t => t.Colour = colourProvider.Content2);
-                                                    d.AddMapperLink(BeatmapSet.Author);
+                                                    d.AddMapperLink(BeatmapSet.Author, BeatmapSet.OnlineID);
                                                 }),
                                                 statisticsContainer = new GridContainer
                                                 {
