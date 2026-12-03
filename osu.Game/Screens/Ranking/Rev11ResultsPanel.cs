@@ -163,23 +163,32 @@ namespace osu.Game.Screens.Ranking
                                             Direction = FillDirection.Horizontal,
                                             Children = new Drawable[]
                                             {
-                                                new OsuSpriteText
+                                                // long difficulty / mapper names end in "…" inside the band
+                                                new TruncatingSpriteText
                                                 {
+                                                    Anchor = Anchor.BottomLeft,
+                                                    Origin = Anchor.BottomLeft,
                                                     Text = beatmap.DifficultyName,
                                                     Font = OsuFont.Torus.With(size: 15, weight: FontWeight.Bold),
-                                                    Colour = colours.ForStarDifficulty(beatmap.StarRating),
+                                                    Colour = colours.ForStarDifficultyOnDark(beatmap.StarRating),
+                                                    MaxWidth = 260,
                                                 },
                                                 new OsuSpriteText
                                                 {
+                                                    Anchor = Anchor.BottomLeft,
+                                                    Origin = Anchor.BottomLeft,
                                                     Text = @" mapped by ",
                                                     Font = OsuFont.Torus.With(size: 13, weight: FontWeight.SemiBold),
-                                                    Colour = colours.ForStarDifficulty(beatmap.StarRating).Opacity(0.8f),
+                                                    Colour = colours.ForStarDifficultyOnDark(beatmap.StarRating).Opacity(0.8f),
                                                 },
-                                                new OsuSpriteText
+                                                new TruncatingSpriteText
                                                 {
+                                                    Anchor = Anchor.BottomLeft,
+                                                    Origin = Anchor.BottomLeft,
                                                     Text = beatmap.Metadata.Author.Username,
                                                     Font = OsuFont.Torus.With(size: 13, weight: FontWeight.Bold),
-                                                    Colour = colours.ForStarDifficulty(beatmap.StarRating),
+                                                    Colour = colours.ForStarDifficultyOnDark(beatmap.StarRating),
+                                                    MaxWidth = 110,
                                                 },
                                             },
                                         },
