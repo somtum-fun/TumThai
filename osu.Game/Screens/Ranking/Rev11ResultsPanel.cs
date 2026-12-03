@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
@@ -62,6 +63,10 @@ namespace osu.Game.Screens.Ranking
 
         private OsuSpriteText placeText = null!;
         private OsuSpriteText ppText = null!;
+        private StarRatingDisplay starRating = null!;
+        private readonly List<Drawable> difficultyLine = new List<Drawable>();
+        private OsuSpriteText comboMax = null!;
+        private readonly CancellationTokenSource difficultyCancellation = new CancellationTokenSource();
         private readonly CancellationTokenSource ppCancellation = new CancellationTokenSource();
         private bool placeFromBoard;
         private bool ppFromServer;
@@ -150,7 +155,8 @@ namespace osu.Game.Screens.Ranking
                                     Spacing = new Vector2(10, 0),
                                     Children = new Drawable[]
                                     {
-                                        new StarRatingDisplay(new StarDifficulty(beatmap.StarRating, 0), StarRatingDisplaySize.Small)
+                                        // the map's own rating until the one with this play's mods is worked out (LoadComplete)
+                                        starRating = new StarRatingDisplay(new StarDifficulty(beatmap.StarRating, 0), StarRatingDisplaySize.Small)
                                         {
                                             Anchor = Anchor.CentreLeft,
                                             Origin = Anchor.CentreLeft,
@@ -172,15 +178,16 @@ namespace osu.Game.Screens.Ranking
                                                     Font = OsuFont.Torus.With(size: 15, weight: FontWeight.Bold),
                                                     Colour = colours.ForStarDifficultyOnDark(beatmap.StarRating),
                                                     MaxWidth = 260,
-                                                },
+                                                }.With(difficultyLine.Add),
                                                 new OsuSpriteText
                                                 {
                                                     Anchor = Anchor.BottomLeft,
                                                     Origin = Anchor.BottomLeft,
                                                     Text = @" mapped by ",
                                                     Font = OsuFont.Torus.With(size: 13, weight: FontWeight.SemiBold),
-                                                    Colour = colours.ForStarDifficultyOnDark(beatmap.StarRating).Opacity(0.8f),
-                                                },
+                                                    Colour = colours.ForStarDifficultyOnDark(beatmap.StarRating),
+                                                    Alpha = 0.8f,
+                                                }.With(difficultyLine.Add),
                                                 new TruncatingSpriteText
                                                 {
                                                     Anchor = Anchor.BottomLeft,
@@ -189,7 +196,7 @@ namespace osu.Game.Screens.Ranking
                                                     Font = OsuFont.Torus.With(size: 13, weight: FontWeight.Bold),
                                                     Colour = colours.ForStarDifficultyOnDark(beatmap.StarRating),
                                                     MaxWidth = 110,
-                                                },
+                                                }.With(difficultyLine.Add),
                                             },
                                         },
                                     },
@@ -223,7 +230,7 @@ namespace osu.Game.Screens.Ranking
                         }),
                         // accuracy / combo / pp
                         appear(tile(new Vector2(130, 492), new Vector2(236, 78), @"ACCURACY", score.DisplayAccuracy.ToString(), null)),
-                        appear(tile(new Vector2(372, 492), new Vector2(236, 78), @"COMBO", $"{score.MaxCombo}x", null, $"/{score.GetMaximumAchievableCombo()}")),
+                        appear(tile(new Vector2(372, 492), new Vector2(236, 78), @"COMBO", $"{score.MaxCombo}x", null, score.GetMaximumAchievableCombo() is int maxCombo && maxCombo > 0 ? $"/{maxCombo}" : null).With(t => comboMax = t.ChildrenOfType<OsuSpriteText>().ElementAt(2))),
                         appear(tile(new Vector2(614, 492), new Vector2(236, 78), @"PP", score.PP is double pp ? $"{pp:N0}" : @"-", null).With(t => ppText = t.ChildrenOfType<OsuSpriteText>().ElementAt(1))),
                         // the judgements in their colours
                         appear(new FillFlowContainer
@@ -350,6 +357,8 @@ namespace osu.Game.Screens.Ranking
             if (score.PP == null)
                 calculatePerformance();
 
+            showDifficultyWithMods();
+
             if (withFlair)
             {
                 using (BeginDelayedSequence(AccuracyCircle.ACCURACY_TRANSFORM_DELAY))
@@ -416,8 +425,40 @@ namespace osu.Game.Screens.Ranking
             }, token);
         }
 
+        /// <summary>
+        /// TumThai: the star rating with this play's mods (DT, HR, …), as song select shows it, and the map's max combo for a
+        /// score that came without its maximum statistics (an online score: the combo read "/0").
+        /// </summary>
+        private void showDifficultyWithMods()
+        {
+            var token = difficultyCancellation.Token;
+
+            difficultyCache.GetDifficultyAsync(score.BeatmapInfo!, score.Ruleset, score.Mods, token)
+                           .ContinueWith(t =>
+                           {
+                               // a map the calculator couldn't load comes back as 0 stars: keep the map's own rating then
+                               if (t.GetResultSafely() is not StarDifficulty difficulty || (difficulty.Stars <= 0 && score.BeatmapInfo!.StarRating > 0))
+                                   return;
+
+                               Schedule(() =>
+                               {
+                                   if (token.IsCancellationRequested)
+                                       return;
+
+                                   starRating.Current.Value = difficulty;
+                                   var colour = colours.ForStarDifficultyOnDark(difficulty.Stars);
+                                   foreach (var d in difficultyLine)
+                                       d.Colour = colour;
+
+                                   if (score.GetMaximumAchievableCombo() <= 0 && difficulty.MaxCombo > 0)
+                                       comboMax.Text = $"/{difficulty.MaxCombo}";
+                               });
+                           }, TaskContinuationOptions.OnlyOnRanToCompletion);
+        }
+
         protected override void Dispose(bool isDisposing)
         {
+            difficultyCancellation.Cancel();
             ppCancellation.Cancel();
             base.Dispose(isDisposing);
         }
