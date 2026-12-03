@@ -206,14 +206,16 @@ namespace osu.Game.Screens.Select
                             Padding = new MarginPadding { Bottom = 3.5f },
                             Children = new Drawable[]
                             {
+                                // osu!stable draws a difficulty row's text at the same size as a set row's; keep the block within
+                                // the row so FitStableTextBlock doesn't shrink it (the star row used to push it to ~80%).
                                 stableTitleText = new OsuSpriteText
                                 {
-                                    Font = OsuFont.GetFont(size: 16, weight: FontWeight.SemiBold),
+                                    Font = OsuFont.GetFont(size: 19, weight: FontWeight.SemiBold),
                                     Alpha = CurrentInterfaceTheme.IsThemed() ? 1 : 0,
                                 },
                                 stableArtistText = new OsuSpriteText
                                 {
-                                    Font = OsuFont.GetFont(size: 12, weight: FontWeight.Regular),
+                                    Font = OsuFont.GetFont(size: 15, weight: FontWeight.Regular),
                                     Alpha = CurrentInterfaceTheme.IsThemed() ? 1 : 0,
                                 },
                                 new FillFlowContainer
@@ -270,6 +272,7 @@ namespace osu.Game.Screens.Select
                                             Anchor = Anchor.CentreLeft,
                                             Origin = Anchor.CentreLeft,
                                             Alpha = 0,
+                                            Scale = new Vector2(0.7f),
                                         }
                                     },
                                 }
@@ -307,6 +310,7 @@ namespace osu.Game.Screens.Select
             stableTitleText.Alpha = isStable ? 1 : 0;
             stableArtistText.Alpha = isStable ? 1 : 0;
             authorText.Alpha = isStable ? 0 : 1;
+            difficultyText.Font = isStable ? OsuFont.GetFont(size: 15, weight: FontWeight.Bold) : OsuFont.Style.Body.With(weight: FontWeight.Bold);
 
             if (contentBackground is Sprite s && SkinManager != null)
                 s.Texture = SkinManager.GetClassicTexture(@"menu-button-background");
@@ -322,8 +326,9 @@ namespace osu.Game.Screens.Select
             triangles.Alpha = isStable ? 0 : 1;
             backgroundDifficultyTint.Alpha = isStable ? 0 : 1;
 
-            stableTitleText.Colour = isSelectedStable ? activeText : inactiveText.Opacity(0.75f);
-            stableArtistText.Colour = isSelectedStable ? activeText.Opacity(0.85f) : inactiveText.Opacity(0.75f);
+            // osu!stable: on an unselected difficulty only the version name stays bright, title and artist are faded
+            stableTitleText.Colour = isSelectedStable ? activeText : inactiveText.Opacity(0.4f);
+            stableArtistText.Colour = isSelectedStable ? activeText.Opacity(0.85f) : inactiveText.Opacity(0.4f);
             difficultyText.Colour = isSelectedStable ? activeText : (isStable ? inactiveText : Color4.White);
             variantText.Colour = isSelectedStable ? activeText : (isStable ? inactiveText : Color4.White);
             authorText.Colour = isSelectedStable
@@ -456,7 +461,7 @@ namespace osu.Game.Screens.Select
                     stableThumbContainer.Margin = new MarginPadding { Left = thumbLeft };
 
                 // the text block is shrunk to fit the row below, and its margin shrinks with it: undo that for the margin.
-                FitStableTextBlock(leftRowFill);
+                FitStableTextBlock(leftRowFill, 0.92f);
                 float textMargin = textLeft / Math.Max(0.1f, leftRowFill.Scale.X);
                 if (Math.Abs(leftRowFill.Margin.Left - textMargin) > 0.5f)
                     leftRowFill.Margin = new MarginPadding { Left = textMargin };
