@@ -32,9 +32,6 @@ namespace osu.Game.Overlays.Settings.Sections
                 Add(new UpdateSettings());
             if (RuntimeInfo.IsDesktop)
                 Add(new InstallationSettings());
-            // TumThai: tosu-compatible data source for stream overlays
-            if (RuntimeInfo.IsDesktop)
-                Add(new StreamOverlaySettings());
             // TumThai!Next: custom rulesets load from the game's rulesets folder, on desktop and Android alike;
             // a server that isn't TomYum has none.
             if ((RuntimeInfo.IsDesktop || RuntimeInfo.OS == RuntimeInfo.Platform.Android) && TumThaiClient.IsTomYumServer)
