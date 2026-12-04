@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework;
@@ -63,7 +64,18 @@ namespace osu.Game.Database.LazerShare
         }
 
         /// <summary>
-        /// The osu!lazer to share with: the folder picked in settings, or the one found in osu!lazer's usual places.
+        /// All osu!lazer and lazer-fork installations auto-detected on this computer.
+        /// </summary>
+        public IReadOnlyList<LazerInstall> DetectInstalls()
+        {
+            if (!Supported)
+                return Array.Empty<LazerInstall>();
+
+            return LazerInstall.DetectAll(LazerInstall.DefaultFolders(host.UserStoragePaths), storage.GetFullPath(string.Empty));
+        }
+
+        /// <summary>
+        /// The osu!lazer or fork to share with: the folder picked in settings, or the first one found in default folders.
         /// </summary>
         public LazerInstall? FindInstall()
         {
@@ -79,7 +91,7 @@ namespace osu.Game.Database.LazerShare
         }
 
         /// <summary>
-        /// Whether <paramref name="folder"/> is osu!lazer's (TumThai never uses it as its own folder).
+        /// Whether <paramref name="folder"/> belongs to another lazer/fork client (TumThai never uses it as its own folder).
         /// </summary>
         public bool IsLazerFolder(string folder)
         {
@@ -90,13 +102,13 @@ namespace osu.Game.Database.LazerShare
         }
 
         /// <summary>
-        /// What sharing would bring over (reads a copy of lazer's database; can take a few seconds on a big library).
+        /// What sharing would bring over (reads a copy of the source database; can take a few seconds on a big library).
         /// </summary>
         public Task<LazerSharePlan> Inspect(LazerInstall install, CancellationToken cancellationToken = default) =>
             Task.Factory.StartNew(() => Manager.Inspect(install, cancellationToken), cancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
         /// <summary>
-        /// Brings over what's new in osu!lazer, in the background. <paramref name="quiet"/>: no progress, and a notification only if something came over.
+        /// Brings over what's new in the source client, in the background. <paramref name="quiet"/>: no progress, and a notification only if something came over.
         /// Does nothing if a sync is already running.
         /// </summary>
         public void Start(LazerInstall install, bool quiet = false)
@@ -110,8 +122,8 @@ namespace osu.Game.Database.LazerShare
             {
                 notification = new ProgressNotification
                 {
-                    Text = "Sharing beatmaps and skins from osu!lazer...",
-                    CompletionText = "Shared with osu!lazer.",
+                    Text = $"Sharing beatmaps and skins from {install.DisplayName}...",
+                    CompletionText = $"Shared with {install.DisplayName}.",
                     State = ProgressNotificationState.Active,
                 };
 
@@ -130,7 +142,7 @@ namespace osu.Game.Database.LazerShare
                         notification.Progress = progress;
                     }, notification?.CancellationToken ?? CancellationToken.None);
 
-                    string summary = describe(result);
+                    string summary = describe(install, result);
 
                     if (notification != null)
                     {
@@ -151,9 +163,9 @@ namespace osu.Game.Database.LazerShare
                 }
                 catch (Exception e)
                 {
-                    Logger.Error(e, $"osu!lazer sharing failed: {e.Message}", LoggingTarget.Database);
+                    Logger.Error(e, $"osu!lazer sharing ({install.DisplayName}) failed: {e.Message}", LoggingTarget.Database);
 
-                    string message = e is LazerShareException ? e.Message : $"Sharing with osu!lazer failed: {e.Message}";
+                    string message = e is LazerShareException ? e.Message : $"Sharing with {install.DisplayName} failed: {e.Message}";
 
                     if (notification != null)
                     {
@@ -170,13 +182,13 @@ namespace osu.Game.Database.LazerShare
             }, TaskCreationOptions.LongRunning);
         }
 
-        private static string describe(LazerShareResult result)
+        private static string describe(LazerInstall install, LazerShareResult result)
         {
             if (result.BeatmapSets + result.Skins + result.Collections == 0)
-                return "Already up to date with osu!lazer.";
+                return $"Already up to date with {install.DisplayName}.";
 
             string space = result.CopiedBytes > 0 ? $" ({FormatBytes(result.CopiedBytes)} copied)" : " (no extra disk space)";
-            return $"Shared {result.BeatmapSets:N0} beatmap sets, {result.Skins:N0} skins and {result.Collections:N0} collections from osu!lazer{space}.";
+            return $"Shared {result.BeatmapSets:N0} beatmap sets, {result.Skins:N0} skins and {result.Collections:N0} collections from {install.DisplayName}{space}.";
         }
 
         public static string FormatBytes(long bytes) =>

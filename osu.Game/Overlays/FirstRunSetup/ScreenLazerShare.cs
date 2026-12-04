@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
@@ -20,7 +19,7 @@ using osu.Game.Overlays.Settings;
 namespace osu.Game.Overlays.FirstRunSetup
 {
     /// <summary>
-    /// TumThai: share osu!lazer's beatmaps and skins with TumThai (shown only when osu!lazer is on this computer).
+    /// TumThai: share beatmaps and skins from osu!lazer or a lazer-based fork with TumThai (shown only when one is on this computer).
     /// </summary>
     [LocalisableDescription(typeof(FirstRunSetupOverlayStrings), nameof(FirstRunSetupOverlayStrings.LazerShare))]
     public partial class ScreenLazerShare : WizardScreen
@@ -40,12 +39,13 @@ namespace osu.Game.Overlays.FirstRunSetup
         private void load(OsuConfigManager config)
         {
             install = runner.FindInstall();
+            string clientName = install?.DisplayName ?? @"osu!lazer";
 
             Content.Children = new Drawable[]
             {
                 description = new OsuTextFlowContainer(cp => cp.Font = OsuFont.Default.With(size: CONTENT_FONT_SIZE))
                 {
-                    Text = "Looking at osu!lazer's library...",
+                    Text = $"Looking at {clientName}'s library...",
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                 },
@@ -59,7 +59,7 @@ namespace osu.Game.Overlays.FirstRunSetup
                     {
                         new Drawable[]
                         {
-                            yes = new ChoiceCard("Yes, share them", "TumThai uses osu!lazer's beatmaps and skins too. osu!lazer stays as it is.", null, share),
+                            yes = new ChoiceCard("Yes, share them", $"TumThai uses {clientName}'s beatmaps and skins too. {clientName} stays as it is.", null, share),
                             Empty(),
                             no = new ChoiceCard("No", "Keep TumThai's library separate. You can share later in Settings → Maintenance.", null, () =>
                             {
@@ -72,12 +72,12 @@ namespace osu.Game.Overlays.FirstRunSetup
                 new SettingsItemV2(new FormCheckBox
                 {
                     Caption = "Keep in sync",
-                    HintText = "Bring over what's new in osu!lazer every time TumThai starts.",
+                    HintText = $"Bring over what's new in {clientName} every time TumThai starts.",
                     Current = config.GetBindable<bool>(OsuSetting.LazerShareKeepInSync),
                 }),
                 new OsuTextFlowContainer(cp => cp.Font = OsuFont.Default.With(size: CONTENT_FONT_SIZE * 0.8f))
                 {
-                    Text = "Only beatmaps, skins and collections are shared, one way (osu!lazer → TumThai). Scores, settings and logins aren't. Nothing is written to osu!lazer's folder. Ranked status comes from somtum.fun.",
+                    Text = "Only beatmaps, skins and collections are shared, one way (osu!lazer or fork → TumThai). Scores, settings and logins aren't. Nothing is written to the other client's folder. Ranked status comes from somtum.fun.",
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Alpha = 0.7f,
@@ -91,7 +91,7 @@ namespace osu.Game.Overlays.FirstRunSetup
 
             if (install == null)
             {
-                description.Text = "osu!lazer wasn't found on this computer.";
+                description.Text = "No osu!lazer or lazer-based client was found on this computer.";
                 return;
             }
 
@@ -101,7 +101,9 @@ namespace osu.Game.Overlays.FirstRunSetup
             {
                 if (t.IsFaulted)
                 {
-                    description.Text = t.Exception?.InnerException is LazerShareException e ? e.Message : "osu!lazer's library couldn't be read right now. You can try again in Settings → Maintenance.";
+                    description.Text = t.Exception?.InnerException is LazerShareException e
+                        ? e.Message
+                        : $"{found.DisplayName}'s library couldn't be read right now. You can try again in Settings → Maintenance.";
                     return;
                 }
 
@@ -112,11 +114,11 @@ namespace osu.Game.Overlays.FirstRunSetup
 
                 string space = plan.HardLinksAvailable
                     ? "It takes no extra disk space."
-                    : $"osu!lazer is on another drive, so they're copied into TumThai's folder: about {LazerShareRunner.FormatBytes(plan.SpaceNeeded)}.";
+                    : $"{found.DisplayName} is on another drive, so files are copied into TumThai's folder: about {LazerShareRunner.FormatBytes(plan.SpaceNeeded)}.";
 
                 description.Text = plan.BeatmapSets + plan.Skins == 0
-                    ? $"Found osu!lazer at {found.DataPath}. TumThai already has everything in it."
-                    : $"Found osu!lazer at {found.DataPath} ({plan.BeatmapSets:N0} beatmap sets, {plan.Skins:N0} skins). Share them with TumThai? {space}";
+                    ? $"Found {found.DisplayName} at {found.DataPath}. TumThai already has everything in it."
+                    : $"Found {found.DisplayName} at {found.DataPath} ({plan.BeatmapSets:N0} beatmap sets, {plan.Skins:N0} skins). Share them with TumThai? {space}";
             }), TaskScheduler.Default);
         }
 

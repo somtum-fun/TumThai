@@ -147,9 +147,9 @@ We recommend you give the new defaults a try, but if you'd like to have things f
             @"Automatic: osu!stable's results with the osu!stable theme, osu!lazer's otherwise.");
 
         /// <summary>
-        /// "Share with osu!lazer"
+        /// "Share with osu!lazer or forks"
         /// </summary>
-        public static LocalisableString LazerShare => new TranslatableString(getKey(@"tumthai_lazer_share"), @"Share with osu!lazer");
+        public static LocalisableString LazerShare => new TranslatableString(getKey(@"tumthai_lazer_share"), @"Share with osu!lazer or forks");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

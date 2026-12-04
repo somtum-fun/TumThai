@@ -4,10 +4,13 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Logging;
+using osu.Framework.Utils;
+using osu.Game.Beatmaps;
 using osu.Game.Extensions;
 using osu.Game.Online.API;
 using osu.Game.Online.Leaderboards;
@@ -20,6 +23,7 @@ namespace osu.Game.Screens.Ranking
     public partial class SoloResultsScreen : ResultsScreen
     {
         private readonly IBindable<LeaderboardScores?> globalScores = new Bindable<LeaderboardScores?>();
+        private readonly CancellationTokenSource ppCancellation = new CancellationTokenSource();
 
         private TaskCompletionSource<LeaderboardScores>? requestTaskSource;
 
@@ -28,6 +32,9 @@ namespace osu.Game.Screens.Ranking
 
         [Resolved]
         private LeaderboardManager leaderboardManager { get; set; } = null!;
+
+        [Resolved]
+        private BeatmapDifficultyCache difficultyCache { get; set; } = null!;
 
         public SoloResultsScreen(ScoreInfo score)
             : base(score)
@@ -42,10 +49,45 @@ namespace osu.Game.Screens.Ranking
 
         protected override void Dispose(bool isDisposing)
         {
+            ppCancellation.Cancel();
             base.Dispose(isDisposing);
 
             if (requestTaskSource?.Task.IsCompleted == false)
                 requestTaskSource.SetCanceled();
+        }
+
+        internal static bool OrdersByPerformance(ScoreInfo score) =>
+            LeaderboardVariantExtensions.VariantFor(score.Mods) != LeaderboardVariant.Vanilla
+            && (score.Ruleset.IsLegacyRuleset() || score.Ruleset.IsSpecialRuleset());
+
+        internal static bool IsSamePlay(ScoreInfo a, ScoreInfo b) =>
+            a.UserID > 0 && a.UserID == b.UserID
+            && a.TotalScore == b.TotalScore
+            && a.MaxCombo == b.MaxCombo
+            && Precision.AlmostEquals(a.Accuracy, b.Accuracy, 1e-4);
+
+        internal static async Task EnsureScorePerformanceAsync(ScoreInfo score, BeatmapDifficultyCache difficultyCache, CancellationToken cancellationToken)
+        {
+            if (score.PP.HasValue || score.BeatmapInfo == null)
+                return;
+
+            try
+            {
+                var attributes = await difficultyCache.GetDifficultyAsync(score.BeatmapInfo, score.Ruleset, score.Mods, cancellationToken).ConfigureAwait(false);
+                if (attributes?.DifficultyAttributes == null)
+                    return;
+
+                var calculator = Somtum.Plara.PlaraCalculators.CreatePerformanceCalculator(score.Ruleset.CreateInstance());
+                if (calculator == null)
+                    return;
+
+                var ppResult = await calculator.CalculateAsync(score, attributes.Value.DifficultyAttributes, cancellationToken).ConfigureAwait(false);
+                score.PP ??= ppResult.Total;
+            }
+            catch
+            {
+                // best-effort local pp calculation (e.g. custom/dummy rulesets without difficulty calculator)
+            }
         }
 
         protected override async Task<ScoreInfo[]> FetchScores()
@@ -56,8 +98,7 @@ namespace osu.Game.Screens.Ranking
             // somtum.fun: a Relax/Autopilot play is shown beside its own leaderboard (osurx, ...), not the vanilla one,
             // which is ordered by pp only (stable's and lazer's scores there come from two scoring systems).
             // TumThai: a custom ruleset's boards are by score (it has no pp).
-            bool byPp = LeaderboardVariantExtensions.VariantFor(Score.Mods) != LeaderboardVariant.Vanilla
-                        && (Score.Ruleset.IsLegacyRuleset() || Score.Ruleset.IsSpecialRuleset());
+            bool byPp = OrdersByPerformance(Score);
             var criteria = new LeaderboardCriteria(
                 Score.BeatmapInfo!,
                 Score.Ruleset.ForMods(Score.Mods),
@@ -70,16 +111,23 @@ namespace osu.Game.Screens.Ranking
             Debug.Assert(requestTaskSource == null || requestTaskSource.Task.IsCompleted);
 
             requestTaskSource = new TaskCompletionSource<LeaderboardScores>();
+            var ppTask = EnsureScorePerformanceAsync(Score, difficultyCache, ppCancellation.Token);
+            bool fetchDispatched = false;
 
             globalScores.BindValueChanged(_ =>
             {
-                if (globalScores.Value != null && leaderboardManager.CurrentCriteria?.Equals(criteria) == true)
+                if (fetchDispatched && globalScores.Value != null && leaderboardManager.CurrentCriteria?.Equals(criteria) == true)
                     requestTaskSource.TrySetResult(globalScores.Value);
             });
 
-            Schedule(() => leaderboardManager.FetchWithCriteria(criteria, forceRefresh: true));
+            Schedule(() =>
+            {
+                fetchDispatched = true;
+                leaderboardManager.FetchWithCriteria(criteria, forceRefresh: true);
+            });
 
             var result = await requestTaskSource.Task.ConfigureAwait(false);
+            await ppTask.ConfigureAwait(false);
 
             if (result.FailState != null)
             {
@@ -101,7 +149,7 @@ namespace osu.Game.Screens.Ranking
                 // ensure that we do not double up on the score being presented here.
                 // additionally, ensure that the reference that ends up in `sortedScores` is the `Score` reference specifically.
                 // this simplifies handling later.
-                if (clonedScore.Equals(Score) || clonedScore.MatchesOnlineID(Score))
+                if (clonedScore.Equals(Score) || clonedScore.MatchesOnlineID(Score) || IsSamePlay(clonedScore, Score))
                 {
                     // this is a precautionary guard that prevents `Score` from appearing multiple times in the list.
                     // that can occur in rare cases wherein two local scores have the same online ID but different replay contents
@@ -110,16 +158,16 @@ namespace osu.Game.Screens.Ranking
                         continue;
 
                     Score.Position = clonedScore.Position;
+                    Score.PP ??= clonedScore.PP;
                     sortedScores.Add(Score);
                 }
                 else
                 {
                     bool isOnlineLeaderboard = criteria.Scope != BeatmapLeaderboardScope.Local;
-                    bool presentingLocalUserScore = Score.UserID == api.LocalUser.Value.OnlineID;
-                    bool presentedLocalUserScoreIsBetter = presentingLocalUserScore && clonedScore.UserID == api.LocalUser.Value.OnlineID
-                                                           && (byPp ? (clonedScore.PP ?? 0) < (Score.PP ?? 0) : clonedScore.TotalScore < Score.TotalScore);
+                    bool samePlayerScoreIsBetter = Score.UserID > 0 && clonedScore.UserID == Score.UserID
+                                                   && (byPp ? (clonedScore.PP ?? 0) < (Score.PP ?? 0) : clonedScore.TotalScore < Score.TotalScore);
 
-                    if (isOnlineLeaderboard && presentedLocalUserScoreIsBetter)
+                    if (isOnlineLeaderboard && samePlayerScoreIsBetter)
                         continue;
 
                     sortedScores.Add(clonedScore);

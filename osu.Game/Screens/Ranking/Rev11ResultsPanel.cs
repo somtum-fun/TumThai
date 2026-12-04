@@ -658,8 +658,13 @@ namespace osu.Game.Screens.Ranking
             if (placed.Count == 0)
                 return null;
 
+            bool byPp = SoloResultsScreen.OrdersByPerformance(score);
+
             // the best placed score it beats or ties takes its place; else it comes after the last one above it
-            var beaten = placed.Where(s => s.TotalScore <= score.TotalScore).OrderBy(s => s.Position).FirstOrDefault();
+            var beaten = placed
+                         .Where(s => byPp ? (s.PP ?? 0) <= (score.PP ?? 0) : s.TotalScore <= score.TotalScore)
+                         .OrderBy(s => s.Position)
+                         .FirstOrDefault();
             if (beaten != null)
                 return beaten.Position;
 
