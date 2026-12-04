@@ -396,7 +396,7 @@ namespace osu.Game.Screens.OnlinePlay.DailyChallenge
                         AutoSizeAxes = Axes.Both,
                         Anchor = Anchor.BottomLeft,
                         Origin = Anchor.BottomLeft,
-                        Action = () => game?.ShowWiki(@"Gameplay/Daily_challenge"),
+                        Action = () => game?.ShowWiki(@"Daily_challenge"),
                         Child = new OsuSpriteText
                         {
                             Font = OsuFont.TorusAlternate.With(size: 24),

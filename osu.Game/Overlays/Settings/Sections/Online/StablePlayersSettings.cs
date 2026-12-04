@@ -26,7 +26,7 @@ namespace osu.Game.Overlays.Settings.Sections.Online
                 {
                     Caption = "Show osu!(stable) players (experimental)",
                     HintText = "See who's playing on osu!(stable) in Currently online and your friends, and spectate them. "
-                               + "While you watch, the server's bot joins them as a spectator in osu!(stable).",
+                               + "While you watch, they see your account in their osu!(stable) spectator list.",
                     Current = config.GetBindable<bool>(OsuSetting.ShowStablePlayers),
                 }),
             };
