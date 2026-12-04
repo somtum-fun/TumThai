@@ -8,6 +8,8 @@ The osu! (lazer) client for [somtum.fun](https://osu.somtum.fun), a community pr
 
 TumThai is a fork of [osu!](https://github.com/ppy/osu). It plays the same game, connects to somtum.fun out of the box, and adds what the server offers: Relax and Autopilot, custom rulesets, osu!droid, and more.
 
+It comes in two streams. **TumThai** is osu!lazer's own codebase, as ppy releases it, with somtum.fun's add-ons on top. **TumThai!Next** goes further: it runs on [tumthai-framework](https://github.com/somtum-fun/tumthai-framework), our fork of osu!framework that changes how the game renders, plus performance tweaks and options of its own.
+
 > TumThai is fan-made and unofficial. It is not affiliated with, endorsed by or connected to ppy Pty Ltd or the osu! team. osu! is a trademark of ppy Pty Ltd.
 
 ## Please read first
@@ -18,10 +20,10 @@ TumThai is a fork of [osu!](https://github.com/ppy/osu). It plays the same game,
 
 ## Two streams
 
-| | Follows | For |
+| | Built from | For |
 |---|---|---|
-| **TumThai** | osu!lazer releases | most players: tested and steady |
-| **TumThai!Next** | osu!'s latest code, plus our own engine changes | trying new things first (and new bugs) |
+| **TumThai** | osu!lazer releases (stock osu! code and osu!framework) + somtum.fun add-ons, on .NET 10 | most players: tested and steady |
+| **TumThai!Next** | osu!'s latest code + [tumthai-framework](https://github.com/somtum-fun/tumthai-framework) (rendering changes) + tweaks, on .NET 11 | trying new things first (and new bugs) |
 
 Switch any time in **Settings → General → Updates** or on the TumThai page of the Somtum Launcher. They're the same app and share your data.
 
@@ -35,12 +37,14 @@ Switch any time in **Settings → General → Updates** or on the TumThai page o
 - **Spectating across clients**: watch osu!(stable) players from TumThai and the other way round.
 - **Crash reports** go to somtum.fun on their own, so bugs get fixed without you writing anything.
 - **Discord presence** for somtum.fun.
-
-**TumThai!Next only**
-- **Performance options**: potato modes for older PCs and phones, frame rates past 1000 fps, 500 to 8000 Hz input and audio, Vulkan.
 - **New results screens**: Spotlight and Rev 11 (from community designs) and a Torii-style score ring.
 - **An osu!(stable) interface theme**, skins included.
 - **macOS builds** (Apple Silicon and Intel).
+
+**TumThai!Next only**
+- **Its own engine**, [tumthai-framework](https://github.com/somtum-fun/tumthai-framework): rendering changes, frame rates past 1000 fps, 500 to 8000 Hz input and audio, Vulkan, and a choice of display refresh rate on phones.
+- **Potato modes** for older PCs and phones, down to Ultra Ultimate Potato.
+- **Built on .NET 11**, ahead of osu!lazer.
 
 ## Download
 
@@ -50,14 +54,14 @@ Get TumThai from [somtum.fun's download page](https://osu.somtum.fun/home/downlo
 |---|---|
 | Windows | installer (`…-win-Setup.exe`, updates itself) or portable zip (`…-win-Portable.zip`) |
 | Linux | AppImage (`…-x86_64.AppImage` or `…-aarch64.AppImage`): `chmod +x` it and run it |
-| macOS (TumThai!Next) | app zip (`…-osx-arm64.zip` or `…-osx-x64.zip`) |
+| macOS | app zip (`…-osx-arm64.zip` or `…-osx-x64.zip`) |
 | Android | APK (`….apk`) |
 
 On NixOS, the Somtum Launcher starts TumThai inside `steam-run` for you.
 
 ## Building from source
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). Any C# IDE works: [Rider](https://www.jetbrains.com/rider/), [Visual Studio](https://visualstudio.microsoft.com/vs/) or [VS Code](https://code.visualstudio.com/) with the C# Dev Kit (open `osu.Desktop.slnf`).
+TumThai needs the [.NET 10 SDK](https://dotnet.microsoft.com/download), TumThai!Next the [.NET 11 SDK](https://dotnet.microsoft.com/download). Any C# IDE works: [Rider](https://www.jetbrains.com/rider/), [Visual Studio](https://visualstudio.microsoft.com/vs/) or [VS Code](https://code.visualstudio.com/) with the C# Dev Kit (open `osu.Desktop.slnf`).
 
 ```shell
 git clone https://github.com/somtum-fun/TumThai
@@ -65,11 +69,11 @@ cd TumThai
 dotnet run --project osu.Desktop            # add -c Release for a fast build
 ```
 
-TumThai!Next (the `tumthai-next` branch) builds against our osu!framework fork, which goes in a folder beside this one:
+TumThai!Next (the `tumthai-next` branch) builds against tumthai-framework's `tumthai-next` branch, in a folder named `osu-framework` beside this one:
 
 ```shell
 git clone -b tumthai-next https://github.com/somtum-fun/TumThai
-git clone https://github.com/somtum-fun/tumthai-framework osu-framework
+git clone -b tumthai-next https://github.com/somtum-fun/tumthai-framework osu-framework
 cd TumThai && dotnet run --project osu.Desktop
 ```
 
@@ -82,6 +86,10 @@ A build from source can point at another compatible server: **Settings → Serve
 ## Contributing
 
 Issues and pull requests are welcome; please read [somtum.fun's contributing guide](https://github.com/somtum-fun/.github/blob/main/CONTRIBUTING.md) first, including its rules on AI tools.
+
+Where a change goes:
+- **Game features and fixes** (screens, settings, gameplay, somtum.fun features): a pull request here, to `master` for TumThai or `tumthai-next` for TumThai!Next.
+- **Engine changes** (rendering, frame timing, input, audio, windowing, platform code): a pull request to [tumthai-framework](https://github.com/somtum-fun/tumthai-framework), branch `tumthai-next`. That is where TumThai!Next's engine lives, and it keeps the game repository clean of engine code.
 
 **Bugs in TumThai go here, not to ppy/osu.** osu! currently doesn't let outside contributors open issues or pull requests (only [Discussions](https://github.com/ppy/osu/discussions)), closes anything made with AI, and isn't responsible for this fork. See [their contributing guide](https://github.com/ppy/osu/blob/master/CONTRIBUTING.md).
 
