@@ -147,9 +147,9 @@ We recommend you give the new defaults a try, but if you'd like to have things f
             @"This update added setup options: {0}. Click to set them up.", names);
 
         /// <summary>
-        /// "Share with osu!lazer"
+        /// "Share with osu!lazer or forks"
         /// </summary>
-        public static LocalisableString LazerShare => new TranslatableString(getKey(@"tumthai_lazer_share"), @"Share with osu!lazer");
+        public static LocalisableString LazerShare => new TranslatableString(getKey(@"tumthai_lazer_share"), @"Share with osu!lazer or forks");
 
         /// <summary>
         /// "Performance"
