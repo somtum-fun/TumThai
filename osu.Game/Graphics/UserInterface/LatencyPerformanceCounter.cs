@@ -9,7 +9,6 @@ using osu.Framework.Configuration;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Input.Events;
 using osu.Framework.Platform;
 using osu.Framework.Threading;
 using osu.Game.Configuration;
@@ -87,12 +86,6 @@ namespace osu.Game.Graphics.UserInterface
         protected override void PopIn() => this.FadeIn(150, Easing.OutQuint);
 
         protected override void PopOut() => this.FadeOut(150, Easing.OutQuint);
-
-        protected override bool OnClick(ClickEvent e)
-        {
-            showLatencyCounter.Value = false;
-            return true;
-        }
 
         protected override void Update()
         {
