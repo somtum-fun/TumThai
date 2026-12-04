@@ -16,8 +16,11 @@ using osu.Framework.Testing;
 using osu.Framework.Graphics.Containers;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.Configuration;
+using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Online;
+using osu.Game.Online.Chat;
 using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
@@ -32,12 +35,20 @@ namespace osu.Game.Tests.Visual.Online
     public partial class TestSceneBeatmapSetOverlay : OsuManualInputManagerTestScene
     {
         private readonly TestBeatmapSetOverlay overlay;
+        private LinkDetails? lastHandledLink;
 
         private int nextBeatmapSetId = 1;
 
         public TestSceneBeatmapSetOverlay()
         {
             Add(overlay = new TestBeatmapSetOverlay());
+        }
+
+        protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+        {
+            var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
+            dependencies.CacheAs<ILinkHandler>(new TestLinkHandler(link => lastHandledLink = link));
+            return dependencies;
         }
 
         [Resolved]
@@ -279,6 +290,14 @@ namespace osu.Game.Tests.Visual.Online
             AddAssert("ai badge present in header", () => overlay.Header.ChildrenOfType<AiGeneratedBeatmapBadge>().Any());
             AddAssert("persistent warning banner is shown", () => overlay.ChildrenOfType<BeatmapSetOverlay.AiGeneratedWarningBanner>().Single().Alpha > 0);
 
+            AddStep("click Read AI policy on gate", () =>
+            {
+                lastHandledLink = null;
+                overlay.ChildrenOfType<BeatmapSetOverlay.AiContentAlertGate>().Single().ChildrenOfType<DrawableLinkCompiler>().Single().TriggerClick();
+            });
+            AddAssert("opens Rules/AI_policy in wiki overlay", () =>
+                lastHandledLink?.Action == LinkAction.OpenWiki && lastHandledLink?.Argument?.ToString() == "Rules/AI_policy");
+
             AddStep("click Close button", () =>
                 overlay.ChildrenOfType<BeatmapSetOverlay.AiContentAlertGate>().Single().ChildrenOfType<RoundedButton>().Single(b => b.Text.ToString() == "Close").TriggerClick());
             AddUntilStep("overlay is hidden", () => overlay.State.Value == Visibility.Hidden);
@@ -291,6 +310,14 @@ namespace osu.Game.Tests.Visual.Online
             AddAssert("alert gate dismissed", () => !overlay.ChildrenOfType<BeatmapSetOverlay.AiContentAlertGate>().Single().IsGated);
             AddAssert("overlay remains visible", () => overlay.State.Value == Visibility.Visible);
             AddAssert("persistent warning banner remains visible", () => overlay.ChildrenOfType<BeatmapSetOverlay.AiGeneratedWarningBanner>().Single().Alpha > 0);
+
+            AddStep("click Read AI policy on banner", () =>
+            {
+                lastHandledLink = null;
+                overlay.ChildrenOfType<BeatmapSetOverlay.AiGeneratedWarningBanner>().Single().ChildrenOfType<DrawableLinkCompiler>().Single().TriggerClick();
+            });
+            AddAssert("banner opens Rules/AI_policy in wiki overlay", () =>
+                lastHandledLink?.Action == LinkAction.OpenWiki && lastHandledLink?.Argument?.ToString() == "Rules/AI_policy");
 
             AddStep("re-open acknowledged first ai set", () => overlay.ShowBeatmapSet(firstAiSet));
             AddAssert("alert gate stays dismissed for acknowledged set", () => !overlay.ChildrenOfType<BeatmapSetOverlay.AiContentAlertGate>().Single().IsGated);
@@ -596,6 +623,20 @@ namespace osu.Game.Tests.Visual.Online
         private partial class TestBeatmapSetOverlay : BeatmapSetOverlay
         {
             public new BeatmapSetHeader Header => base.Header;
+        }
+
+        private class TestLinkHandler : ILinkHandler
+        {
+            private readonly Action<LinkDetails> onLink;
+
+            public TestLinkHandler(Action<LinkDetails> onLink)
+            {
+                this.onLink = onLink;
+            }
+
+            public void HandleLink(string url) => onLink(new LinkDetails(LinkAction.External, url));
+
+            public void HandleLink(LinkDetails link) => onLink(link);
         }
     }
 }
