@@ -75,6 +75,11 @@ namespace osu.Game.Localisation
         public static LocalisableString ShowExplicitContent => new TranslatableString(getKey(@"show_explicit_content"), @"Show explicit content in search results");
 
         /// <summary>
+        /// "Show AI-generated content in search results"
+        /// </summary>
+        public static LocalisableString ShowAiGeneratedContent => new TranslatableString(getKey(@"show_ai_generated_content"), @"Show AI-generated content in search results");
+
+        /// <summary>
         /// "Hide identifiable information"
         /// </summary>
         public static LocalisableString HideIdentifiableInformation => new TranslatableString(getKey(@"hide_identifiable_information"), @"Hide identifiable information");

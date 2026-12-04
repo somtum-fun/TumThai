@@ -97,6 +97,10 @@ namespace osu.Game.Tests.Visual.Beatmaps
             explicitMap.Title = someDifficulties.TitleUnicode = "explicit beatmap";
             explicitMap.HasExplicitContent = true;
 
+            var aiMap = CreateAPIBeatmapSet(Ruleset.Value);
+            aiMap.Title = aiMap.TitleUnicode = "ai-generated beatmap";
+            aiMap.HasAiGeneratedContent = true;
+
             var spotlightMap = CreateAPIBeatmapSet(Ruleset.Value);
             spotlightMap.Title = someDifficulties.TitleUnicode = "spotlight beatmap";
             spotlightMap.FeaturedInSpotlight = true;
@@ -108,6 +112,7 @@ namespace osu.Game.Tests.Visual.Beatmaps
             var allBadgesMap = CreateAPIBeatmapSet(Ruleset.Value);
             allBadgesMap.Title = someDifficulties.TitleUnicode = "all-badges beatmap";
             allBadgesMap.HasExplicitContent = true;
+            allBadgesMap.HasAiGeneratedContent = true;
             allBadgesMap.FeaturedInSpotlight = true;
             allBadgesMap.TrackId = 2;
 
@@ -127,6 +132,7 @@ namespace osu.Game.Tests.Visual.Beatmaps
                 someDifficulties,
                 manyDifficulties,
                 explicitMap,
+                aiMap,
                 spotlightMap,
                 featuredMap,
                 allBadgesMap,

@@ -251,6 +251,16 @@ namespace osu.Game.Beatmaps.Drawables.Cards
                 });
             }
 
+            if (BeatmapSet.HasAiGeneratedContent)
+            {
+                titleBadgeArea.Add(new AiGeneratedBeatmapBadge
+                {
+                    Anchor = Anchor.BottomRight,
+                    Origin = Anchor.BottomRight,
+                    Margin = new MarginPadding { Left = 4 }
+                });
+            }
+
             if (BeatmapSet.TrackId != null)
             {
                 artistContainer.Content[0][1] = new FeaturedArtistBeatmapBadge

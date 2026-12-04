@@ -88,6 +88,7 @@ namespace osu.Game.Screens.OnlinePlay
         private LinkFlowContainer? beatmapText;
         private LinkFlowContainer? authorText;
         private ExplicitContentBeatmapBadge? explicitContent;
+        private AiGeneratedBeatmapBadge? aiGeneratedContent;
         private ModDisplay? modDisplay;
         private FillFlowContainer? buttonsFlow;
         private UpdateableAvatar? ownerAvatar;
@@ -351,6 +352,12 @@ namespace osu.Game.Screens.OnlinePlay
                 explicitContent.Alpha = hasExplicitContent ? 1 : 0;
             }
 
+            if (aiGeneratedContent != null)
+            {
+                bool hasAiGeneratedContent = (beatmap?.BeatmapSet as IBeatmapSetOnlineInfo)?.HasAiGeneratedContent == true;
+                aiGeneratedContent.Alpha = hasAiGeneratedContent ? 1 : 0;
+            }
+
             modDisplay?.Current.Value = requiredMods.ToArray();
 
             if (buttonsFlow != null)
@@ -445,6 +452,13 @@ namespace osu.Game.Screens.OnlinePlay
                                                             {
                                                                 authorText = new LinkFlowContainer(fontParameters) { AutoSizeAxes = Axes.Both },
                                                                 explicitContent = new ExplicitContentBeatmapBadge
+                                                                {
+                                                                    Alpha = 0f,
+                                                                    Anchor = Anchor.CentreLeft,
+                                                                    Origin = Anchor.CentreLeft,
+                                                                    Margin = new MarginPadding { Top = 3f },
+                                                                },
+                                                                aiGeneratedContent = new AiGeneratedBeatmapBadge
                                                                 {
                                                                     Alpha = 0f,
                                                                     Anchor = Anchor.CentreLeft,
