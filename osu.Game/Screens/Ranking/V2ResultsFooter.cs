@@ -59,7 +59,37 @@ namespace osu.Game.Screens.Ranking
         protected override void Update()
         {
             base.Update();
+            fitRetryButton();
         }
+
+        private const float retry_full_width = 320;
+        private const float retry_min_width = 160;
+        private const float retry_gap = 16;
+
+        /// <summary>
+        /// TumThai: Rev 11's "Play again" is pinned to the bottom right at 320 wide and the footer buttons run from the left, so on
+        /// a narrow layout (phones) they ran into each other. It now takes what's left of the row, and when that's too little it
+        /// sits just above the footer instead.
+        /// </summary>
+        private void fitRetryButton()
+        {
+            if (rev11RetryButton == null || buttonsFlow.Count == 0)
+                return;
+
+            float flowRight = ToLocalSpace(buttonsFlow.ScreenSpaceDrawQuad.TopRight).X;
+            float available = DrawWidth - OsuGame.SCREEN_EDGE_MARGIN - flowRight - retry_gap;
+            bool fitsInRow = available >= retry_min_width;
+
+            float width = fitsInRow ? Math.Min(retry_full_width, available) : retry_min_width;
+            float bottom = fitsInRow ? OsuGame.SCREEN_EDGE_MARGIN : DrawHeight + OsuGame.SCREEN_EDGE_MARGIN;
+
+            if (Math.Abs(rev11RetryButton.Width - width) > 0.5f)
+                rev11RetryButton.Width = width;
+            if (Math.Abs(rev11RetryButton.Margin.Bottom - bottom) > 0.5f)
+                rev11RetryButton.Margin = new MarginPadding { Right = OsuGame.SCREEN_EDGE_MARGIN, Bottom = bottom };
+        }
+
+        private ShearedButton? rev11RetryButton;
 
         private const int padding = 60;
         private const float delay_per_button = 30;
@@ -224,9 +254,9 @@ namespace osu.Game.Screens.Ranking
 
             if (Rev11Layout && RetryAction != null)
             {
-                AddInternal(new ShearedButton
+                AddInternal(rev11RetryButton = new ShearedButton
                 {
-                    Width = 320,
+                    Width = retry_full_width,
                     Anchor = Anchor.BottomRight,
                     Origin = Anchor.BottomRight,
                     Margin = new MarginPadding { Right = OsuGame.SCREEN_EDGE_MARGIN, Bottom = OsuGame.SCREEN_EDGE_MARGIN },
