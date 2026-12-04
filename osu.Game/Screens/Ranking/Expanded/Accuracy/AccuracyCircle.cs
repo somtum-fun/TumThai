@@ -379,20 +379,19 @@ namespace osu.Game.Screens.Ranking.Expanded.Accuracy
                     }
                 }
 
-                using (BeginDelayedSequence(UseV2Style && isFailedSDueToMisses ? 2170 : TEXT_APPEAR_DELAY))
+                double rankAppearDelay = UseV2Style && isFailedSDueToMisses ? 2170 : TEXT_APPEAR_DELAY;
+
+                using (BeginDelayedSequence(rankAppearDelay))
                     rankText.Appear();
 
-                // The modern missed-S animation has its own visual timing, but must not extend
-                // the ticking or shift the classic rank-impact / applause sound sequence.
                 if (withFlair)
                 {
                     using (BeginDelayedSequence(TEXT_APPEAR_DELAY))
+                        Schedule(() => scoreTickSound!.Stop());
+
+                    using (BeginDelayedSequence(rankAppearDelay))
                     {
-                        Schedule(() =>
-                        {
-                            scoreTickSound!.Stop();
-                            rankImpactSound!.Play();
-                        });
+                        Schedule(() => rankImpactSound!.Play());
 
                         const double applause_pre_delay = 545f;
 
