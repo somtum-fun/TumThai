@@ -122,7 +122,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: "11.0.x"
 
       # A branch that builds against our framework fork (osu.Game references ../../osu-framework): fetch it beside us.
       - name: Framework
@@ -140,7 +140,7 @@ jobs:
 
       - name: Publish
         run: >
-          dotnet publish osu.Desktop/osu.Desktop.csproj -c Release -r win-x64 --self-contained true -f net10.0
+          dotnet publish osu.Desktop/osu.Desktop.csproj -c Release -r win-x64 --self-contained true -f net11.0
           -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -o publish
 
       - name: Pack (Setup.exe, Portable.zip, update feed)
@@ -193,7 +193,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: "11.0.x"
 
       # A branch that builds against our framework fork (osu.Game references ../../osu-framework): fetch it beside us.
       - name: Framework
@@ -238,7 +238,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: "11.0.x"
 
       # A branch that builds against our framework fork (osu.Game references ../../osu-framework): fetch it beside us.
       - name: Framework
@@ -256,7 +256,7 @@ jobs:
 
       - name: Publish
         run: >
-          dotnet publish osu.Desktop/osu.Desktop.csproj -c Release -r ${{ matrix.rid }} --self-contained true -f net10.0
+          dotnet publish osu.Desktop/osu.Desktop.csproj -c Release -r ${{ matrix.rid }} --self-contained true -f net11.0
           -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -o "$RUNNER_TEMP/publish"
 
       - name: Make TumThai.app
@@ -330,7 +330,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: "11.0.x"
 
       - name: Install the Android workload
         run: dotnet workload install android
@@ -361,7 +361,7 @@ jobs:
                      -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS"
                      -p:AndroidSigningStorePass=env:ANDROID_KEYSTORE_PASS -p:AndroidSigningKeyPass=env:ANDROID_KEY_PASS)
           fi
-          dotnet publish osu.Android/osu.Android.csproj -c Release -f net10.0-android \
+          dotnet publish osu.Android/osu.Android.csproj -c Release -f net11.0-android \
             -p:Version="$VERSION" -p:ApplicationVersion="$CODE" -p:TumThaiAndroidAbis=android-arm64 \
             -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" \
             "${SIGNING[@]}" -o "$RUNNER_TEMP/android"

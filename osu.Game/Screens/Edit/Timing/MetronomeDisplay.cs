@@ -271,7 +271,7 @@ namespace osu.Game.Screens.Edit.Timing
         private void updateBpmText()
         {
             bool reachedFinalNumber = interpolatedBpm.Value == effectiveBpm;
-            int decimalPlaces = Math.Min(2, FormatUtils.FindPrecision((decimal)effectiveBpm));
+            int decimalPlaces = Math.Min(2, FormatUtils.FindPrecision(LegacyDecimal.FromDouble(effectiveBpm)));
 
             string text = interpolatedBpm.Value.ToString($"N{decimalPlaces}");
             int? breakPoint = null;
