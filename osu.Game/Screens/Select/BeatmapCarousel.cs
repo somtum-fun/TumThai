@@ -70,6 +70,10 @@ namespace osu.Game.Screens.Select
             if ((top.Model is GroupDefinition) ^ (bottom.Model is GroupDefinition))
                 return SPACING * 2;
 
+            // TumThai: osu!stable's spacing. Collapsed sets overlap (77 apart at 768p), difficulty rows sit edge to edge (92).
+            if (interfaceTheme.Value.IsThemed() && !(top.Model is GroupDefinition))
+                return top.Model is GroupedBeatmapSet && bottom.Model is GroupedBeatmapSet ? 1f : 16f;
+
             if (grouping.BeatmapSetsGroupedTogether)
             {
                 // Give some space around the expanded beatmap set, at the top..

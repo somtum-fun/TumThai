@@ -17,6 +17,7 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
+using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Game.Audio;
 using osu.Game.Beatmaps;
@@ -27,6 +28,7 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Input.Bindings;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Mods;
 using osu.Game.Extensions;
@@ -45,9 +47,14 @@ namespace osu.Game.Screens.Select
     /// the 4 classic sprite buttons (Mode, Mods, Random, Beatmap Options) at native <c>@2x</c> sizes,
     /// <see cref="StableUserPanel"/>, the <c>menu-osu</c> bottom-right start button, and the popup Mode Menu.
     /// </summary>
-    public partial class StableSongSelectFooter : VisibilityContainer
+    public partial class StableSongSelectFooter : VisibilityContainer, IKeyBindingHandler<GlobalAction>
     {
         public const float HEIGHT = 101f;
+
+        /// <summary>
+        /// How far up from the bottom the bar's blue line sits (songselect-bottom is transparent above it).
+        /// </summary>
+        public const float LINE_HEIGHT = 90f;
 
         private readonly ModSelectOverlay modSelectOverlay;
         private readonly Action nextRandom;
@@ -108,6 +115,16 @@ namespace osu.Game.Screens.Select
 
             InternalChildren = new Drawable[]
             {
+                // osu!stable darkens the background softly just above the bar
+                new Box
+                {
+                    Anchor = Anchor.BottomLeft,
+                    Origin = Anchor.BottomLeft,
+                    RelativeSizeAxes = Axes.X,
+                    Y = -LINE_HEIGHT,
+                    Height = 24f,
+                    Colour = ColourInfo.GradientVertical(Color4.Black.Opacity(0f), Color4.Black.Opacity(0.25f)),
+                },
                 // songselect-bottom bar stretched horizontally across the bottom (height 101 at @2x)
                 bottomBarDrawable = bottomTex != null
                     ? new Sprite
@@ -428,6 +445,45 @@ namespace osu.Game.Screens.Select
                 return;
 
             mutableRuleset.Value = target;
+        }
+
+        /// <summary>
+        /// The F1/F2/F3 hotkeys. In lazer the footer's own buttons take them, and this footer replaces those buttons.
+        /// While the mod overlay is open this footer is hidden and the overlay handles F1 itself.
+        /// </summary>
+        public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
+        {
+            if (State.Value != Visibility.Visible)
+                return false;
+
+            switch (e.Action)
+            {
+                case GlobalAction.SelectNextRandom:
+                    if (!e.Repeat)
+                        randomButton.TriggerClick();
+                    return true;
+
+                case GlobalAction.SelectPreviousRandom:
+                    if (!e.Repeat)
+                        previousRandom();
+                    return true;
+
+                case GlobalAction.ToggleModSelection:
+                    if (!e.Repeat)
+                        modsButton.TriggerClick();
+                    return true;
+
+                case GlobalAction.ToggleBeatmapOptions:
+                    if (!e.Repeat)
+                        optionsButton.TriggerClick();
+                    return true;
+            }
+
+            return false;
+        }
+
+        public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
+        {
         }
 
         protected override void PopIn() => this.FadeIn(PotatoMode.UltraActive ? 0 : 200, Easing.OutQuint);
