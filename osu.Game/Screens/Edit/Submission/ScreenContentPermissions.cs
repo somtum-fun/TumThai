@@ -34,7 +34,7 @@ namespace osu.Game.Screens.Edit.Submission
                     Origin = Anchor.TopCentre,
                     Width = 450,
                     Text = BeatmapSubmissionStrings.CheckContentUsageGuidelines,
-                    Action = () => game?.ShowWiki(@"Rules/Content_usage_permissions"),
+                    Action = () => game?.ShowWiki(@"Rules"),
                 },
             });
         }
