@@ -41,6 +41,7 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
             var frameSync = config.GetBindable<FrameSync>(FrameworkSetting.FrameSync);
             var inputAudioHz = osuConfig.GetBindable<InputAudioHzMode>(OsuSetting.InputAudioHz);
             var displayRefreshRate = osuConfig.GetBindable<DisplayRefreshRateMode>(OsuSetting.DisplayRefreshRate);
+            var menuFrameRate = osuConfig.GetBindable<MenuFrameRateMode>(OsuSetting.MenuFrameRate);
 
             IEnumerable<RendererType> availableRenderers = host.GetPreferredRenderersForCurrentPlatform().Order();
 
@@ -77,6 +78,15 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
                 })
                 {
                     Keywords = new[] { @"hz", @"refresh", @"display", @"60", @"90", @"120", @"144", @"165", @"240", @"fps" },
+                },
+                new SettingsItemV2(new FormEnumDropdown<MenuFrameRateMode>
+                {
+                    Caption = "Menu frame rate",
+                    HintText = "Caps the draw frame rate on menus, song select, and results to reduce heat and battery drain. Gameplay, replays, and spectating always run at full rate.",
+                    Current = menuFrameRate,
+                })
+                {
+                    Keywords = new[] { @"fps", @"hz", @"menu", @"battery", @"heat", @"power", @"cap", @"limit", @"30", @"60", @"90", @"120" },
                 },
                 new SettingsItemV2(new FormEnumDropdown<InputAudioHzMode>
                 {

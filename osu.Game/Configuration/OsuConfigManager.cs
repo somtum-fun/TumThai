@@ -299,6 +299,7 @@ namespace osu.Game.Configuration
             // TumThai!Next: the rate used when InputAudioHz is Custom, within what the framework accepts.
             SetDefault(OsuSetting.InputAudioHzCustom, 1000, 250, 16000);
             SetDefault(OsuSetting.DisplayRefreshRate, DisplayRefreshRateMode.Automatic);
+            SetDefault(OsuSetting.MenuFrameRate, MenuFrameRateMode.SameAsGameplay);
             SetDefault(OsuSetting.ShowLatencyCounter, false);
             SetDefault(OsuSetting.AndroidLowLatencyAudio, true);
             SetDefault(OsuSetting.AndroidSustainedPerformance, false);
@@ -633,6 +634,11 @@ namespace osu.Game.Configuration
         /// Preferred display refresh rate (in Hz) for Android display mode selection and frame-sync multiplier calculations.
         /// </summary>
         DisplayRefreshRate,
+
+        /// <summary>
+        /// Optional draw frame rate cap (in Hz) applied on non-gameplay screens (main menu, song select, results, settings).
+        /// </summary>
+        MenuFrameRate,
 
         /// <summary>
         /// TumThai: the look of the interface (HUD, song select listing and results screen).

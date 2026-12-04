@@ -79,6 +79,7 @@ using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Select;
+using osu.Game.Screens.Spectate;
 using osu.Game.Seasonal;
 using osu.Game.Skinning;
 using osu.Game.Updater;
@@ -221,6 +222,8 @@ namespace osu.Game
         private LatencyPerformanceCounter latencyCounter;
         private Bindable<bool> showFpsDisplay;
         private Bindable<bool> showLatencyCounter;
+        private Bindable<MenuFrameRateMode> menuFrameRate;
+        private bool isGameplayScreen;
 
         private VolumeOverlay volume;
 
@@ -1235,6 +1238,8 @@ namespace osu.Game
 
             showFpsDisplay = LocalConfig.GetBindable<bool>(OsuSetting.ShowFpsDisplay);
             showLatencyCounter = LocalConfig.GetBindable<bool>(OsuSetting.ShowLatencyCounter);
+            menuFrameRate = LocalConfig.GetBindable<MenuFrameRateMode>(OsuSetting.MenuFrameRate);
+            menuFrameRate.BindValueChanged(_ => updateMenuFrameRateCap(), true);
 
             showFpsDisplay.BindValueChanged(v =>
             {
@@ -1964,6 +1969,17 @@ namespace osu.Game
 
                 skinEditor.SetTarget(newOsuScreen);
             }
+
+            isGameplayScreen = newScreen is Player or PlayerLoader or Editor or SpectatorScreen;
+            updateMenuFrameRateCap();
+        }
+
+        private void updateMenuFrameRateCap()
+        {
+            if (Host == null || menuFrameRate == null)
+                return;
+
+            Host.DrawFrameRateCap.Value = isGameplayScreen ? 0 : (int)menuFrameRate.Value;
         }
 
         private void screenPushed(IScreen lastScreen, IScreen newScreen) => ScreenChanged((OsuScreen)lastScreen, (OsuScreen)newScreen);
