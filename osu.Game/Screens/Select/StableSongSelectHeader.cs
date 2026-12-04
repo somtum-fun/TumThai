@@ -437,7 +437,10 @@ namespace osu.Game.Screens.Select
                 BeatmapOnlineStatus.Loved => @"selection-loved",
                 _ => @"selection-question",
             };
-            statusIcon.Texture = skinManager.GetClassicTexture(statusTexName);
+            var statusTex = skinManager.GetClassicTexture(statusTexName);
+            statusIcon.Texture = statusTex;
+            if (statusTex != null)
+                statusIcon.Size = statusTex.DisplaySize;
 
             var artist = new RomanisableString(meta.ArtistUnicode, meta.Artist);
             var title = new RomanisableString(meta.TitleUnicode, meta.Title);
