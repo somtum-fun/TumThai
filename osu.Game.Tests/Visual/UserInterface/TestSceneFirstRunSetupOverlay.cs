@@ -225,7 +225,7 @@ namespace osu.Game.Tests.Visual.UserInterface
             {
                 if (overlay.State.Value == Visibility.Visible && overlay.CurrentScreen?.IsLoaded != false)
                 {
-                    Assert.That(overlay.CurrentScreen, Is.Null.Or.InstanceOf<ScreenTheme>().Or.InstanceOf<ScreenResultsStyle>().Or.InstanceOf<ScreenDroid>());
+                    Assert.That(overlay.CurrentScreen, Is.Null.Or.InstanceOf<ScreenTheme>().Or.InstanceOf<ScreenResultsStyle>().Or.InstanceOf<ScreenPerformance>().Or.InstanceOf<ScreenDroid>());
                     overlay.NextButton.AsNonNull().TriggerClick();
                 }
 
@@ -270,6 +270,7 @@ namespace osu.Game.Tests.Visual.UserInterface
                 typeof(ScreenUIScale),
                 typeof(ScreenTheme),
                 typeof(ScreenResultsStyle),
+                typeof(ScreenPerformance),
                 typeof(ScreenBeatmaps),
                 typeof(ScreenBehaviour),
             };

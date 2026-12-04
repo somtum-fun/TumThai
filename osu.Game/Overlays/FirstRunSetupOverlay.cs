@@ -26,7 +26,7 @@ namespace osu.Game.Overlays
         /// TumThai: goes up by one in a release that adds setup steps. Players who already finished setup are then told once
         /// (<see cref="OsuSetting.SetupVersionSeen"/>), and can open just the new steps.
         /// </summary>
-        public const int SETUP_VERSION = 2;
+        public const int SETUP_VERSION = 3;
 
         /// <summary>
         /// TumThai's own steps: the <see cref="SETUP_VERSION"/> that added each, and whether this device gets it.
@@ -37,6 +37,7 @@ namespace osu.Game.Overlays
             (typeof(ScreenTheme), 1, () => true),
             (typeof(ScreenResultsStyle), 1, () => true),
             (typeof(ScreenLazerShare), 2, lazerShareAvailable),
+            (typeof(ScreenPerformance), 3, () => true),
         };
 
         [Resolved]
@@ -71,6 +72,10 @@ namespace osu.Game.Overlays
         // TumThai: the theme the game started with. Picking another one in setup applies after a restart, offered at the end.
         private Bindable<InterfaceTheme> theme = null!;
         private InterfaceTheme themeAtStart;
+        private Bindable<bool> potatoMode = null!;
+        private Bindable<bool> ultraPotatoMode = null!;
+        private bool potatoAtStart;
+        private bool ultraPotatoAtStart;
 
         public FirstRunSetupOverlay()
             : base(OverlayColourScheme.Purple)
@@ -95,6 +100,10 @@ namespace osu.Game.Overlays
 
             theme = config.GetBindable<InterfaceTheme>(OsuSetting.InterfaceTheme);
             themeAtStart = theme.Value;
+            potatoMode = config.GetBindable<bool>(OsuSetting.PotatoMode);
+            ultraPotatoMode = config.GetBindable<bool>(OsuSetting.UltraUltimatePotatoMode);
+            potatoAtStart = potatoMode.Value;
+            ultraPotatoAtStart = ultraPotatoMode.Value;
 
             config.BindWith(OsuSetting.SetupVersionSeen, setupVersionSeen);
 
@@ -113,6 +122,7 @@ namespace osu.Game.Overlays
                 AddStep<ScreenDroid>();
             AddStep<ScreenTheme>();
             AddStep<ScreenResultsStyle>();
+            AddStep<ScreenPerformance>();
             AddStep<ScreenBeatmaps>();
             // TumThai: share osu!lazer's beatmaps and skins, beside importing osu!stable's.
             if (lazerShareAvailable())
@@ -217,11 +227,19 @@ namespace osu.Game.Overlays
                     addAllSteps();
                 }
 
-                // TumThai: a theme picked in setup needs one restart. Saying no keeps the theme the game is running with.
-                if (theme.Value != themeAtStart && dialogOverlay != null)
+                // TumThai: a theme or potato mode picked in setup needs one restart. Saying no keeps what the game is running with.
+                bool needsRestart = theme.Value != themeAtStart
+                                    || potatoMode.Value != potatoAtStart
+                                    || ultraPotatoMode.Value != ultraPotatoAtStart;
+
+                if (needsRestart && dialogOverlay != null)
                 {
-                    InterfaceThemeRestartCoordinator.PromptRestart(game, dialogOverlay, config,
-                        () => InterfaceThemeRestartCoordinator.SetWithoutPrompt(theme, themeAtStart));
+                    InterfaceThemeRestartCoordinator.PromptRestart(game, dialogOverlay, config, () =>
+                    {
+                        InterfaceThemeRestartCoordinator.SetWithoutPrompt(theme, themeAtStart);
+                        potatoMode.Value = potatoAtStart;
+                        ultraPotatoMode.Value = ultraPotatoAtStart;
+                    });
                 }
             }
         }
