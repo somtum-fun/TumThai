@@ -154,7 +154,7 @@ dotnet publish "$SRCDIR/$PROJECT" \
   --configuration Release \
   --runtime "$RID" \
   --self-contained true \
-  --framework net10.0 \
+  --framework net11.0 \
   -p:PublishSingleFile=false \
   -p:DebugType=none \
   -p:DebugSymbols=false \

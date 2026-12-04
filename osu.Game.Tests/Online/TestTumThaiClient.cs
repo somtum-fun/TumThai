@@ -22,6 +22,8 @@ namespace osu.Game.Tests.Online
             {
                 TumThaiClient.InstallIdPath = idFile;
                 TumThaiClient.IsTomYumServer = true;
+                // other tests in the same run may have worked the value out already, without this install id file.
+                TumThaiClient.ResetHashes();
 
                 string? hashes = TumThaiClient.Hashes;
                 Assert.That(hashes, Is.Not.Null);
@@ -43,6 +45,7 @@ namespace osu.Game.Tests.Online
             finally
             {
                 TumThaiClient.IsTomYumServer = true;
+                TumThaiClient.ResetHashes();
                 File.Delete(idFile);
             }
         }

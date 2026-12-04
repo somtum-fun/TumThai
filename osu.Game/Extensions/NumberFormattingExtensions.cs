@@ -4,6 +4,7 @@
 using System;
 using System.Globalization;
 using System.Numerics;
+using osu.Framework.Utils;
 using osu.Game.Utils;
 
 namespace osu.Game.Extensions
@@ -24,7 +25,8 @@ namespace osu.Game.Extensions
         {
             double floatValue = double.CreateTruncating(value);
 
-            decimal decimalPrecision = Normalise(decimal.CreateTruncating(value), maxDecimalDigits);
+            // TumThai!Next (.NET 11): LegacyDecimal keeps older .NET's rounded float/double conversion (an exact one shows 1.4f as 1.39999997615814...).
+            decimal decimalPrecision = Normalise(LegacyDecimal.From(value), maxDecimalDigits);
 
             // Find the number of significant digits (we could have less than maxDecimalDigits after normalize())
             int significantDigits = FormatUtils.FindPrecision(decimalPrecision);
