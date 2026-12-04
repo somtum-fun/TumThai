@@ -223,7 +223,15 @@ namespace osu.Game
         private Bindable<bool> showFpsDisplay;
         private Bindable<bool> showLatencyCounter;
         private Bindable<MenuFrameRateMode> menuFrameRate;
+        private Bindable<bool> idleFrameRateDrop;
+        private Bindable<float> menuRenderScale;
+        private Bindable<float> gameplayRenderScale;
+        private Bindable<bool> thermalProtection;
+        private IBindable<ThermalStatus> hostThermalStatus;
+        private IBindable<bool> hostLowPowerMode;
+        private BufferedContainer renderScaleBuffer;
         private bool isGameplayScreen;
+        private bool isIdleForFrameDrop;
 
         private VolumeOverlay volume;
 
@@ -1156,6 +1164,14 @@ namespace osu.Game
 
             Add(sessionIdleTracker);
 
+            var frameDropIdleTracker = new GameIdleTracker(30000);
+            frameDropIdleTracker.IsIdle.BindValueChanged(idle =>
+            {
+                isIdleForFrameDrop = idle.NewValue;
+                updateMenuFrameRateCap();
+            });
+            Add(frameDropIdleTracker);
+
             Container logoContainer;
 
             AddRange(new Drawable[]
@@ -1165,7 +1181,11 @@ namespace osu.Game
                     RelativeSizeAxes = Axes.Both,
                     Children = new Drawable[]
                     {
-                        ScreenContainer = new ScalingContainer(ScalingMode.ExcludeOverlays)
+                        renderScaleBuffer = new BufferedContainer(cachedFrameBuffer: false)
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            BypassBuffer = true,
+                            Child = ScreenContainer = new ScalingContainer(ScalingMode.ExcludeOverlays)
                         {
                             RelativeSizeAxes = Axes.Both,
                             Anchor = Anchor.Centre,
@@ -1195,6 +1215,7 @@ namespace osu.Game
                                     },
                                 },
                             }
+                        },
                         },
                     }
                 },
@@ -1239,7 +1260,24 @@ namespace osu.Game
             showFpsDisplay = LocalConfig.GetBindable<bool>(OsuSetting.ShowFpsDisplay);
             showLatencyCounter = LocalConfig.GetBindable<bool>(OsuSetting.ShowLatencyCounter);
             menuFrameRate = LocalConfig.GetBindable<MenuFrameRateMode>(OsuSetting.MenuFrameRate);
-            menuFrameRate.BindValueChanged(_ => updateMenuFrameRateCap(), true);
+            idleFrameRateDrop = LocalConfig.GetBindable<bool>(OsuSetting.IdleFrameRateDrop);
+            menuRenderScale = LocalConfig.GetBindable<float>(OsuSetting.MenuRenderScale);
+            gameplayRenderScale = LocalConfig.GetBindable<float>(OsuSetting.GameplayRenderScale);
+            thermalProtection = LocalConfig.GetBindable<bool>(OsuSetting.ThermalProtection);
+
+            if (Host != null)
+            {
+                hostThermalStatus = Host.ThermalStatus.GetBoundCopy();
+                hostThermalStatus.BindValueChanged(_ => updatePerformanceControls());
+                hostLowPowerMode = Host.IsLowPowerMode.GetBoundCopy();
+                hostLowPowerMode.BindValueChanged(_ => updatePerformanceControls());
+            }
+
+            menuFrameRate.BindValueChanged(_ => updateMenuFrameRateCap());
+            idleFrameRateDrop.BindValueChanged(_ => updateMenuFrameRateCap());
+            menuRenderScale.BindValueChanged(_ => updateRenderScale());
+            gameplayRenderScale.BindValueChanged(_ => updateRenderScale());
+            thermalProtection.BindValueChanged(_ => updatePerformanceControls(), true);
 
             showFpsDisplay.BindValueChanged(v =>
             {
@@ -1971,7 +2009,13 @@ namespace osu.Game
             }
 
             isGameplayScreen = newScreen is Player or PlayerLoader or Editor or SpectatorScreen;
+            updatePerformanceControls();
+        }
+
+        private void updatePerformanceControls()
+        {
             updateMenuFrameRateCap();
+            updateRenderScale();
         }
 
         private void updateMenuFrameRateCap()
@@ -1979,7 +2023,52 @@ namespace osu.Game
             if (Host == null || menuFrameRate == null)
                 return;
 
-            Host.DrawFrameRateCap.Value = isGameplayScreen ? 0 : (int)menuFrameRate.Value;
+            // Gameplay, replays, spectating, and editor never get frame-capped here.
+            if (isGameplayScreen)
+            {
+                Host.DrawFrameRateCap.Value = 0;
+                return;
+            }
+
+            int cap = (int)menuFrameRate.Value;
+
+            if (idleFrameRateDrop?.Value == true && isIdleForFrameDrop)
+                cap = cap > 0 ? Math.Min(cap, 30) : 30;
+
+            if (thermalProtection?.Value == true)
+            {
+                var thermal = hostThermalStatus?.Value ?? ThermalStatus.None;
+                if (thermal >= ThermalStatus.Severe)
+                    cap = cap > 0 ? Math.Min(cap, 30) : 30;
+                else if (thermal >= ThermalStatus.Moderate || hostLowPowerMode?.Value == true)
+                    cap = cap > 0 ? Math.Min(cap, 60) : 60;
+            }
+
+            Host.DrawFrameRateCap.Value = cap;
+        }
+
+        private void updateRenderScale()
+        {
+            if (renderScaleBuffer == null || menuRenderScale == null || gameplayRenderScale == null)
+                return;
+
+            float scale = isGameplayScreen ? gameplayRenderScale.Value : menuRenderScale.Value;
+
+            if (thermalProtection?.Value == true && (hostThermalStatus?.Value ?? ThermalStatus.None) >= ThermalStatus.Severe)
+                scale = Math.Min(scale, 0.75f);
+
+            scale = Math.Clamp(scale, 0.5f, 1.0f);
+
+            if (scale >= 0.999f)
+            {
+                renderScaleBuffer.BypassBuffer = true;
+                renderScaleBuffer.FrameBufferScale = Vector2.One;
+            }
+            else
+            {
+                renderScaleBuffer.FrameBufferScale = new Vector2(scale);
+                renderScaleBuffer.BypassBuffer = false;
+            }
         }
 
         private void screenPushed(IScreen lastScreen, IScreen newScreen) => ScreenChanged((OsuScreen)lastScreen, (OsuScreen)newScreen);

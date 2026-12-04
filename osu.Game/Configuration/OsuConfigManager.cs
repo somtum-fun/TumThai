@@ -299,7 +299,12 @@ namespace osu.Game.Configuration
             // TumThai!Next: the rate used when InputAudioHz is Custom, within what the framework accepts.
             SetDefault(OsuSetting.InputAudioHzCustom, 1000, 250, 16000);
             SetDefault(OsuSetting.DisplayRefreshRate, DisplayRefreshRateMode.Automatic);
+            SetDefault(OsuSetting.PerformancePreset, PerformancePreset.Custom);
             SetDefault(OsuSetting.MenuFrameRate, MenuFrameRateMode.SameAsGameplay);
+            SetDefault(OsuSetting.IdleFrameRateDrop, true);
+            SetDefault(OsuSetting.MenuRenderScale, 1.0f, 0.5f, 1.0f, 0.05f);
+            SetDefault(OsuSetting.GameplayRenderScale, 1.0f, 0.5f, 1.0f, 0.05f);
+            SetDefault(OsuSetting.ThermalProtection, RuntimeInfo.OS == RuntimeInfo.Platform.Android);
             SetDefault(OsuSetting.ShowLatencyCounter, false);
             SetDefault(OsuSetting.AndroidLowLatencyAudio, true);
             SetDefault(OsuSetting.AndroidSustainedPerformance, false);
@@ -636,9 +641,35 @@ namespace osu.Game.Configuration
         DisplayRefreshRate,
 
         /// <summary>
+        /// Selected performance preset (High / Balanced / Battery / Potato / Extreme Potato / Custom).
+        /// </summary>
+        PerformancePreset,
+
+        /// <summary>
         /// Optional draw frame rate cap (in Hz) applied on non-gameplay screens (main menu, song select, results, settings).
         /// </summary>
         MenuFrameRate,
+
+        /// <summary>
+        /// Drops menu draw frame rate to 30 Hz after 30 seconds without input (never active during gameplay).
+        /// </summary>
+        IdleFrameRateDrop,
+
+        /// <summary>
+        /// Resolution scale factor (0.5 - 1.0) for non-gameplay screens.
+        /// </summary>
+        MenuRenderScale,
+
+        /// <summary>
+        /// Resolution scale factor (0.5 - 1.0) for gameplay screens.
+        /// </summary>
+        GameplayRenderScale,
+
+        /// <summary>
+        /// Automatically steps down menu frame rate and (under severe heat) gameplay render scale when the OS reports thermal throttling.
+        /// Never caps gameplay frame rate.
+        /// </summary>
+        ThermalProtection,
 
         /// <summary>
         /// TumThai: the look of the interface (HUD, song select listing and results screen).

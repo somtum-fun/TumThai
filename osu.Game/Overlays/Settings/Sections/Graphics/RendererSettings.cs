@@ -28,8 +28,10 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
         private readonly Bindable<SettingsNote.Data?> dangerousUnlimitedNote = new Bindable<SettingsNote.Data?>();
         private readonly Bindable<SettingsNote.Data?> inputAudioHzNote = new Bindable<SettingsNote.Data?>();
         private readonly Bindable<SettingsNote.Data?> frameSyncNote = new Bindable<SettingsNote.Data?>();
+        private readonly Bindable<SettingsNote.Data?> presetNote = new Bindable<SettingsNote.Data?>();
         private readonly Bindable<SettingsNote.Data?> androidSustainedNote = new Bindable<SettingsNote.Data?>();
         private readonly BindableBool inputAudioHzCustomCanBeShown = new BindableBool();
+        private bool applyingPreset;
 
         [BackgroundDependencyLoader]
         private void load(FrameworkConfigManager config, OsuConfigManager osuConfig, IDialogOverlay? dialogOverlay, OsuGame? game, GameHost host)
@@ -41,7 +43,14 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
             var frameSync = config.GetBindable<FrameSync>(FrameworkSetting.FrameSync);
             var inputAudioHz = osuConfig.GetBindable<InputAudioHzMode>(OsuSetting.InputAudioHz);
             var displayRefreshRate = osuConfig.GetBindable<DisplayRefreshRateMode>(OsuSetting.DisplayRefreshRate);
+            var performancePreset = osuConfig.GetBindable<PerformancePreset>(OsuSetting.PerformancePreset);
             var menuFrameRate = osuConfig.GetBindable<MenuFrameRateMode>(OsuSetting.MenuFrameRate);
+            var idleFrameRateDrop = osuConfig.GetBindable<bool>(OsuSetting.IdleFrameRateDrop);
+            var menuRenderScale = osuConfig.GetBindable<float>(OsuSetting.MenuRenderScale);
+            var gameplayRenderScale = osuConfig.GetBindable<float>(OsuSetting.GameplayRenderScale);
+            var thermalProtection = osuConfig.GetBindable<bool>(OsuSetting.ThermalProtection);
+            var potatoMode = osuConfig.GetBindable<bool>(OsuSetting.PotatoMode);
+            var ultraPotatoMode = osuConfig.GetBindable<bool>(OsuSetting.UltraUltimatePotatoMode);
 
             IEnumerable<RendererType> availableRenderers = host.GetPreferredRenderersForCurrentPlatform().Order();
 
@@ -79,6 +88,16 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
                 {
                     Keywords = new[] { @"hz", @"refresh", @"display", @"60", @"90", @"120", @"144", @"165", @"240", @"fps" },
                 },
+                new SettingsItemV2(new FormEnumDropdown<PerformancePreset>
+                {
+                    Caption = "Performance preset",
+                    HintText = "Adjusts menu frame rate, idle drop, render scale, and potato mode together. Changing any item below switches this to Custom.",
+                    Current = performancePreset,
+                })
+                {
+                    Keywords = new[] { @"preset", @"high", @"balanced", @"battery", @"potato", @"extreme", @"performance", @"power", @"heat" },
+                    Note = { BindTarget = presetNote },
+                },
                 new SettingsItemV2(new FormEnumDropdown<MenuFrameRateMode>
                 {
                     Caption = "Menu frame rate",
@@ -87,6 +106,46 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
                 })
                 {
                     Keywords = new[] { @"fps", @"hz", @"menu", @"battery", @"heat", @"power", @"cap", @"limit", @"30", @"60", @"90", @"120" },
+                },
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = "Drop menu frame rate when idle",
+                    HintText = "Drops the menu draw rate to 30 Hz after 30 seconds without input. Wakes up immediately on any input and never activates during gameplay.",
+                    Current = idleFrameRateDrop,
+                })
+                {
+                    Keywords = new[] { @"idle", @"fps", @"battery", @"heat", @"power", @"menu", @"30" },
+                },
+                new SettingsItemV2(new FormSliderBar<float>
+                {
+                    Caption = "Menu render scale",
+                    HintText = "Scales rendering resolution on menus, song select, and results. Lowering below 100% cuts GPU load on high-DPI phones and 4K screens.",
+                    Current = menuRenderScale,
+                    KeyboardStep = 0.05f,
+                    DisplayAsPercentage = true,
+                })
+                {
+                    Keywords = new[] { @"render", @"scale", @"resolution", @"menu", @"dpi", @"4k", @"gpu", @"battery" },
+                },
+                new SettingsItemV2(new FormSliderBar<float>
+                {
+                    Caption = "Gameplay render scale",
+                    HintText = "Scales rendering resolution during gameplay without affecting touch, mouse, or tablet coordinates.",
+                    Current = gameplayRenderScale,
+                    KeyboardStep = 0.05f,
+                    DisplayAsPercentage = true,
+                })
+                {
+                    Keywords = new[] { @"render", @"scale", @"resolution", @"gameplay", @"dpi", @"4k", @"gpu", @"fps" },
+                },
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = "Thermal / battery awareness",
+                    HintText = "Automatically lowers menu frame rate (and gameplay render scale under severe heat) when the OS reports thermal throttling or battery saver. Never caps gameplay FPS.",
+                    Current = thermalProtection,
+                })
+                {
+                    Keywords = new[] { @"thermal", @"heat", @"battery", @"power", @"throttle", @"android" },
                 },
                 new SettingsItemV2(new FormEnumDropdown<InputAudioHzMode>
                 {
@@ -188,6 +247,71 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
             });
 
             Children = children;
+
+            var (recommendedPreset, recommendedReason) = PerformancePresetHelper.RecommendForCurrentDevice();
+
+            void updatePresetNote()
+            {
+                bool restartNeeded = potatoMode.Value != Performance.PotatoMode.Active || ultraPotatoMode.Value != Performance.PotatoMode.UltraActive;
+                if (restartNeeded)
+                {
+                    presetNote.Value = new SettingsNote.Data(
+                        "Potato / Extreme Potato mode changes take full effect after restarting the game.",
+                        SettingsNote.Type.Warning);
+                }
+                else
+                {
+                    presetNote.Value = new SettingsNote.Data(
+                        $"Suggested for this device: {recommendedPreset.GetDescription()} ({recommendedReason}).",
+                        SettingsNote.Type.Informational);
+                }
+            }
+
+            performancePreset.BindValueChanged(v =>
+            {
+                if (v.NewValue == PerformancePreset.Custom)
+                {
+                    updatePresetNote();
+                    return;
+                }
+
+                applyingPreset = true;
+                try
+                {
+                    var profile = PerformancePresetHelper.GetProfile(v.NewValue);
+                    menuFrameRate.Value = profile.MenuFrameRate;
+                    idleFrameRateDrop.Value = profile.IdleFrameRateDrop;
+                    menuRenderScale.Value = profile.MenuRenderScale;
+                    gameplayRenderScale.Value = profile.GameplayRenderScale;
+                    potatoMode.Value = profile.PotatoMode;
+                    ultraPotatoMode.Value = profile.UltraPotatoMode;
+                }
+                finally
+                {
+                    applyingPreset = false;
+                }
+
+                updatePresetNote();
+            });
+
+            void markCustom()
+            {
+                if (applyingPreset)
+                    return;
+
+                if (performancePreset.Value != PerformancePreset.Custom)
+                    performancePreset.Value = PerformancePreset.Custom;
+
+                updatePresetNote();
+            }
+
+            menuFrameRate.BindValueChanged(_ => markCustom());
+            idleFrameRateDrop.BindValueChanged(_ => markCustom());
+            menuRenderScale.BindValueChanged(_ => markCustom());
+            gameplayRenderScale.BindValueChanged(_ => markCustom());
+            potatoMode.BindValueChanged(_ => markCustom());
+            ultraPotatoMode.BindValueChanged(_ => markCustom());
+            updatePresetNote();
 
             inputAudioHz.BindValueChanged(v =>
             {
