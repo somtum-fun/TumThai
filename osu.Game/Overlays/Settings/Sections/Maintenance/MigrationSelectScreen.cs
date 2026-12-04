@@ -43,21 +43,20 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
 
         protected override void OnSelection(DirectoryInfo directory)
         {
-            // TumThai: never osu!lazer's own folder (both games would write to one database). Offer sharing instead.
-            if (lazerShare?.IsLazerFolder(directory.FullName) == true)
+        // TumThai: never osu!lazer's or another lazer fork's own folder (both games would write to one database). Offer sharing instead.
+        if (lazerShare?.IsLazerFolder(directory.FullName) == true)
+        {
+            var foundInstall = Database.LazerShare.LazerInstall.FromFolder(directory.FullName);
+            dialogOverlay?.Push(new LazerFolderDialog(foundInstall?.DisplayName ?? @"osu!lazer", () =>
             {
-                dialogOverlay?.Push(new LazerFolderDialog(() =>
-                {
-                    var install = Database.LazerShare.LazerInstall.FromFolder(directory.FullName);
+                if (foundInstall != null)
+                    lazerShare.Start(foundInstall);
 
-                    if (install != null)
-                        lazerShare.Start(install);
+                this.Exit();
+            }));
 
-                    this.Exit();
-                }));
-
-                return;
-            }
+            return;
+        }
 
             var target = directory;
 
@@ -101,10 +100,10 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
 
         private partial class LazerFolderDialog : PopupDialog
         {
-            public LazerFolderDialog(Action setUpSharing)
+            public LazerFolderDialog(string clientName, Action setUpSharing)
             {
-                HeaderText = @"That's osu!lazer's folder";
-                BodyText = @"TumThai keeps its own folder, but can share osu!lazer's beatmaps and skins without using extra space.";
+                HeaderText = $"That's {clientName}'s folder";
+                BodyText = $"TumThai keeps its own folder, but can share {clientName}'s beatmaps and skins without using extra space.";
                 Icon = osu.Framework.Graphics.Sprites.FontAwesome.Solid.ExclamationTriangle;
                 Buttons = new PopupDialogButton[]
                 {
