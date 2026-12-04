@@ -111,7 +111,7 @@ namespace osu.Game.Screens.Select
 
                                 addItem(new CarouselItem(groupedBeatmapSet)
                                 {
-                                    DrawHeight = PanelBeatmapSet.HEIGHT,
+                                    DrawHeight = IsThemed?.Invoke() == true ? Panel.STABLE_ROW_HEIGHT : PanelBeatmapSet.HEIGHT,
                                     DepthLayer = -1
                                 });
                             }
@@ -125,9 +125,9 @@ namespace osu.Game.Screens.Select
                         bool isThemed = IsThemed?.Invoke() == true;
                         addItem(new CarouselItem(new GroupedBeatmap(group, beatmap))
                         {
-                            DrawHeight = BeatmapSetsGroupedTogether
-                                ? (isThemed ? PanelBeatmapSet.HEIGHT : PanelBeatmap.HEIGHT)
-                                : PanelBeatmapStandalone.HEIGHT,
+                            DrawHeight = isThemed
+                                ? Panel.STABLE_ROW_HEIGHT
+                                : (BeatmapSetsGroupedTogether ? PanelBeatmap.HEIGHT : PanelBeatmapStandalone.HEIGHT),
                         });
                         lastBeatmap = beatmap;
                         displayedBeatmapsCount++;

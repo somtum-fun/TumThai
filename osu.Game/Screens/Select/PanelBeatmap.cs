@@ -211,12 +211,12 @@ namespace osu.Game.Screens.Select
                                 // the row so FitStableTextBlock doesn't shrink it (the star row used to push it to ~80%).
                                 stableTitleText = new OsuSpriteText
                                 {
-                                    Font = OsuFont.GetFont(size: 19, weight: FontWeight.SemiBold),
+                                    Font = OsuFont.GetFont(size: 21, weight: FontWeight.SemiBold),
                                     Alpha = CurrentInterfaceTheme.IsThemed() ? 1 : 0,
                                 },
                                 stableArtistText = new OsuSpriteText
                                 {
-                                    Font = OsuFont.GetFont(size: 15, weight: FontWeight.Regular),
+                                    Font = OsuFont.GetFont(size: 16, weight: FontWeight.Regular),
                                     Alpha = CurrentInterfaceTheme.IsThemed() ? 1 : 0,
                                 },
                                 new FillFlowContainer
@@ -305,7 +305,7 @@ namespace osu.Game.Screens.Select
             Color4 activeText = SkinManager?.GetSongSelectActiveTextColour() ?? Color4.Black;
             Color4 inactiveText = SkinManager?.GetSongSelectInactiveTextColour() ?? Color4.White;
 
-            Height = isStable ? PanelBeatmapSet.HEIGHT : HEIGHT;
+            Height = isStable ? STABLE_ROW_HEIGHT : HEIGHT;
             leftRowFill.Margin = new MarginPadding { Left = isStable ? 86f : 6.5f };
             stableThumbContainer.Alpha = isStable ? 1 : 0;
             // osu!stable shows the mode icon only on maps that aren't osu! maps
@@ -314,7 +314,7 @@ namespace osu.Game.Screens.Select
             stableTitleText.Alpha = isStable ? 1 : 0;
             stableArtistText.Alpha = isStable ? 1 : 0;
             authorText.Alpha = isStable ? 0 : 1;
-            difficultyText.Font = isStable ? OsuFont.GetFont(size: 15, weight: FontWeight.Bold) : OsuFont.Style.Body.With(weight: FontWeight.Bold);
+            difficultyText.Font = isStable ? OsuFont.GetFont(size: 16, weight: FontWeight.Bold) : OsuFont.Style.Body.With(weight: FontWeight.Bold);
 
             if (contentBackground is Sprite s && SkinManager != null)
                 s.Texture = SkinManager.GetClassicTexture(@"menu-button-background");
