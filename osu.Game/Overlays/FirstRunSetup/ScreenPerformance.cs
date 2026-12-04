@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using DescriptionAttribute = System.ComponentModel.DescriptionAttribute;
 using osu.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -11,12 +10,14 @@ using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Localisation;
 using osu.Framework.Platform;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Localisation;
 using osu.Game.Overlays.Settings;
 using osuTK;
 using osuTK.Graphics;
@@ -27,7 +28,7 @@ namespace osu.Game.Overlays.FirstRunSetup
     /// TumThai!Next: recommends a performance preset (High / Balanced / Battery / Potato / Extreme Potato)
     /// from device signals and an optional 5-second live benchmark. Never forced; changeable anytime in Settings.
     /// </summary>
-    [Description("Performance")]
+    [LocalisableDescription(typeof(FirstRunSetupOverlayStrings), nameof(FirstRunSetupOverlayStrings.Performance))]
     public partial class ScreenPerformance : WizardScreen
     {
         private const double benchmark_duration_ms = 5000;
@@ -54,7 +55,7 @@ namespace osu.Game.Overlays.FirstRunSetup
         private double benchmarkStartTime;
         private int benchmarkFrames;
         private double benchmarkElapsedSum;
-        private double benchmarkMaxFrameMs;
+        private PerformancePreset initialRecommendation;
 
         [Resolved]
         private GameHost host { get; set; } = null!;
@@ -74,6 +75,7 @@ namespace osu.Game.Overlays.FirstRunSetup
             ultraPotatoMode = config.GetBindable<bool>(OsuSetting.UltraUltimatePotatoMode);
 
             var (recommended, reason) = PerformancePresetHelper.RecommendForCurrentDevice();
+            initialRecommendation = recommended;
 
             long totalRamBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
             double ramGb = totalRamBytes > 0 ? totalRamBytes / (1024.0 * 1024 * 1024) : 0;
@@ -163,10 +165,17 @@ namespace osu.Game.Overlays.FirstRunSetup
                 benchmarkStage,
                 presetFlow,
             };
+        }
 
-            // Preselect the suggested preset only if the player hasn't already chosen one.
+        private double benchmarkMaxFrameMs;
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            // Preselect on the update thread (never inside BDL load, since SettingsOverlay's SwitchButtons may already be bound).
             if (presetBindable.Value == PerformancePreset.Custom && !potatoMode.Value && !ultraPotatoMode.Value && menuFrameRate.Value == MenuFrameRateMode.SameAsGameplay)
-                applyPreset(recommended);
+                applyPreset(initialRecommendation);
             else
                 updateSelection();
         }

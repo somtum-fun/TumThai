@@ -151,6 +151,11 @@ We recommend you give the new defaults a try, but if you'd like to have things f
         /// </summary>
         public static LocalisableString LazerShare => new TranslatableString(getKey(@"tumthai_lazer_share"), @"Share with osu!lazer");
 
+        /// <summary>
+        /// "Performance"
+        /// </summary>
+        public static LocalisableString Performance => new TranslatableString(getKey(@"tumthai_performance"), @"Performance");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

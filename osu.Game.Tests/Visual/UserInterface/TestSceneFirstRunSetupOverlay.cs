@@ -217,7 +217,16 @@ namespace osu.Game.Tests.Visual.UserInterface
 
             AddAssert("setup not opened by itself", () => overlay.State.Value, () => Is.EqualTo(Visibility.Hidden));
             AddStep("one notice", () => notificationOverlay.Verify(n => n.Post(It.IsAny<Notification>()), Times.Once));
+            AddAssert("notice uses readable names, not class names", () => !lastNotification.Text.ToString().Contains("osu.Game.") && lastNotification.Text.ToString().Contains("Performance"));
             AddAssert("marked seen", () => LocalConfig.Get<int>(OsuSetting.SetupVersionSeen), () => Is.EqualTo(FirstRunSetupOverlay.SETUP_VERSION));
+
+            // Reproduce SettingsOverlay already having a loaded drawable mutating transforms on IdleFrameRateDrop change when setup loads async.
+            AddStep("bind loaded drawable to IdleFrameRateDrop", () =>
+            {
+                var box = new osu.Framework.Graphics.Shapes.Box { Alpha = 0 };
+                Add(box);
+                LocalConfig.GetBindable<bool>(OsuSetting.IdleFrameRateDrop).BindValueChanged(_ => osu.Framework.Graphics.TransformableExtensions.FadeTo(box, 0, 100));
+            });
 
             AddStep("click the notice", () => lastNotification.Activated?.Invoke());
             AddUntilStep("opens at the first new step", () => overlay.CurrentScreen is ScreenTheme or ScreenDroid);
