@@ -1,7 +1,9 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -18,11 +20,11 @@ using osu.Game.Screens;
 namespace osu.Game.Overlays.Settings.Sections.Maintenance
 {
     /// <summary>
-    /// TumThai: Settings → Maintenance → osu!lazer: share osu!lazer's beatmaps and skins.
+    /// TumThai: Settings → Maintenance → osu!lazer &amp; forks: share beatmaps, skins and collections from osu!lazer or any lazer-based client.
     /// </summary>
     public partial class LazerShareSettings : SettingsSubsection
     {
-        protected override LocalisableString Header => @"osu!lazer";
+        protected override LocalisableString Header => @"osu!lazer & forks";
 
         [Resolved]
         private LazerShareRunner? runner { get; set; }
@@ -31,8 +33,14 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
         private INotificationOverlay? notifications { get; set; }
 
         private readonly Bindable<string> folder = new Bindable<string>();
+        private readonly Bindable<string> selectedClient = new Bindable<string>();
+        private readonly Dictionary<string, LazerInstall> availableInstalls = new Dictionary<string, LazerInstall>();
 
         private OsuTextFlowContainer status = null!;
+        private SettingsItemV2 clientDropdownItem = null!;
+        private ClientInstallDropdown clientDropdown = null!;
+        private SettingsButtonV2 syncButton = null!;
+        private bool updatingSelection;
 
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config, IPerformFromScreenRunner? performer)
@@ -47,26 +55,44 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
                     AutoSizeAxes = Axes.Y,
                     Padding = SettingsPanel.CONTENT_PADDING,
                 },
-                new SettingsButtonV2
+                clientDropdownItem = new SettingsItemV2(clientDropdown = new ClientInstallDropdown(availableInstalls)
                 {
-                    Text = @"Sync with osu!lazer now",
-                    Keywords = new[] { @"lazer", @"share", @"sync", @"import", @"beatmaps", @"skins" },
+                    Caption = @"Client to share from",
+                    HintText = @"Switch between detected osu!lazer and fork installations on this computer.",
+                    Current = selectedClient,
+                })
+                {
+                    Keywords = new[] { @"lazer", @"fork", @"torii", @"g0v0", @"tachyon", @"client" },
+                },
+                syncButton = new SettingsButtonV2
+                {
+                    Text = @"Sync with osu!lazer or fork now",
+                    Keywords = new[] { @"lazer", @"fork", @"torii", @"g0v0", @"tachyon", @"share", @"sync", @"import", @"beatmaps", @"skins" },
                     Action = syncNow,
                 },
                 new SettingsItemV2(new FormCheckBox
                 {
                     Caption = @"Keep in sync",
-                    HintText = @"Bring over what's new in osu!lazer every time TumThai starts.",
+                    HintText = @"Bring over what's new from the shared lazer client every time TumThai starts.",
                     Current = config.GetBindable<bool>(OsuSetting.LazerShareKeepInSync),
                 })
                 {
-                    Keywords = new[] { @"lazer", @"share", @"sync" },
+                    Keywords = new[] { @"lazer", @"fork", @"share", @"sync" },
                 },
                 new SettingsButtonV2
                 {
-                    Text = @"Choose osu!lazer's folder...",
+                    Text = @"Choose client folder...",
+                    Keywords = new[] { @"lazer", @"fork", @"torii", @"g0v0", @"tachyon", @"folder" },
                     Action = () => performer?.PerformFromScreen(menu => menu.Push(new LazerDirectorySelectScreen(folder))),
                 },
+            });
+
+            selectedClient.BindValueChanged(e =>
+            {
+                if (updatingSelection || string.IsNullOrEmpty(e.NewValue))
+                    return;
+
+                folder.Value = e.NewValue;
             });
 
             folder.BindValueChanged(_ => updateStatus(), true);
@@ -74,11 +100,51 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
 
         private void updateStatus()
         {
+            availableInstalls.Clear();
+
+            if (runner != null)
+            {
+                foreach (var detected in runner.DetectInstalls())
+                    availableInstalls[detected.Root] = detected;
+            }
+
+            if (!string.IsNullOrEmpty(folder.Value))
+            {
+                var custom = LazerInstall.FromFolder(folder.Value);
+
+                if (custom != null && !availableInstalls.Values.Any(existing => LazerInstall.IsSameFolder(existing.DataPath, custom.DataPath)))
+                    availableInstalls[custom.Root] = custom;
+            }
+
             var install = runner?.FindInstall();
 
+            updatingSelection = true;
+            try
+            {
+                clientDropdown.Items = availableInstalls.Keys.ToList();
+                clientDropdownItem.Alpha = availableInstalls.Count > 1 ? 1 : 0;
+
+                if (install != null)
+                {
+                    string? matchingKey = availableInstalls.FirstOrDefault(kvp =>
+                        LazerInstall.IsSameFolder(kvp.Value.DataPath, install.DataPath) || LazerInstall.IsSameFolder(kvp.Value.Root, install.Root)).Key;
+
+                    if (matchingKey != null)
+                        selectedClient.Value = matchingKey;
+                }
+            }
+            finally
+            {
+                updatingSelection = false;
+            }
+
+            syncButton.Text = install != null
+                ? $"Sync with {install.DisplayName} now"
+                : @"Sync with osu!lazer or fork now";
+
             status.Text = install != null
-                ? $"Shares osu!lazer's beatmaps, skins and collections from {install.DataPath}, without using extra disk space. Your osu!lazer stays as it is: nothing is written to its folder, and its scores and settings aren't taken."
-                : "osu!lazer wasn't found on this computer. If it's installed somewhere else, choose its folder.";
+                ? $"Shares {install.DisplayName}'s beatmaps, skins and collections from {install.DataPath}, read-only and without using extra disk space. Supports osu!lazer and lazer-based clients (Torii, g0v0, Tachyon, etc.): nothing is written to its folder, and its scores and settings aren't taken."
+                : "No osu!lazer or lazer-based client (Torii, g0v0, Tachyon, etc.) was found on this computer. If one is installed somewhere else, choose its folder below.";
         }
 
         private void syncNow()
@@ -87,18 +153,33 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
 
             if (runner == null || install == null)
             {
-                notifications?.Post(new SimpleErrorNotification { Text = "osu!lazer wasn't found. Choose its folder first." });
+                notifications?.Post(new SimpleErrorNotification { Text = "No osu!lazer or fork client was found. Choose its folder first." });
                 return;
             }
 
             runner.Start(install);
         }
 
+        private partial class ClientInstallDropdown : FormDropdown<string>
+        {
+            private readonly IReadOnlyDictionary<string, LazerInstall> installs;
+
+            public ClientInstallDropdown(IReadOnlyDictionary<string, LazerInstall> installs)
+            {
+                this.installs = installs;
+            }
+
+            protected override LocalisableString GenerateItemText(string item) =>
+                installs.TryGetValue(item, out var install)
+                    ? $"{install.DisplayName} ({install.DataPath})"
+                    : base.GenerateItemText(item);
+        }
+
         private partial class LazerDirectorySelectScreen : DirectorySelectScreen
         {
             private readonly Bindable<string> folder;
 
-            public override LocalisableString HeaderText => @"Choose osu!lazer's folder";
+            public override LocalisableString HeaderText => @"Choose osu!lazer or fork folder";
 
             public LazerDirectorySelectScreen(Bindable<string> folder)
             {

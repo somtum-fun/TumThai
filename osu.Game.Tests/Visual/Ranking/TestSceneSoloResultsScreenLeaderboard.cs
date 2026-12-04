@@ -12,12 +12,15 @@ using osu.Framework.Graphics;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
+using osu.Game.Configuration;
 using osu.Game.Database;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Rulesets;
+using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.Ranking;
@@ -27,6 +30,9 @@ namespace osu.Game.Tests.Visual.Ranking
 {
     public partial class TestSceneSoloResultsScreenLeaderboard : ScreenTestScene
     {
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
         private ScoreManager scoreManager = null!;
         private RulesetStore rulesetStore = null!;
         private BeatmapManager beatmapManager = null!;
@@ -535,6 +541,100 @@ namespace osu.Game.Tests.Visual.Ranking
             AddUntilStep("wait for loaded", () => ((Drawable)Stack.CurrentScreen).IsLoaded);
             AddAssert("only one score with ID 12345", () => this.ChildrenOfType<ScorePanel>().Count(s => s.Score.OnlineID == 12345), () => Is.EqualTo(1));
             AddUntilStep("user best position preserved", () => this.ChildrenOfType<ScorePanel>().Any(p => p.ScorePosition.Value == 133_337));
+        }
+
+        [Test]
+        public void TestRelaxReplayCalculatesMissingPpAndUpdatesV2RankingTable()
+        {
+            ScoreInfo replayScore = null!;
+
+            AddStep("use Rev11 results style", () => config.SetValue(OsuSetting.ResultsScreenStyle, ResultsScreenStyle.Rev11));
+            AddStep("set leaderboard to global", () => leaderboardManager.FetchWithCriteria(new LeaderboardCriteria(importedBeatmap, importedBeatmap.Ruleset, BeatmapLeaderboardScope.Global, null)));
+
+            AddStep("set up RX online leaderboard", () => dummyAPI.HandleRequest = req =>
+            {
+                switch (req)
+                {
+                    case GetScoresRequest getScoresRequest:
+                        var s1 = TestResources.CreateTestScoreInfo(importedBeatmap);
+                        s1.User = new APIUser { Id = 4242, Username = "ezwin" };
+                        s1.Mods = [new OsuModRelax()];
+                        s1.TotalScore = 40_000_000;
+                        s1.PP = 1.5;
+                        s1.Position = 1;
+
+                        var s2 = TestResources.CreateTestScoreInfo(importedBeatmap);
+                        s2.User = new APIUser { Id = 5555, Username = "Shinon" };
+                        s2.Mods = [new OsuModRelax()];
+                        s2.TotalScore = 38_000_000;
+                        s2.PP = 1.0;
+                        s2.Position = 2;
+
+                        var s3 = TestResources.CreateTestScoreInfo(importedBeatmap);
+                        s3.User = new APIUser { Id = 6666, Username = "yuki" };
+                        s3.Mods = [new OsuModRelax()];
+                        s3.TotalScore = 35_000_000;
+                        s3.PP = 0.5;
+                        s3.Position = 3;
+
+                        var sub1 = SoloScoreInfo.ForSubmission(s1);
+                        sub1.ID = 9001;
+                        sub1.PP = 1.5;
+
+                        var sub2 = SoloScoreInfo.ForSubmission(s2);
+                        sub2.ID = 9002;
+                        sub2.PP = 1.0;
+
+                        var sub3 = SoloScoreInfo.ForSubmission(s3);
+                        sub3.ID = 9003;
+                        sub3.PP = 0.5;
+
+                        getScoresRequest.TriggerSuccess(new APIScoresCollection
+                        {
+                            Scores = [sub1, sub2, sub3],
+                        });
+                        return true;
+                }
+
+                return false;
+            });
+
+            AddStep("show RX replay score with null PP", () =>
+            {
+                replayScore = TestResources.CreateTestScoreInfo(importedBeatmap);
+                replayScore.User = new APIUser { Id = 4242, Username = "ezwin" };
+                replayScore.Mods = [new OsuModRelax()];
+                replayScore.Accuracy = 1.0;
+                replayScore.Rank = ScoreRank.X;
+                replayScore.TotalScore = 950_000;
+                replayScore.OnlineID = -1;
+                replayScore.PP = null;
+                replayScore.Position = null;
+
+                LoadScreen(new SoloResultsScreen(replayScore));
+            });
+
+            AddUntilStep("PP computed and ranked #1", () => replayScore.PP > 1.5 && replayScore.Position == 1);
+            AddUntilStep("Rev11 panel loaded", () => this.ChildrenOfType<Rev11ResultsPanel>().Any());
+
+            AddStep("open V2 ranking table", () =>
+            {
+                var footer = this.ChildrenOfType<V2ResultsFooter>().Single();
+                footer.RankingAction?.Invoke();
+            });
+
+            AddUntilStep("V2 ranking table pinned row shows #1 and computed PP", () =>
+            {
+                var table = this.ChildrenOfType<V2RankingTable>().SingleOrDefault();
+                if (table == null)
+                    return false;
+
+                string expectedPp = $"{replayScore.PP!.Value:N0}";
+                var texts = table.PinnedRow.ChildrenOfType<OsuSpriteText>().Select(t => t.Text.ToString()).ToList();
+                return texts.FirstOrDefault() == "#1" && texts.Contains(expectedPp);
+            });
+
+            AddStep("restore Auto results style", () => config.SetValue(OsuSetting.ResultsScreenStyle, ResultsScreenStyle.Auto));
         }
 
         protected override void Dispose(bool isDisposing)

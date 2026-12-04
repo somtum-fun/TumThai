@@ -23,6 +23,7 @@ using osu.Game.Rulesets;
 using osu.Game.Skinning;
 using osu.Game.Tests.Resources;
 using Realms;
+using Realms.Schema;
 
 namespace osu.Game.Tests.Database
 {
@@ -197,26 +198,236 @@ namespace osu.Game.Tests.Database
         }
 
         [Test]
-        public void TestNewerLazerIsRefused()
+        public void TestForkSchemaVersion99WithExtraTableAndPropertySyncsDynamically()
+        {
+            RunTestWithRealm((realm, storage) =>
+            {
+                using (new RealmRulesetStore(realm, storage))
+                {
+                    var install = createLazer(storage, withSkinAndCollection: true);
+
+                    // Upgrade the fork database to SchemaVersion = 99 with an extra fork table and extra columns on BeatmapSet/Beatmap/Skin.
+                    RealmSchema forkSchema;
+                    using (var inspectDynamic = Realm.GetInstance(new RealmConfiguration(install.DatabasePath) { IsDynamic = true, IsReadOnly = true }))
+                    {
+                        var schemaBuilder = new RealmSchema.Builder();
+
+                        foreach (var objSchema in inspectDynamic.Schema)
+                        {
+                            var objBuilder = objSchema.GetBuilder();
+
+                            if (objSchema.Name is "BeatmapSet" or "Beatmap" or "Skin")
+                                objBuilder.Add(Property.Primitive("ForkCustomNote", RealmValueType.String, isPrimaryKey: false, indexType: IndexType.None, isNullable: true));
+
+                            schemaBuilder.Add(objBuilder.Build());
+                        }
+
+                        var forkTable = new ObjectSchema.Builder("ToriiCustomBookmark", ObjectSchema.ObjectType.RealmObject)
+                            .Add(Property.Primitive("ID", RealmValueType.Guid, isPrimaryKey: true))
+                            .Add(Property.Primitive("Label", RealmValueType.String, isNullable: false));
+                        schemaBuilder.Add(forkTable.Build());
+
+                        forkSchema = schemaBuilder.Build();
+                    }
+
+                    using (var forkRealm = Realm.GetInstance(new RealmConfiguration(install.DatabasePath)
+                    {
+                        SchemaVersion = 99,
+                        Schema = forkSchema,
+                    }))
+                    {
+                        forkRealm.Write(() =>
+                        {
+                            var bookmark = forkRealm.DynamicApi.CreateObject("ToriiCustomBookmark", (Guid?)Guid.NewGuid());
+                            bookmark.DynamicApi.Set("Label", "favourite stream map");
+
+                            foreach (var dynSet in forkRealm.DynamicApi.All("BeatmapSet"))
+                                dynSet.DynamicApi.Set("ForkCustomNote", "torii-custom-field");
+                        });
+                    }
+
+                    var manager = new LazerShareManager(realm, storage, new OsuConfigManager(storage), null);
+
+                    var plan = manager.Inspect(install);
+                    Assert.That(plan.BeatmapSets, Is.EqualTo(1));
+                    Assert.That(plan.Beatmaps, Is.GreaterThan(0));
+                    Assert.That(plan.Skins, Is.EqualTo(1));
+                    Assert.That(plan.Collections, Is.EqualTo(1));
+
+                    var result = manager.Sync(install);
+                    Assert.That(result.BeatmapSets, Is.EqualTo(1));
+                    Assert.That(result.Skins, Is.EqualTo(1));
+                    Assert.That(result.Collections, Is.EqualTo(1));
+                    Assert.That(result.MissingFiles, Is.Zero);
+
+                    realm.Run(r =>
+                    {
+                        var set = r.All<BeatmapSetInfo>().Single(s => !s.Protected);
+                        Assert.That(set.Beatmaps, Has.Count.EqualTo(plan.Beatmaps));
+                        Assert.That(set.Files, Has.Count.GreaterThan(0));
+                        Assert.That(set.Status, Is.EqualTo(BeatmapOnlineStatus.None));
+                        Assert.That(set.Beatmaps.All(b => b.Ruleset.IsManaged && b.Metadata.Title.Length > 0 && b.MD5Hash.Length > 0));
+
+                        var skin = r.All<SkinInfo>().Single(s => s.Name == "Lazer skin");
+                        Assert.That(skin.Files, Has.Count.EqualTo(1));
+
+                        var collection = r.All<BeatmapCollection>().Single();
+                        Assert.That(collection.Name, Is.EqualTo("Lazer favourites"));
+                        Assert.That(collection.BeatmapMD5Hashes, Has.Count.EqualTo(1));
+                    });
+
+                    // Second sync against the same dynamic fork DB brings nothing duplicate.
+                    var second = manager.Sync(install);
+                    Assert.That(second.BeatmapSets, Is.Zero);
+                    Assert.That(second.Skins, Is.Zero);
+                }
+            });
+        }
+
+        [Test]
+        public void TestCorruptDatabaseThrowsUnreadable()
+        {
+            RunTestWithRealm((realm, storage) =>
+            {
+                using (new RealmRulesetStore(realm, storage))
+                {
+                    string brokenDir = storage.GetFullPath("broken-lazer", true);
+                    Directory.CreateDirectory(Path.Combine(brokenDir, "files"));
+                    File.WriteAllBytes(Path.Combine(brokenDir, LazerInstall.DATABASE_FILENAME), new byte[] { 1, 2, 3, 4, 5 });
+
+                    var install = LazerInstall.FromFolder(brokenDir)!;
+                    var manager = new LazerShareManager(realm, storage, new OsuConfigManager(storage), null);
+
+                    var e = Assert.Throws<LazerShareException>(() => manager.Sync(install));
+                    Assert.That(e!.Failure, Is.EqualTo(LazerShareFailure.Unreadable));
+                }
+            });
+        }
+
+        [Test]
+        public void TestMixedKnownAndUnknownForkRulesetDifficulties()
         {
             RunTestWithRealm((realm, storage) =>
             {
                 using (new RealmRulesetStore(realm, storage))
                 {
                     var install = createLazer(storage);
+                    int originalDiffCount = 0;
 
-                    // osu!lazer updated past this TumThai: its database is a schema version ahead.
-                    using (Realm.GetInstance(new RealmConfiguration(install.DatabasePath) { SchemaVersion = RealmAccess.SchemaVersion + 1 }))
+                    Task.Run(() =>
                     {
-                    }
+                        var lazerStorage = storage.GetStorageForDirectory(lazer_folder);
+
+                        using (var lazerRealm = new RealmAccess(lazerStorage, OsuGameBase.CLIENT_DATABASE_FILENAME))
+                        {
+                            lazerRealm.Write(r =>
+                            {
+                                var forkRuleset = r.Add(new RulesetInfo("toriimode", "Torii Special", "Torii.ToriiRuleset, Torii", 999) { Available = true });
+                                var mixedSet = r.All<BeatmapSetInfo>().Single(s => !s.Protected);
+                                originalDiffCount = mixedSet.Beatmaps.Count;
+
+                                mixedSet.Beatmaps.Add(new BeatmapInfo(forkRuleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = "Mixed" })
+                                {
+                                    DifficultyName = "Torii-Only Diff",
+                                    BeatmapSet = mixedSet,
+                                    Hash = Guid.NewGuid().ToString("N"),
+                                    MD5Hash = Guid.NewGuid().ToString("N"),
+                                });
+
+                                // Second set containing ONLY the fork-only ruleset: should be skipped cleanly.
+                                var forkOnlySet = new BeatmapSetInfo
+                                {
+                                    OnlineID = 777_777,
+                                    Hash = Guid.NewGuid().ToString("N"),
+                                    DateAdded = DateTimeOffset.UtcNow,
+                                };
+                                forkOnlySet.Beatmaps.Add(new BeatmapInfo(forkRuleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = "Fork Only" })
+                                {
+                                    DifficultyName = "Exclusive",
+                                    BeatmapSet = forkOnlySet,
+                                    Hash = Guid.NewGuid().ToString("N"),
+                                    MD5Hash = Guid.NewGuid().ToString("N"),
+                                });
+                                r.Add(forkOnlySet);
+                            });
+                        }
+                    }).WaitSafely();
 
                     var manager = new LazerShareManager(realm, storage, new OsuConfigManager(storage), null);
-                    var e = Assert.Throws<LazerShareException>(() => manager.Sync(install));
-                    Assert.That(e!.Failure, Is.EqualTo(LazerShareFailure.LazerNewer));
-                    Assert.That(e.Message, Does.Contain("Update TumThai"));
-                    Assert.That(realm.Run(r => r.All<BeatmapSetInfo>().Count(s => !s.Protected)), Is.Zero);
+
+                    var plan = manager.Inspect(install);
+                    Assert.That(plan.BeatmapSets, Is.EqualTo(1), "only the set with at least one supported difficulty is planned");
+                    Assert.That(plan.Beatmaps, Is.EqualTo(originalDiffCount), "unknown fork ruleset difficulty is excluded from planned count");
+
+                    var result = manager.Sync(install);
+                    Assert.That(result.BeatmapSets, Is.EqualTo(1));
+                    Assert.That(result.Beatmaps, Is.EqualTo(originalDiffCount));
+                    Assert.That(result.SkippedSets, Is.EqualTo(1));
+
+                    realm.Run(r =>
+                    {
+                        var importedSet = r.All<BeatmapSetInfo>().Single(s => !s.Protected);
+                        Assert.That(importedSet.Beatmaps, Has.Count.EqualTo(originalDiffCount));
+                        Assert.That(importedSet.Beatmaps.All(b => b.Ruleset.ShortName != "toriimode"));
+                    });
                 }
             });
+        }
+
+        [Test]
+        public void TestDefaultFoldersAndDetectAllFindsForks()
+        {
+            string tempRoot = Path.Combine(Path.GetTempPath(), $"tumthai-fork-detect-{Guid.NewGuid()}");
+
+            try
+            {
+                string roaming = Path.Combine(tempRoot, "AppData", "Roaming");
+                string local = Path.Combine(tempRoot, "AppData", "Local");
+                string linuxHome = Path.Combine(tempRoot, "linux-home");
+                string linuxLocalShare = Path.Combine(linuxHome, ".local", "share");
+
+                static void makeDummyClient(string folder)
+                {
+                    Directory.CreateDirectory(Path.Combine(folder, "files"));
+                    File.WriteAllText(Path.Combine(folder, LazerInstall.DATABASE_FILENAME), string.Empty);
+                }
+
+                makeDummyClient(Path.Combine(roaming, "osu"));
+                makeDummyClient(Path.Combine(roaming, "torii-osu"));
+                makeDummyClient(Path.Combine(roaming, "g0v0"));
+                makeDummyClient(Path.Combine(local, "osu-tachyon"));
+                makeDummyClient(Path.Combine(linuxHome, ".var", "app", "sh.ppy.osu", "data", "osu"));
+
+                // Alias folder pointing to the same Torii data path: DetectAll must deduplicate by DataPath.
+                Directory.CreateDirectory(Path.Combine(roaming, "torii"));
+                File.WriteAllText(Path.Combine(roaming, "torii", "storage.ini"), $"FullPath = {Path.Combine(roaming, "torii-osu")}\n");
+
+                // Custom fork folder picked manually.
+                string customFork = Path.Combine(tempRoot, "mcosu-lazer");
+                makeDummyClient(customFork);
+
+                var defaultFolders = LazerInstall.DefaultFolders(new[] { roaming }).ToList();
+                var detected = LazerInstall.DetectAll(defaultFolders.Append(customFork), ownDataPath: null);
+
+                Assert.That(detected.Select(i => i.DisplayName), Is.EqualTo(new[]
+                {
+                    "osu!lazer",
+                    "osu!(tachyon)",
+                    "Torii",
+                    "g0v0",
+                    "mcosu-lazer",
+                }));
+
+                // Linux XDG .local/share also checks Flatpak sh.ppy.osu.
+                var linuxDetected = LazerInstall.DetectAll(LazerInstall.DefaultFolders(new[] { linuxLocalShare }), ownDataPath: null);
+                Assert.That(linuxDetected, Has.Count.EqualTo(1));
+                Assert.That(linuxDetected[0].DisplayName, Is.EqualTo("osu!lazer"));
+            }
+            finally
+            {
+                if (Directory.Exists(tempRoot))
+                    Directory.Delete(tempRoot, true);
+            }
         }
 
         [Test]
