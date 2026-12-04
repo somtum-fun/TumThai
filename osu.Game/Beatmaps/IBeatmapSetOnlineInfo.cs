@@ -36,6 +36,11 @@ namespace osu.Game.Beatmaps
         bool HasExplicitContent { get; }
 
         /// <summary>
+        /// Whether or not this beatmap set has AI-generated content.
+        /// </summary>
+        bool HasAiGeneratedContent => false;
+
+        /// <summary>
         /// Whether or not this beatmap set has a background video.
         /// </summary>
         bool HasVideo { get; }

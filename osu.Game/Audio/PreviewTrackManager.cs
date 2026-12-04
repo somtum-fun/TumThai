@@ -103,6 +103,11 @@ namespace osu.Game.Audio
         }
 
         /// <summary>
+        /// Stops any currently playing <see cref="PreviewTrack"/> regardless of owner.
+        /// </summary>
+        public void StopAnyPlaying() => CurrentTrack?.Stop();
+
+        /// <summary>
         /// Creates the <see cref="TrackManagerPreviewTrack"/>.
         /// </summary>
         protected virtual TrackManagerPreviewTrack CreatePreviewTrack(IBeatmapSetInfo beatmapSetInfo, ITrackStore trackStore, string serverUrl) =>
