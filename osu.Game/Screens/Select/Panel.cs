@@ -34,6 +34,12 @@ namespace osu.Game.Screens.Select
     {
         public const float CORNER_RADIUS = 10;
 
+        /// <summary>
+        /// TumThai: a song row's height in the stable theme. With its menu-button-background drawn at 1.22x the row, this
+        /// matches osu!stable's row (~120px at 1080p); <see cref="BeatmapCarousel"/> spaces rows like stable around it.
+        /// </summary>
+        public const float STABLE_ROW_HEIGHT = 76f;
+
         private const float active_x_offset = 25f;
 
         protected const float DURATION = 400;

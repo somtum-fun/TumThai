@@ -348,6 +348,8 @@ namespace osu.Game.Screens.Select
         {
             base.ApplyInterfaceTheme();
 
+            Height = CurrentInterfaceTheme.IsThemed() ? STABLE_ROW_HEIGHT : HEIGHT;
+
             if (CurrentInterfaceTheme.IsThemed())
             {
                 bool isSelected = Selected.Value;
@@ -382,6 +384,12 @@ namespace osu.Game.Screens.Select
                 statusPill.Alpha = 0;
                 starFill.Alpha = 0;
                 stableStars.Alpha = 1;
+
+                // same sizes as a difficulty row under a set (PanelBeatmap), so the fit below doesn't shrink the text
+                titleText.Font = OsuFont.Style.Heading2.With(typeface: Typeface.TorusAlternate, weight: FontWeight.Bold, size: 21);
+                artistText.Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold, size: 16);
+                difficultyText.Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold);
+                stableStars.Scale = new Vector2(0.7f);
                 stableStars.ActiveWhiteCard = isSelected;
                 stableThumbContainer.Alpha = 1;
                 beatmapBackground.Alpha = 0;
@@ -399,6 +407,11 @@ namespace osu.Game.Screens.Select
                 statusPill.Alpha = 1;
                 starFill.Alpha = 1;
                 stableStars.Alpha = 0;
+
+                titleText.Font = OsuFont.Style.Heading2.With(typeface: Typeface.TorusAlternate, weight: FontWeight.Bold);
+                artistText.Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold);
+                difficultyText.Font = OsuFont.Style.Body.With(weight: FontWeight.SemiBold);
+                stableStars.Scale = Vector2.One;
                 stableThumbContainer.Alpha = 0;
                 beatmapBackground.Alpha = 1;
             }
@@ -489,7 +502,7 @@ namespace osu.Game.Screens.Select
                     : Math.Max(StableRowOffset(themedTintLayer, 83f, 92f), thumbLeft + thumbWidth + 4);
                 nudgeTo(mainFill, textLeft - row_left);
 
-                FitStableTextBlock(mainFill);
+                FitStableTextBlock(mainFill, 0.92f);
 
                 var borderColour = Selected.Value ? Color4.White : CurrentInterfaceTheme.SetCardTint();
 

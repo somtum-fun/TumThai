@@ -17,6 +17,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
+using osu.Framework.Input;
 using osu.Framework.Localisation;
 using osu.Framework.Utils;
 using osu.Game.Beatmaps;
@@ -37,6 +38,7 @@ using osu.Game.Skinning;
 using osu.Game.Utils;
 using osuTK;
 using osuTK.Graphics;
+using osuTK.Input;
 
 namespace osu.Game.Screens.Select
 {
@@ -143,11 +145,12 @@ namespace osu.Game.Screens.Select
 
             var tabDefinitions = new (string Label, GroupMode Mode)[]
             {
-                ("Collections", GroupMode.Collections),
-                ("Recently Played", GroupMode.LastPlayed),
-                ("By Artist", GroupMode.Artist),
-                ("By Difficulty", GroupMode.Difficulty),
+                // placed right to left: osu!stable has No Grouping at the right end, Collections at the left
                 ("No Grouping", GroupMode.None),
+                ("By Difficulty", GroupMode.Difficulty),
+                ("By Artist", GroupMode.Artist),
+                ("Recently Played", GroupMode.LastPlayed),
+                ("Collections", GroupMode.Collections),
             };
 
             tabsContainer = new Container
@@ -352,8 +355,10 @@ namespace osu.Game.Screens.Select
                                         },
                                     },
                                 },
+                                // osu!stable only shows the count while searching; shown always, it made the box run over the top row
                                 searchMatchCountText = new OsuSpriteText
                                 {
+                                    Alpha = 0,
                                     Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
                                     Colour = Color4.White,
                                     Shadow = true,
@@ -378,7 +383,11 @@ namespace osu.Game.Screens.Select
         {
             base.LoadComplete();
 
-            searchBox.Current.BindValueChanged(e => filterControl.Search(e.NewValue));
+            searchBox.Current.BindValueChanged(e =>
+            {
+                filterControl.Search(e.NewValue);
+                updateMatchCountVisibility();
+            });
 
             working.BindValueChanged(_ => Scheduler.AddOnce(updateMetadata));
             ruleset.BindValueChanged(_ => Scheduler.AddOnce(updateMetadata));
@@ -414,7 +423,10 @@ namespace osu.Game.Screens.Select
         public void SetMatchCountText(LocalisableString text)
         {
             searchMatchCountText.Text = text;
+            updateMatchCountVisibility();
         }
+
+        private void updateMatchCountVisibility() => searchMatchCountText.Alpha = string.IsNullOrEmpty(searchBox.Current.Value) ? 0 : 1;
 
         protected override void PopIn() => this.FadeIn(PotatoMode.UltraActive ? 0 : 200, Easing.OutQuint);
         protected override void PopOut() => this.FadeOut(PotatoMode.UltraActive ? 0 : 200, Easing.OutQuint);
@@ -544,10 +556,27 @@ namespace osu.Game.Screens.Select
             settingChangeTracker?.Dispose();
         }
 
-        private partial class StableSearchTextBox : OsuTextBox
+        // osu!stable: typing anywhere on song select goes into the search, like lazer's own search box (it holds focus)
+        private partial class StableSearchTextBox : FocusedTextBox
         {
+            // left/right (and shift+left/right) move through the carousel, not the caret
+            public override bool HandleLeftRightArrows => false;
+
+            public override bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
+            {
+                if (e.Action == PlatformAction.SelectBackwardChar || e.Action == PlatformAction.SelectForwardChar)
+                    return false;
+
+                // shift+delete deletes the beatmap on song select, not "cut"
+                if (e.Action == PlatformAction.Cut && e.ShiftPressed && e.CurrentState.Keyboard.Keys.IsPressed(Key.Delete))
+                    return false;
+
+                return base.OnPressed(e);
+            }
+
             public StableSearchTextBox()
             {
+                HoldFocus = true;
                 PlaceholderText = "Type to search!";
                 CornerRadius = 0;
                 BorderThickness = 0;
