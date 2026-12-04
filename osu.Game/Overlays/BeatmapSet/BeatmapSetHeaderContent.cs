@@ -304,6 +304,12 @@ namespace osu.Game.Overlays.BeatmapSet
                         title.AddArbitraryDrawable(new ExplicitContentBeatmapBadge());
                     }
 
+                    if (newBeatmapSet.HasAiGeneratedContent)
+                    {
+                        title.AddArbitraryDrawable(Empty().With(d => d.Width = 10));
+                        title.AddArbitraryDrawable(new AiGeneratedBeatmapBadge());
+                    }
+
                     if (newBeatmapSet.FeaturedInSpotlight)
                     {
                         title.AddArbitraryDrawable(Empty().With(d => d.Width = 10));

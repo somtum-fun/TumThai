@@ -13,8 +13,11 @@ using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using osu.Framework.Testing;
+using osu.Framework.Graphics.Containers;
 using osu.Game.Beatmaps.Drawables;
+using osu.Game.Configuration;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
@@ -39,6 +42,9 @@ namespace osu.Game.Tests.Visual.Online
 
         [Resolved]
         private IRulesetStore rulesets { get; set; } = null!;
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
 
         [SetUp]
         public void SetUp() => Schedule(() => SelectedMods.Value = Array.Empty<Mod>());
@@ -243,10 +249,77 @@ namespace osu.Game.Tests.Visual.Online
             {
                 var beatmapSet = getBeatmapSet();
                 beatmapSet.HasExplicitContent = true;
+                beatmapSet.HasAiGeneratedContent = true;
                 beatmapSet.FeaturedInSpotlight = true;
                 beatmapSet.TrackId = 1;
+                config.SetValue(OsuSetting.ShowOnlineAiGeneratedContent, true);
                 overlay.ShowBeatmapSet(beatmapSet);
             });
+            AddStep("restore ai setting", () => config.SetValue(OsuSetting.ShowOnlineAiGeneratedContent, false));
+        }
+
+        [Test]
+        public void TestAiGeneratedBeatmapGateAndBanner()
+        {
+            APIBeatmapSet firstAiSet = null!;
+            APIBeatmapSet secondAiSet = null!;
+            APIBeatmapSet thirdAiSet = null!;
+
+            AddStep("reset ai setting to false", () => config.SetValue(OsuSetting.ShowOnlineAiGeneratedContent, false));
+
+            AddStep("show first ai beatmapset", () =>
+            {
+                firstAiSet = getBeatmapSet();
+                firstAiSet.OnlineID = 900101;
+                firstAiSet.HasAiGeneratedContent = true;
+                overlay.ShowBeatmapSet(firstAiSet);
+            });
+
+            AddAssert("alert gate is active", () => overlay.ChildrenOfType<BeatmapSetOverlay.AiContentAlertGate>().Single().IsGated);
+            AddAssert("ai badge present in header", () => overlay.Header.ChildrenOfType<AiGeneratedBeatmapBadge>().Any());
+            AddAssert("persistent warning banner is shown", () => overlay.ChildrenOfType<BeatmapSetOverlay.AiGeneratedWarningBanner>().Single().Alpha > 0);
+
+            AddStep("click Close button", () =>
+                overlay.ChildrenOfType<BeatmapSetOverlay.AiContentAlertGate>().Single().ChildrenOfType<RoundedButton>().Single(b => b.Text.ToString() == "Close").TriggerClick());
+            AddUntilStep("overlay is hidden", () => overlay.State.Value == Visibility.Hidden);
+
+            AddStep("re-open unacknowledged first ai set", () => overlay.ShowBeatmapSet(firstAiSet));
+            AddAssert("alert gate still active after close", () => overlay.ChildrenOfType<BeatmapSetOverlay.AiContentAlertGate>().Single().IsGated);
+
+            AddStep("click Show beatmap button", () =>
+                overlay.ChildrenOfType<BeatmapSetOverlay.AiContentAlertGate>().Single().ChildrenOfType<RoundedButton>().Single(b => b.Text.ToString() == "Show beatmap").TriggerClick());
+            AddAssert("alert gate dismissed", () => !overlay.ChildrenOfType<BeatmapSetOverlay.AiContentAlertGate>().Single().IsGated);
+            AddAssert("overlay remains visible", () => overlay.State.Value == Visibility.Visible);
+            AddAssert("persistent warning banner remains visible", () => overlay.ChildrenOfType<BeatmapSetOverlay.AiGeneratedWarningBanner>().Single().Alpha > 0);
+
+            AddStep("re-open acknowledged first ai set", () => overlay.ShowBeatmapSet(firstAiSet));
+            AddAssert("alert gate stays dismissed for acknowledged set", () => !overlay.ChildrenOfType<BeatmapSetOverlay.AiContentAlertGate>().Single().IsGated);
+
+            AddStep("open second ai beatmapset", () =>
+            {
+                secondAiSet = getBeatmapSet();
+                secondAiSet.OnlineID = 900102;
+                secondAiSet.HasAiGeneratedContent = true;
+                overlay.ShowBeatmapSet(secondAiSet);
+            });
+            AddAssert("alert gate activates for new unacknowledged set", () => overlay.ChildrenOfType<BeatmapSetOverlay.AiContentAlertGate>().Single().IsGated);
+
+            AddStep("click Always show AI-generated beatmaps", () =>
+                overlay.ChildrenOfType<BeatmapSetOverlay.AiContentAlertGate>().Single().ChildrenOfType<RoundedButton>().Single(b => b.Text.ToString() == "Always show AI-generated beatmaps").TriggerClick());
+            AddAssert("config ShowOnlineAiGeneratedContent is true", () => config.Get<bool>(OsuSetting.ShowOnlineAiGeneratedContent));
+            AddAssert("alert gate dismissed", () => !overlay.ChildrenOfType<BeatmapSetOverlay.AiContentAlertGate>().Single().IsGated);
+
+            AddStep("open third ai beatmapset", () =>
+            {
+                thirdAiSet = getBeatmapSet();
+                thirdAiSet.OnlineID = 900103;
+                thirdAiSet.HasAiGeneratedContent = true;
+                overlay.ShowBeatmapSet(thirdAiSet);
+            });
+            AddAssert("alert gate skipped when config enabled", () => !overlay.ChildrenOfType<BeatmapSetOverlay.AiContentAlertGate>().Single().IsGated);
+            AddAssert("persistent warning banner still shown", () => overlay.ChildrenOfType<BeatmapSetOverlay.AiGeneratedWarningBanner>().Single().Alpha > 0);
+
+            AddStep("restore ai setting to false", () => config.SetValue(OsuSetting.ShowOnlineAiGeneratedContent, false));
         }
 
         [Test]

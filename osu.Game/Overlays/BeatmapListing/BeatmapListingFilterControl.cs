@@ -177,6 +177,7 @@ namespace osu.Game.Overlays.BeatmapListing
             searchControl.Ranks.CollectionChanged += (_, _) => queueUpdateSearch();
             searchControl.Played.BindValueChanged(_ => queueUpdateSearch());
             searchControl.ExplicitContent.BindValueChanged(_ => queueUpdateSearch());
+            searchControl.AiGenerated.BindValueChanged(_ => queueUpdateSearch());
 
             sortControl.Current.BindValueChanged(_ => queueUpdateSearch());
             sortControl.SortDirection.BindValueChanged(_ => queueUpdateSearch());
@@ -239,7 +240,8 @@ namespace osu.Game.Overlays.BeatmapListing
                 searchControl.Extra,
                 searchControl.Ranks,
                 searchControl.Played.Value,
-                searchControl.ExplicitContent.Value);
+                searchControl.ExplicitContent.Value,
+                searchControl.AiGenerated.Value);
 
             getSetsRequest.Success += response =>
             {

@@ -120,6 +120,7 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.PreferNoVideo, false);
 
             SetDefault(OsuSetting.ShowOnlineExplicitContent, false);
+            SetDefault(OsuSetting.ShowOnlineAiGeneratedContent, false);
 
             // both empty means "follow the built-in server"; SomtumEndpointConfiguration resolves them,
             // so no hostname is repeated here and the avatar host tracks whichever server is configured.
@@ -736,5 +737,7 @@ namespace osu.Game.Configuration
         /// no machine hashes, custom rulesets, osu!(stable) players or "Uploaded here" filter.
         /// </summary>
         ExternalServerIsTomYum,
+
+        ShowOnlineAiGeneratedContent,
     }
 }
