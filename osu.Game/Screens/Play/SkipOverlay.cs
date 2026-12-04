@@ -83,36 +83,73 @@ namespace osu.Game.Screens.Play
         }
 
         [BackgroundDependencyLoader(true)]
-        private void load(OsuColour colours, OsuConfigManager config)
+        private void load(OsuColour colours, OsuConfigManager config, SkinManager skinManager, ISkinSource skinSource)
         {
-            InternalChild = buttonContainer = new ButtonContainer
+            bool isThemed = config != null && config.Get<InterfaceTheme>(OsuSetting.InterfaceTheme).IsThemed();
+            button = CreateButton(inSkipPeriod);
+
+            Drawable classicSkip = null;
+            if (isThemed && button is Button soloButton)
             {
-                RelativeSizeAxes = Axes.Both,
-                Child = FadingContent = new FadeContainer
+                classicSkip = skinSource?.GetAnimation(@"play-skip", true, true, true)
+                              ?? skinManager?.GetClassicAnimation(@"play-skip");
+
+                if (classicSkip != null)
+                    soloButton.SetClassicDrawable(classicSkip);
+            }
+
+            if (classicSkip != null)
+            {
+                Anchor = Anchor.BottomRight;
+                Origin = Anchor.BottomRight;
+                RelativePositionAxes = Axes.None;
+                Position = Vector2.Zero;
+                RelativeSizeAxes = Axes.None;
+                AutoSizeAxes = Axes.Both;
+
+                InternalChild = buttonContainer = new ButtonContainer
                 {
-                    RelativeSizeAxes = Axes.Both,
-                    Children = new Drawable[]
+                    AutoSizeAxes = Axes.Both,
+                    Anchor = Anchor.BottomRight,
+                    Origin = Anchor.BottomRight,
+                    Child = FadingContent = new FadeContainer
                     {
-                        button = CreateButton(inSkipPeriod),
-                        RemainingTimeBox = new Circle
+                        AutoSizeAxes = Axes.Both,
+                        Anchor = Anchor.BottomRight,
+                        Origin = Anchor.BottomRight,
+                        Children = new Drawable[]
                         {
-                            Height = 5,
-                            Anchor = Anchor.BottomCentre,
-                            Origin = Anchor.BottomCentre,
-                            Colour = colours.Orange3,
-                            RelativeSizeAxes = Axes.X
+                            button,
+                            RemainingTimeBox = new Circle
+                            {
+                                Alpha = 0,
+                            }
                         }
                     }
-                }
-            };
-
-            if (config != null && config.Get<InterfaceTheme>(OsuSetting.InterfaceTheme).IsThemed())
+                };
+            }
+            else
             {
-                Position = new Vector2(0.5f, 0.88f);
-                button.Anchor = Anchor.CentreRight;
-                button.Origin = Anchor.CentreRight;
-                button.RelativeSizeAxes = Axes.Y;
-                button.Width = 240;
+                InternalChild = buttonContainer = new ButtonContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Child = FadingContent = new FadeContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Children = new Drawable[]
+                        {
+                            button,
+                            RemainingTimeBox = new Circle
+                            {
+                                Height = 5,
+                                Anchor = Anchor.BottomCentre,
+                                Origin = Anchor.BottomCentre,
+                                Colour = colours.Orange3,
+                                RelativeSizeAxes = Axes.X
+                            }
+                        }
+                    }
+                };
             }
         }
 
@@ -200,7 +237,8 @@ namespace osu.Game.Screens.Play
 
             double progress = Math.Max(0, 1 - (gameplayClock.CurrentTime - displayTime) / (fadeOutBeginTime - displayTime));
 
-            RemainingTimeBox.Width = (float)Interpolation.DampContinuously(RemainingTimeBox.Width, progress, 40, Math.Abs(Time.Elapsed));
+            if (RemainingTimeBox.Alpha > 0)
+                RemainingTimeBox.Width = (float)Interpolation.DampContinuously(RemainingTimeBox.Width, progress, 40, Math.Abs(Time.Elapsed));
 
             inSkipPeriod.Value = progress > 0;
             buttonContainer.State.Value = inSkipPeriod.Value ? Visibility.Visible : Visibility.Hidden;
@@ -324,6 +362,8 @@ namespace osu.Game.Screens.Play
 
         private partial class Button : OsuClickableContainer
         {
+            private const float classic_idle_alpha = 0.6f;
+
             private Color4 colourNormal;
             private Color4 colourHover;
             private Box box;
@@ -332,29 +372,46 @@ namespace osu.Game.Screens.Play
             private AspectContainer aspect;
 
             private Sample sampleConfirm;
-            private Sprite stableSkipSprite;
-            private bool isStable;
+            private Drawable classicSkipDrawable;
 
             public Button()
             {
                 RelativeSizeAxes = Axes.Both;
             }
 
+            public void SetClassicDrawable(Drawable drawable)
+            {
+                classicSkipDrawable = drawable;
+                RelativeSizeAxes = Axes.None;
+                AutoSizeAxes = Axes.Both;
+                Anchor = Anchor.BottomRight;
+                Origin = Anchor.BottomRight;
+            }
+
             [BackgroundDependencyLoader(true)]
-            private void load(OsuColour colours, AudioManager audio, OsuConfigManager config, SkinManager skinManager)
+            private void load(OsuColour colours, AudioManager audio)
             {
                 colourNormal = colours.Orange3;
                 colourHover = colours.Orange3.Lighten(0.2f);
 
                 sampleConfirm = audio.Samples.Get(@"UI/submit-select");
-                isStable = config != null && config.Get<InterfaceTheme>(OsuSetting.InterfaceTheme).IsThemed();
-                var skipTex = isStable ? skinManager?.GetClassicTexture(@"play-skip") : null;
+
+                if (classicSkipDrawable != null)
+                {
+                    classicSkipDrawable.Anchor = Anchor.BottomRight;
+                    classicSkipDrawable.Origin = Anchor.BottomRight;
+                    classicSkipDrawable.Scale = Vector2.One;
+                    classicSkipDrawable.Alpha = classic_idle_alpha;
+
+                    Child = classicSkipDrawable;
+                    return;
+                }
 
                 Children = new Drawable[]
                 {
                     background = new Box
                     {
-                        Alpha = skipTex != null ? 0f : 0.2f,
+                        Alpha = 0.2f,
                         Colour = Color4.Black,
                         RelativeSizeAxes = Axes.Both,
                     },
@@ -366,7 +423,6 @@ namespace osu.Game.Screens.Play
                         Height = 0.6f,
                         Masking = true,
                         CornerRadius = 15,
-                        Alpha = skipTex != null ? 0f : 1f,
                         Children = new Drawable[]
                         {
                             box = new Box
@@ -405,49 +461,47 @@ namespace osu.Game.Screens.Play
                             },
                         }
                     },
-                    skipTex != null
-                        ? (stableSkipSprite = new Sprite
-                        {
-                            Anchor = Anchor.BottomRight,
-                            Origin = Anchor.BottomRight,
-                            Texture = skipTex,
-                            Scale = new Vector2(0.8f),
-                        })
-                        : Empty(),
                 };
             }
 
             protected override bool OnHover(HoverEvent e)
             {
+                if (classicSkipDrawable != null)
+                {
+                    classicSkipDrawable.FadeTo(1f, fade_time, Easing.OutQuint);
+                    return true;
+                }
+
                 flow.TransformSpacingTo(new Vector2(5), 500, Easing.OutQuint);
                 box.FadeColour(colourHover, 500, Easing.OutQuint);
-                if (stableSkipSprite == null)
-                    background.FadeTo(0.4f, 500, Easing.OutQuint);
-                else
-                    stableSkipSprite.ScaleTo(0.88f, 200, Easing.OutQuint);
+                background.FadeTo(0.4f, 500, Easing.OutQuint);
                 return true;
             }
 
             protected override void OnHoverLost(HoverLostEvent e)
             {
+                if (classicSkipDrawable != null)
+                {
+                    classicSkipDrawable.FadeTo(classic_idle_alpha, fade_time, Easing.OutQuint);
+                    base.OnHoverLost(e);
+                    return;
+                }
+
                 flow.TransformSpacingTo(new Vector2(0), 500, Easing.OutQuint);
                 box.FadeColour(colourNormal, 500, Easing.OutQuint);
-                if (stableSkipSprite == null)
-                    background.FadeTo(0.2f, 500, Easing.OutQuint);
-                else
-                    stableSkipSprite.ScaleTo(0.8f, 200, Easing.OutQuint);
+                background.FadeTo(0.2f, 500, Easing.OutQuint);
                 base.OnHoverLost(e);
             }
 
             protected override bool OnMouseDown(MouseDownEvent e)
             {
-                aspect.ScaleTo(0.75f, 2000, Easing.OutQuint);
+                aspect?.ScaleTo(0.75f, 2000, Easing.OutQuint);
                 return base.OnMouseDown(e);
             }
 
             protected override void OnMouseUp(MouseUpEvent e)
             {
-                aspect.ScaleTo(1, 1000, Easing.OutElastic);
+                aspect?.ScaleTo(1, 1000, Easing.OutElastic);
                 base.OnMouseUp(e);
             }
 
@@ -458,8 +512,11 @@ namespace osu.Game.Screens.Play
 
                 sampleConfirm.Play();
 
-                box.FlashColour(Color4.White, 500, Easing.OutQuint);
-                aspect.ScaleTo(1.2f, 2000, Easing.OutQuint);
+                if (classicSkipDrawable == null)
+                {
+                    box.FlashColour(Color4.White, 500, Easing.OutQuint);
+                    aspect.ScaleTo(1.2f, 2000, Easing.OutQuint);
+                }
 
                 return base.OnClick(e);
             }

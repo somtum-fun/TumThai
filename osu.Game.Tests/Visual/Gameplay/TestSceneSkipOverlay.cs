@@ -3,10 +3,17 @@
 
 #nullable disable
 
+using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Testing;
 using osu.Framework.Timing;
+using osu.Framework.Utils;
+using osu.Game.Configuration;
+using osu.Game.Graphics.Containers;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Screens.Play;
 using osuTK;
@@ -17,6 +24,9 @@ namespace osu.Game.Tests.Visual.Gameplay
     [TestFixture]
     public partial class TestSceneSkipOverlay : OsuManualInputManagerTestScene
     {
+        [Resolved]
+        private OsuConfigManager config { get; set; }
+
         private TestSkipOverlay skip;
         private int requestCount;
 
@@ -158,6 +168,53 @@ namespace osu.Game.Tests.Visual.Gameplay
             checkRequestCount(0);
         }
 
+        [Test]
+        public void TestClassicThemedSkipOverlayLayoutAndHover()
+        {
+            Drawable classicDrawable = null;
+
+            AddStep("set osu!(stable) theme", () => config.SetValue(OsuSetting.InterfaceTheme, InterfaceTheme.OsuStable));
+            createTest();
+
+            AddStep("move mouse away", () => InputManager.MoveMouseTo(Vector2.Zero));
+
+            AddStep("verify flush bottom-right layout, hidden bar, 1.0x scale, and 0.6 idle alpha", () =>
+            {
+                Assert.That(skip.Anchor, Is.EqualTo(Anchor.BottomRight));
+                Assert.That(skip.Origin, Is.EqualTo(Anchor.BottomRight));
+                Assert.That(skip.RemainingTimeBox.Alpha, Is.EqualTo(0f));
+                Assert.That(skip.DrawWidth, Is.GreaterThan(0));
+                Assert.That(skip.DrawHeight, Is.GreaterThan(0));
+
+                var parentBottomRight = gameplayClockContainer.ScreenSpaceDrawQuad.BottomRight;
+                var skipBottomRight = skip.ScreenSpaceDrawQuad.BottomRight;
+                Assert.That(skipBottomRight.X, Is.EqualTo(parentBottomRight.X).Within(0.5f));
+                Assert.That(skipBottomRight.Y, Is.EqualTo(parentBottomRight.Y).Within(0.5f));
+
+                var button = skip.ChildrenOfType<OsuClickableContainer>().Single();
+                classicDrawable = button.Children.Single();
+                Assert.That(classicDrawable.Scale, Is.EqualTo(Vector2.One));
+                Assert.That(Precision.AlmostEquals(classicDrawable.Alpha, 0.6f, 0.01f), Is.True);
+            });
+
+            AddStep("hover play-skip", () => InputManager.MoveMouseTo(skip.ScreenSpaceDrawQuad.Centre));
+            AddUntilStep("fades to 1.0 alpha without scaling", () =>
+                Precision.AlmostEquals(classicDrawable.Alpha, 1f, 0.01f) && classicDrawable.Scale == Vector2.One);
+
+            AddStep("unhover play-skip", () => InputManager.MoveMouseTo(Vector2.Zero));
+            AddUntilStep("fades back to 0.6 alpha without scaling", () =>
+                Precision.AlmostEquals(classicDrawable.Alpha, 0.6f, 0.01f) && classicDrawable.Scale == Vector2.One);
+
+            AddStep("hover and click play-skip", () =>
+            {
+                InputManager.MoveMouseTo(skip.ScreenSpaceDrawQuad.Centre);
+                InputManager.Click(MouseButton.Left);
+            });
+            checkRequestCount(1);
+
+            AddStep("restore TumThai theme", () => config.SetValue(OsuSetting.InterfaceTheme, InterfaceTheme.TumThai));
+        }
+
         private void checkRequestCount(int expected)
         {
             AddAssert($"skip count is {expected}", () => skip.SkipCount, () => Is.EqualTo(expected));
@@ -174,6 +231,8 @@ namespace osu.Game.Tests.Visual.Gameplay
             public Drawable OverlayContent => InternalChild;
 
             public new Drawable FadingContent => (OverlayContent as Container)?.Child;
+
+            public new Circle RemainingTimeBox => base.RemainingTimeBox;
         }
     }
 }

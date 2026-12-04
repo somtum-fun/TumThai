@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
@@ -12,6 +13,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
+using osu.Game.Beatmaps;
 using osu.Game.Extensions;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
@@ -41,6 +43,7 @@ namespace osu.Game.Screens.Ranking
         private const float row_height = 30;
 
         private readonly ScoreInfo score;
+        private readonly CancellationTokenSource cancellation = new CancellationTokenSource();
 
         private readonly Bindable<BeatmapLeaderboardScope> scope = new Bindable<BeatmapLeaderboardScope>(BeatmapLeaderboardScope.Global);
         private readonly BindableBool sameMods = new BindableBool();
@@ -48,15 +51,20 @@ namespace osu.Game.Screens.Ranking
 
         private FillFlowContainer rows = null!;
         private Container pinned = null!;
+        internal Container PinnedRow => pinned;
         private OsuSpriteText status = null!;
         private List<HitResult> columns = new List<HitResult>();
         private LeaderboardCriteria? requested;
+        private int? currentPinnedPlace;
 
         // TumThai: its own manager, so switching tabs here never changes the board song select and gameplay share.
         private readonly LeaderboardManager leaderboardManager = new LeaderboardManager();
 
         [Resolved]
         private OsuColour colours { get; set; } = null!;
+
+        [Resolved]
+        private BeatmapDifficultyCache difficultyCache { get; set; } = null!;
 
         public V2RankingTable(ScoreInfo score)
         {
@@ -146,7 +154,8 @@ namespace osu.Game.Screens.Ranking
                 },
             };
 
-            pinned.Add(row(score, score.Position, highlighted: true));
+            currentPinnedPlace = score.Position;
+            refreshPinned(currentPinnedPlace);
             AddInternal(leaderboardManager);
             scores.BindTo(leaderboardManager.Scores);
         }
@@ -158,18 +167,46 @@ namespace osu.Game.Screens.Ranking
             scope.BindValueChanged(_ => fetch());
             sameMods.BindValueChanged(_ => fetch());
             scores.BindValueChanged(_ => Schedule(show));
+
+            if (!score.PP.HasValue && score.BeatmapInfo != null)
+            {
+                SoloResultsScreen.EnsureScorePerformanceAsync(score, difficultyCache, cancellation.Token)
+                                 .ContinueWith(_ => Schedule(() =>
+                                 {
+                                     if (cancellation.IsCancellationRequested)
+                                         return;
+
+                                     if (scores.Value != null)
+                                         show();
+                                     else
+                                         refreshPinned(currentPinnedPlace ?? score.Position);
+                                 }), cancellation.Token);
+            }
         }
 
         protected override void PopIn()
         {
             this.FadeIn(200, Easing.OutQuint);
+            currentPinnedPlace = score.Position;
+            refreshPinned(currentPinnedPlace);
             fetch();
         }
 
         protected override void PopOut() => this.FadeOut(200, Easing.OutQuint);
 
+        protected override void Dispose(bool isDisposing)
+        {
+            cancellation.Cancel();
+            base.Dispose(isDisposing);
+        }
+
         // keep clicks from reaching the results underneath
         protected override bool OnClick(ClickEvent e) => true;
+
+        private void refreshPinned(int? place)
+        {
+            pinned.Child = row(score, place, highlighted: true);
+        }
 
         private void fetch()
         {
@@ -177,8 +214,7 @@ namespace osu.Game.Screens.Ranking
                 return;
 
             // the same board the results screen uses (a Relax/Autopilot play's own, by pp there), at the chosen scope
-            bool byPp = LeaderboardVariantExtensions.VariantFor(score.Mods) != LeaderboardVariant.Vanilla
-                        && (score.Ruleset.IsLegacyRuleset() || score.Ruleset.IsSpecialRuleset());
+            bool byPp = SoloResultsScreen.OrdersByPerformance(score);
 
             requested = new LeaderboardCriteria(
                 score.BeatmapInfo!,
@@ -207,15 +243,67 @@ namespace osu.Game.Screens.Ranking
             if (result.FailState != null)
             {
                 status.Text = result.FailState.Value.GetLocalisableDescription().ToString();
+                refreshPinned(scope.Value == BeatmapLeaderboardScope.Global && !sameMods.Value ? score.Position : null);
                 return;
             }
 
             var list = result.AllScores.ToList();
             status.Text = list.Count == 0 ? @"No scores here yet." : string.Empty;
 
+            bool byPp = SoloResultsScreen.OrdersByPerformance(score);
+            bool isOnline = requested.Scope != BeatmapLeaderboardScope.Local;
+            currentPinnedPlace = computePinnedPlace(result, list, byPp, isOnline);
+            refreshPinned(currentPinnedPlace);
+
             int i = 0;
             foreach (var s in list)
-                rows.Add(row(s, s.Position ?? ++i, highlighted: s.UserID == score.UserID && s.MatchesOnlineID(score)));
+            {
+                bool isSelf = s.Equals(score) || s.MatchesOnlineID(score) || SoloResultsScreen.IsSamePlay(s, score);
+                rows.Add(row(s, s.Position ?? ++i, highlighted: isSelf));
+            }
+        }
+
+        private int? computePinnedPlace(LeaderboardScores result, List<ScoreInfo> list, bool byPp, bool isOnline)
+        {
+            int existingIdx = list.FindIndex(s => s.Equals(score) || s.MatchesOnlineID(score) || SoloResultsScreen.IsSamePlay(s, score));
+            if (existingIdx >= 0)
+            {
+                var existing = list[existingIdx];
+                score.PP ??= existing.PP;
+                return existing.Position ?? existingIdx + 1;
+            }
+
+            var candidates = new List<ScoreInfo>(list.Count + 1);
+
+            foreach (var s in list)
+            {
+                bool samePlayerWorse = isOnline && score.UserID > 0 && s.UserID == score.UserID
+                                       && (byPp ? (s.PP ?? 0) < (score.PP ?? 0) : s.TotalScore < score.TotalScore);
+                if (!samePlayerWorse)
+                    candidates.Add(s);
+            }
+
+            candidates.Add(score);
+
+            var sorted = byPp
+                ? candidates.OrderByDescending(s => s.PP ?? 0).ThenBy(s => s.Date).ToList()
+                : candidates.OrderByTotalScore().ToList();
+
+            int idx = sorted.IndexOf(score);
+
+            if (!result.IsPartial)
+                return idx + 1;
+
+            int? prevPos = idx > 0 ? sorted[idx - 1].Position : 0;
+            int? nextPos = idx < result.TopScores.Count && idx + 1 < sorted.Count ? sorted[idx + 1].Position : null;
+
+            if (prevPos != null && nextPos != null && prevPos + 1 == nextPos)
+                return prevPos + 1;
+
+            if (scope.Value == BeatmapLeaderboardScope.Global && !sameMods.Value)
+                return score.Position;
+
+            return null;
         }
 
         private Drawable header()
