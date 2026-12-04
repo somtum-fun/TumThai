@@ -123,6 +123,13 @@ namespace osu.Game.Online
             }
         }
 
+        /// <summary>Forgets the worked-out value, so the next use works it out again (tests).</summary>
+        public static void ResetHashes()
+        {
+            lock (hashes_lock)
+                hashes = null;
+        }
+
         /// <summary>Adds the header to <paramref name="request"/> (when connected to a TomYum server).</summary>
         public static void AddTo(WebRequest request)
         {
