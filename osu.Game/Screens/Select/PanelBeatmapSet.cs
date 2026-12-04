@@ -219,6 +219,7 @@ namespace osu.Game.Screens.Select
             base.ApplyInterfaceTheme();
 
             bool themed = CurrentInterfaceTheme.IsThemed();
+            Height = themed ? STABLE_ROW_HEIGHT : HEIGHT;
             if (themeTintBox is Sprite s && SkinManager != null)
                 s.Texture = SkinManager.GetClassicTexture(@"menu-button-background");
 
