@@ -90,6 +90,36 @@ namespace osu.Game.Tests.Visual.Online
         }
 
         [Test]
+        public void TestAiGeneratedFilterRequest()
+        {
+            SearchBeatmapSetsRequest lastSearchRequest = null;
+
+            AddStep("track search requests", () =>
+            {
+                var api = (DummyAPIAccess)API;
+                api.HandleRequest = req =>
+                {
+                    if (!(req is SearchBeatmapSetsRequest searchReq))
+                        return false;
+
+                    lastSearchRequest = searchReq;
+                    searchReq.TriggerSuccess(new SearchBeatmapSetsResponse
+                    {
+                        BeatmapSets = setsForResponse,
+                    });
+                    return true;
+                };
+            });
+
+            AddStep("ensure ai filter is hide", () => searchControl.AiGenerated.Value = SearchAiGenerated.Hide);
+            AddStep("trigger search", () => searchControl.Query.Value = "ai-check-hide");
+            AddUntilStep("request sent with Hide", () => lastSearchRequest?.AiGenerated == SearchAiGenerated.Hide);
+
+            AddStep("toggle ai filter to show", () => overlay.ChildrenOfType<FilterTabItem<SearchAiGenerated>>().First(i => i.Value == SearchAiGenerated.Show).TriggerClick());
+            AddUntilStep("request sent with Show", () => lastSearchRequest?.AiGenerated == SearchAiGenerated.Show);
+        }
+
+        [Test]
         public void TestHideViaBack()
         {
             AddAssert("is visible", () => overlay.State.Value == Visibility.Visible);

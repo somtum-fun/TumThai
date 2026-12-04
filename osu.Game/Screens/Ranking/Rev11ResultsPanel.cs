@@ -45,6 +45,7 @@ namespace osu.Game.Screens.Ranking
         private readonly bool withFlair;
 
         private BigScoreCounter scoreCounter = null!;
+        private V2ScoreFlair scoreFlair = null!;
         private readonly List<Drawable> appearing = new List<Drawable>();
 
         [Resolved]
@@ -223,12 +224,14 @@ namespace osu.Game.Screens.Ranking
                                 // TumThai (owner): a score opened without just playing it makes no score sounds; after a play the accuracy ring ticks
                                 scoreCounter = new BigScoreCounter(false)
                                 {
-                                    Position = new Vector2(66, 8),
+                                    Anchor = Anchor.TopLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Position = new Vector2(66, 83),
                                     RelativeSizeAxes = Axes.None,
                                     AutoSizeAxes = Axes.Both,
                                     Current = { Value = withFlair ? 0 : displayScore },
                                 },
-                                new V2ScoreFlair
+                                scoreFlair = new V2ScoreFlair
                                 {
                                     Position = new Vector2(720, 85),
                                     Origin = Anchor.Centre,
@@ -381,6 +384,26 @@ namespace osu.Game.Screens.Ranking
                     d.FadeOut().MoveToX(x - 40).Delay(at).FadeIn(300, Easing.OutQuint).MoveToX(x, 600, Easing.OutQuint);
                     at += 60;
                 }
+            }
+        }
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            bool hasFlair = scoreFlair.Alpha > 0;
+            float maxCounterWidth = hasFlair ? 650f : 720f;
+            float drawWidth = scoreCounter.DrawWidth;
+            float targetScale = drawWidth > maxCounterWidth && drawWidth > 0 ? maxCounterWidth / drawWidth : 1f;
+
+            if (Math.Abs(scoreCounter.Scale.X - targetScale) > 0.0001f)
+                scoreCounter.Scale = new Vector2(targetScale);
+
+            if (hasFlair)
+            {
+                float targetFlairX = Math.Min(scoreCounter.X + drawWidth * targetScale + 50f, 775f);
+                if (Math.Abs(scoreFlair.X - targetFlairX) > 0.01f)
+                    scoreFlair.X = targetFlairX;
             }
         }
 

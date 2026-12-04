@@ -37,6 +37,8 @@ namespace osu.Game.Online.API.Requests
 
         public SearchExplicit ExplicitContent { get; }
 
+        public SearchAiGenerated AiGenerated { get; }
+
         [CanBeNull]
         public IReadOnlyCollection<ScoreRank> Ranks { get; }
 
@@ -59,7 +61,8 @@ namespace osu.Game.Online.API.Requests
             IReadOnlyCollection<SearchExtra> extra = null,
             IReadOnlyCollection<ScoreRank> ranks = null,
             SearchPlayed played = SearchPlayed.Any,
-            SearchExplicit explicitContent = SearchExplicit.Hide)
+            SearchExplicit explicitContent = SearchExplicit.Hide,
+            SearchAiGenerated aiGenerated = SearchAiGenerated.Hide)
         {
             this.query = query;
             this.ruleset = ruleset;
@@ -75,6 +78,7 @@ namespace osu.Game.Online.API.Requests
             Ranks = ranks;
             Played = played;
             ExplicitContent = explicitContent;
+            AiGenerated = aiGenerated;
         }
 
         protected override WebRequest CreateWebRequest()
@@ -110,6 +114,7 @@ namespace osu.Game.Online.API.Requests
                 req.AddParameter("played", Played.ToString().ToLowerInvariant());
 
             req.AddParameter("nsfw", ExplicitContent == SearchExplicit.Show ? "true" : "false");
+            req.AddParameter("ai", AiGenerated == SearchAiGenerated.Show ? "true" : "false");
 
             if (cursor != null)
                 req.AddCursor(cursor);

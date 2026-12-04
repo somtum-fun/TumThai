@@ -49,6 +49,8 @@ namespace osu.Game.Overlays.BeatmapListing
 
         public Bindable<SearchExplicit> ExplicitContent => explicitContentFilter.Current;
 
+        public Bindable<SearchAiGenerated> AiGenerated => aiGeneratedFilter.Current;
+
         public APIBeatmapSet? BeatmapSet
         {
             set
@@ -74,6 +76,7 @@ namespace osu.Game.Overlays.BeatmapListing
         private readonly BeatmapSearchScoreFilterRow ranksFilter;
         private readonly BeatmapSearchFilterRow<SearchPlayed> playedFilter;
         private readonly BeatmapSearchFilterRow<SearchExplicit> explicitContentFilter;
+        private readonly BeatmapSearchFilterRow<SearchAiGenerated> aiGeneratedFilter;
 
         private readonly Box background;
         private readonly UpdateableOnlineBeatmapSetCover beatmapCover;
@@ -138,6 +141,7 @@ namespace osu.Game.Overlays.BeatmapListing
                                     ranksFilter = new BeatmapSearchScoreFilterRow(),
                                     playedFilter = new BeatmapSearchFilterRow<SearchPlayed>(BeatmapsStrings.ListingSearchFiltersPlayed),
                                     explicitContentFilter = new BeatmapSearchFilterRow<SearchExplicit>(BeatmapsStrings.ListingSearchFiltersNsfw),
+                                    aiGeneratedFilter = new BeatmapSearchFilterRow<SearchAiGenerated>(@"AI-generated Content"),
                                 }
                             }
                         }
@@ -150,6 +154,7 @@ namespace osu.Game.Overlays.BeatmapListing
         }
 
         private IBindable<bool> allowExplicitContent = null!;
+        private IBindable<bool> allowAiGeneratedContent = null!;
 
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider, OsuConfigManager config)
@@ -160,6 +165,12 @@ namespace osu.Game.Overlays.BeatmapListing
             allowExplicitContent.BindValueChanged(allow =>
             {
                 ExplicitContent.Value = allow.NewValue ? SearchExplicit.Show : SearchExplicit.Hide;
+            }, true);
+
+            allowAiGeneratedContent = config.GetBindable<bool>(OsuSetting.ShowOnlineAiGeneratedContent);
+            allowAiGeneratedContent.BindValueChanged(allow =>
+            {
+                AiGenerated.Value = allow.NewValue ? SearchAiGenerated.Show : SearchAiGenerated.Hide;
             }, true);
         }
 

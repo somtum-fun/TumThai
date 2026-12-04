@@ -73,7 +73,7 @@ namespace osu.Game.Screens.OnlinePlay.Matchmaking.Match.BeatmapSelect
             private void load(OsuColour colours)
             {
                 FillFlowContainer leftIconArea;
-                Container explicitBadgeArea;
+                FillFlowContainer explicitBadgeArea;
 
                 InternalChildren = new[]
                 {
@@ -103,11 +103,12 @@ namespace osu.Game.Screens.OnlinePlay.Matchmaking.Match.BeatmapSelect
                                         Direction = FillDirection.Horizontal,
                                         Spacing = new Vector2(1)
                                     },
-                                    explicitBadgeArea = new Container
+                                    explicitBadgeArea = new FillFlowContainer
                                     {
                                         Anchor = Anchor.BottomCentre,
                                         Origin = Anchor.BottomCentre,
                                         AutoSizeAxes = Axes.Both,
+                                        Direction = FillDirection.Horizontal,
                                         Margin = new MarginPadding(4),
                                     }
                                 }
@@ -315,6 +316,14 @@ namespace osu.Game.Screens.OnlinePlay.Matchmaking.Match.BeatmapSelect
                 if (beatmapSet.HasExplicitContent)
                 {
                     explicitBadgeArea.Add(new ExplicitContentBeatmapBadge
+                    {
+                        Margin = new MarginPadding { Left = 4 }
+                    });
+                }
+
+                if (beatmapSet.HasAiGeneratedContent)
+                {
+                    explicitBadgeArea.Add(new AiGeneratedBeatmapBadge
                     {
                         Margin = new MarginPadding { Left = 4 }
                     });

@@ -4,6 +4,7 @@
 #nullable disable
 
 using System.Linq;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
@@ -47,6 +48,7 @@ namespace osu.Game.Tests.Visual.UserInterface
             OsuSpriteText ranks;
             OsuSpriteText played;
             OsuSpriteText explicitMap;
+            OsuSpriteText aiGeneratedMap;
 
             Children = new Drawable[]
             {
@@ -72,6 +74,7 @@ namespace osu.Game.Tests.Visual.UserInterface
                         ranks = new OsuSpriteText(),
                         played = new OsuSpriteText(),
                         explicitMap = new OsuSpriteText(),
+                        aiGeneratedMap = new OsuSpriteText(),
                     }
                 }
             };
@@ -86,6 +89,7 @@ namespace osu.Game.Tests.Visual.UserInterface
             control.Ranks.BindCollectionChanged((_, _) => ranks.Text = $"Ranks: {(control.Ranks.Any() ? string.Join('.', control.Ranks.Select(i => i.ToString())) : "")}", true);
             control.Played.BindValueChanged(p => played.Text = $"Played: {p.NewValue}", true);
             control.ExplicitContent.BindValueChanged(e => explicitMap.Text = $"Explicit Maps: {e.NewValue}", true);
+            control.AiGenerated.BindValueChanged(a => aiGeneratedMap.Text = $"AI-generated Maps: {a.NewValue}", true);
         });
 
         [Test]
@@ -104,6 +108,21 @@ namespace osu.Game.Tests.Visual.UserInterface
 
             AddStep("configure explicit content to disallowed", () => localConfig.SetValue(OsuSetting.ShowOnlineExplicitContent, false));
             AddAssert("explicit control set to hide", () => control.ExplicitContent.Value == SearchExplicit.Hide);
+        }
+
+        [Test]
+        public void TestAiGeneratedConfig()
+        {
+            AddAssert("ai-generated default is hide", () => control.AiGenerated.Value == SearchAiGenerated.Hide);
+
+            AddStep("configure ai-generated content to allowed", () => localConfig.SetValue(OsuSetting.ShowOnlineAiGeneratedContent, true));
+            AddAssert("ai-generated control set to show", () => control.AiGenerated.Value == SearchAiGenerated.Show);
+
+            AddStep("configure ai-generated content to disallowed", () => localConfig.SetValue(OsuSetting.ShowOnlineAiGeneratedContent, false));
+            AddAssert("ai-generated control set to hide", () => control.AiGenerated.Value == SearchAiGenerated.Hide);
+
+            AddAssert("deserializes ai_generated json property", () =>
+                JsonConvert.DeserializeObject<APIBeatmapSet>("{\"id\":123,\"ai_generated\":true}")?.HasAiGeneratedContent == true);
         }
 
         protected override void Dispose(bool isDisposing)

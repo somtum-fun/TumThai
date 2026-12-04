@@ -50,6 +50,14 @@ namespace osu.Game.Overlays.Settings.Sections.Online
                 },
                 new SettingsItemV2(new FormCheckBox
                 {
+                    Caption = OnlineSettingsStrings.ShowAiGeneratedContent,
+                    Current = config.GetBindable<bool>(OsuSetting.ShowOnlineAiGeneratedContent),
+                })
+                {
+                    Keywords = new[] { "ai", "artificial", "generated" },
+                },
+                new SettingsItemV2(new FormCheckBox
+                {
                     Caption = OnlineSettingsStrings.HideCountryFlags,
                     Current = config.GetBindable<bool>(OsuSetting.HideCountryFlags)
                 }),
