@@ -32,7 +32,8 @@ namespace osu.Game.Screens.Edit.Submission
                         RelativeSizeAxes = Axes.X,
                         Caption = BeatmapSubmissionStrings.BeatmapRankingCriteriaDescription,
                         ButtonText = BeatmapSubmissionStrings.BeatmapRankingCriteria,
-                        Action = () => game?.ShowWiki(@"Ranking_Criteria"),
+                        // somtum-wiki links to osu!'s Ranking Criteria externally rather than duplicating it.
+                        Action = () => game?.OpenUrlExternally(@"https://osu.ppy.sh/wiki/en/Ranking_criteria"),
                     },
                     new FormButton
                     {
@@ -46,14 +47,14 @@ namespace osu.Game.Screens.Edit.Submission
                         RelativeSizeAxes = Axes.X,
                         Caption = BeatmapSubmissionStrings.MappingHelpForumDescription,
                         ButtonText = BeatmapSubmissionStrings.MappingHelpForum,
-                        Action = () => game?.OpenUrlExternally($@"{api.Endpoints.WebsiteUrl}/community/forums/56"),
+                        Action = () => game?.OpenUrlExternally($@"{api.Endpoints.WebsiteUrl}/community/forums/41"),
                     },
                     new FormButton
                     {
                         RelativeSizeAxes = Axes.X,
                         Caption = BeatmapSubmissionStrings.ModdingQueuesForumDescription,
                         ButtonText = BeatmapSubmissionStrings.ModdingQueuesForum,
-                        Action = () => game?.OpenUrlExternally($@"{api.Endpoints.WebsiteUrl}/community/forums/60"),
+                        Action = () => game?.OpenUrlExternally($@"{api.Endpoints.WebsiteUrl}/community/forums/43"),
                     },
                 },
             });

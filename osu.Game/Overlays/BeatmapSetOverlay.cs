@@ -23,6 +23,7 @@ using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Online.Chat;
 using osu.Game.Overlays.BeatmapSet;
 using osu.Game.Overlays.BeatmapSet.Scores;
 using osu.Game.Overlays.Comments;
@@ -160,7 +161,6 @@ namespace osu.Game.Overlays
             {
                 previewTrackManager?.StopAnyPlaying();
                 ScrollFlow.ScrollToStart(false);
-                aiAlertGate.UpdatePolicyUrl($"{api.Endpoints.WebsiteUrl}/wiki/Rules/AI_policy");
                 aiAlertGate.Show();
             }
             else
@@ -231,9 +231,6 @@ namespace osu.Game.Overlays
             public readonly Bindable<APIBeatmapSet> BeatmapSet = new Bindable<APIBeatmapSet>();
 
             private readonly LinkFlowContainer textFlow;
-
-            [Resolved]
-            private IAPIProvider api { get; set; }
 
             public AiGeneratedWarningBanner()
             {
@@ -312,7 +309,7 @@ namespace osu.Game.Overlays
             {
                 textFlow.Clear();
                 textFlow.AddText(@"This beatmap is marked as AI-generated. It can be played for fun, but cannot be Ranked or Loved. ", t => t.Colour = Color4Extensions.FromHex(@"FFE2B8"));
-                textFlow.AddLink(@"Read AI policy", $"{api.Endpoints.WebsiteUrl}/wiki/Rules/AI_policy");
+                textFlow.AddLink(@"Read AI policy", LinkAction.OpenWiki, @"Rules/AI_policy", @"wiki: Rules/AI_policy");
             }
         }
 
@@ -328,7 +325,6 @@ namespace osu.Game.Overlays
             private readonly RoundedButton showButton;
             private readonly RoundedButton alwaysShowButton;
             private readonly RoundedButton closeButton;
-            private readonly LinkFlowContainer policyLinkFlow;
 
             public AiContentAlertGate(Action onShowBeatmap, Action onAlwaysShow, Action onClose)
             {
@@ -336,6 +332,7 @@ namespace osu.Game.Overlays
                 Alpha = 0;
 
                 Color4 accent = Color4Extensions.FromHex(@"E08A1E");
+                LinkFlowContainer policyLinkFlow;
 
                 Children = new Drawable[]
                 {
@@ -433,6 +430,7 @@ namespace osu.Game.Overlays
                         },
                     },
                 };
+                policyLinkFlow.AddLink(@"Read AI policy", LinkAction.OpenWiki, @"Rules/AI_policy", @"wiki: Rules/AI_policy");
             }
 
             [BackgroundDependencyLoader]
@@ -443,12 +441,6 @@ namespace osu.Game.Overlays
                 showButton.BackgroundColour = colourProvider.Colour3;
                 alwaysShowButton.BackgroundColour = colourProvider.Background3;
                 closeButton.BackgroundColour = colours.DangerousButtonColour;
-            }
-
-            public void UpdatePolicyUrl(string url)
-            {
-                policyLinkFlow.Clear();
-                policyLinkFlow.AddLink(@"Read AI policy", url);
             }
 
             public override void Show()

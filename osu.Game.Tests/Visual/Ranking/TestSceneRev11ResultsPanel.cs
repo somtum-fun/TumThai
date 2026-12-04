@@ -4,22 +4,32 @@
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
 using osu.Game.Configuration;
+using osu.Game.Graphics.Containers;
+using osu.Game.Online.Leaderboards;
+using osu.Game.Overlays;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Ranking.Expanded;
+using osu.Game.Screens.Ranking.Statistics;
 using osu.Game.Tests.Resources;
 
 namespace osu.Game.Tests.Visual.Ranking
 {
     public partial class TestSceneRev11ResultsPanel : OsuTestScene
     {
+        [Cached]
+        private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Aquamarine);
+
         [Resolved]
         private OsuConfigManager config { get; set; } = null!;
 
         private Rev11ResultsPanel panel = null!;
+        private Rev11AdvancedPanel advancedPanel = null!;
 
         [TestCase(985_420L, true)]
         [TestCase(76_630_117L, true)]
@@ -71,6 +81,37 @@ namespace osu.Game.Tests.Visual.Ranking
             });
 
             AddStep("restore standardised scoring", () => config.SetValue(OsuSetting.ScoreDisplayMode, ScoringMode.Standardised));
+        }
+
+        [Test]
+        public void TestRev11AdvancedPanelScrollAndCachedGraphs()
+        {
+            AddStep("show rev11 advanced panel with hit events", () =>
+            {
+                var score = TestResources.CreateTestScoreInfo();
+                score.HitEvents = TestSceneHitEventTimingDistributionGraph.CreateDistributedHitEvents(0, 35).ToList();
+                Child = advancedPanel = new Rev11AdvancedPanel(score);
+            });
+
+            AddUntilStep("wait for bottom panels populated", () =>
+                advancedPanel.ChildrenOfType<HitEventTimingDistributionGraph>().Any()
+                && advancedPanel.ChildrenOfType<PerformanceBreakdownChart>().Any());
+
+            AddStep("verify cached buffers, FastCircle dots, unclipped panels, and vertical scroll", () =>
+            {
+                var scroll = advancedPanel.ChildrenOfType<OsuScrollContainer>().First();
+                Assert.That(scroll.ScrollableExtent, Is.GreaterThan(0f));
+
+                int cachedBuffers = advancedPanel.ChildrenOfType<BufferedContainer>().Count(b => b.UsingCachedFrameBuffer);
+                Assert.That(cachedBuffers, Is.GreaterThanOrEqualTo(4));
+                Assert.That(advancedPanel.ChildrenOfType<FastCircle>().Any(), Is.True);
+
+                var timingGraph = advancedPanel.ChildrenOfType<HitEventTimingDistributionGraph>().Single();
+                Assert.That(timingGraph.Parent!.Parent!.DrawHeight, Is.GreaterThanOrEqualTo(220f));
+
+                scroll.ScrollToEnd(false);
+                Assert.That(scroll.Current, Is.GreaterThan(0f));
+            });
         }
     }
 }
