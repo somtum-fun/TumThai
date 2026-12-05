@@ -20,6 +20,7 @@ using osu.Game.Extensions;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Online;
 using osu.Game.Online.API;
 using osu.Game.Online.Placeholders;
 using osu.Game.Rulesets.Mods;
@@ -53,6 +54,9 @@ namespace osu.Game.Screens.Ranking.Statistics
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
+
+        [Resolved]
+        private SomtumCustomRulesets? customRulesets { get; set; }
 
         private readonly Container content;
         private readonly LoadingSpinner spinner;
@@ -237,7 +241,8 @@ namespace osu.Game.Screens.Ranking.Statistics
                 && newScore.UserID > 1
                 && newScore.UserID == AchievedScore.UserID
                 && newScore.OnlineID > 0
-                && newScore.OnlineID == AchievedScore.OnlineID)
+                && newScore.OnlineID == AchievedScore.OnlineID
+                && (newScore.Ruleset.IsLegacyRuleset() || customRulesets?.Find(newScore.Ruleset) != null))
             {
                 yield return new StatisticItem("Overall Ranking", () => new OverallRanking(newScore)
                 {
