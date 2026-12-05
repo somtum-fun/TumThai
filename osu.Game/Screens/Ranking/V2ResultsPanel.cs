@@ -210,7 +210,7 @@ namespace osu.Game.Screens.Ranking
             var metadata = beatmap.BeatmapSet?.Metadata ?? beatmap.Metadata;
             var ruleset = score.Ruleset.CreateInstance();
 
-            StarDifficulty starDifficulty = new StarDifficulty(beatmap.StarRating, 0);
+            StarDifficulty starDifficulty = new StarDifficulty(beatmap.StarRating, beatmap.MaxCombo ?? 0);
 
             // Online-only beatmaps cannot be recalculated. For local beatmaps, use this score's ruleset and mods.
             if (realmAccess.Run(r => r.Find<BeatmapInfo>(beatmap.ID)) != null)
@@ -224,10 +224,14 @@ namespace osu.Game.Screens.Ranking
             var coverTint = colourProvider.Background6;
             var separatorColour = colourProvider.Light4.Opacity(0.3f);
 
+            int maxAchievableCombo = score.GetMaximumAchievableCombo();
+            if (maxAchievableCombo <= 0)
+                maxAchievableCombo = starDifficulty.MaxCombo > 0 ? starDifficulty.MaxCombo : (beatmap.MaxCombo ?? 0);
+
             StatisticDisplay[] topStatistics =
             {
                 new AccuracyStatistic(score.Accuracy) { UseV2Style = true, V2ValueScale = 1.65f },
-                new ComboStatistic(score.MaxCombo, score.GetMaximumAchievableCombo()) { UseV2Style = true, V2ValueScale = 1.65f, V2Header = ResultsScreenStrings.Combo },
+                new ComboStatistic(score.MaxCombo, maxAchievableCombo > 0 ? maxAchievableCombo : null) { UseV2Style = true, V2ValueScale = 1.65f, V2Header = ResultsScreenStrings.Combo },
                 new PerformanceStatistic(score) { UseV2Style = true, V2ValueScale = 1.65f },
             };
 
@@ -315,7 +319,7 @@ namespace osu.Game.Screens.Ranking
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y,
                             Score = { Value = score },
-                            AchievedScore = resultsScreen?.Score,
+                            AchievedScore = resultsScreen?.IsLocalPlay == true ? resultsScreen.Score : null,
                             State = { Value = Visibility.Visible },
                         },
                     },
