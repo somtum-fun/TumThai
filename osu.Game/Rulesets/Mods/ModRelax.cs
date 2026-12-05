@@ -15,7 +15,7 @@ namespace osu.Game.Rulesets.Mods
         public override ModType Type => ModType.Automation;
         public override Type[] IncompatibleMods => new[] { typeof(ModAutoplay) };
 
-        // somtum.fun: Relax plays are ranked here, on their own leaderboards with their own pp.
-        public override bool Ranked => true;
+        // somtum.fun: Relax plays are ranked here (with default settings; e.g. Perfect timing is unranked).
+        public override bool Ranked => UsesDefaultConfiguration;
     }
 }
