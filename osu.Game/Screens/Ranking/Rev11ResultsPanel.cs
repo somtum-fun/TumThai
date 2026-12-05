@@ -343,12 +343,13 @@ namespace osu.Game.Screens.Ranking
                                 },
                             },
                         }),
-                        // the ring and the grade
+                        // the ring and the grade (AccuracyCircle's V2 emblem and rank badges are authored for 414x414)
                         new Container
                         {
                             Position = new Vector2(1520, 540),
                             Origin = Anchor.Centre,
-                            Size = new Vector2(700),
+                            Size = new Vector2(414),
+                            Scale = new Vector2(700f / 414f),
                             Child = new AccuracyCircle(score, withFlair)
                             {
                                 UseV2Style = true,
