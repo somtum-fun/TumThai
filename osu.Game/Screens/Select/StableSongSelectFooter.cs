@@ -84,10 +84,13 @@ namespace osu.Game.Screens.Select
         private SkinManager skinManager { get; set; } = null!;
 
         private IBindable<Skin> currentSkin = null!;
+        private Skin? lastUpdatedSkin;
 
-        private Drawable bottomBarDrawable = null!;
+        private Box bottomBarFallbackBox = null!;
+        private Sprite bottomBarSprite = null!;
         private Sprite modeSmallSprite = null!;
         private Sprite modeWatermarkSprite = null!;
+        private Container modeMenuHost = null!;
         private Container modeMenuOverlay = null!;
         private StableSelectionSpriteButton modeButton = null!;
         private StableSelectionSpriteButton modsButton = null!;
@@ -111,6 +114,7 @@ namespace osu.Game.Screens.Select
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
         {
+            lastUpdatedSkin = skinManager.CurrentSkin.Value;
             var bottomTex = skinManager.GetClassicTexture(@"songselect-bottom");
 
             InternalChildren = new Drawable[]
@@ -126,24 +130,25 @@ namespace osu.Game.Screens.Select
                     Colour = ColourInfo.GradientVertical(Color4.Black.Opacity(0f), Color4.Black.Opacity(0.25f)),
                 },
                 // songselect-bottom bar stretched horizontally across the bottom (height 101 at @2x)
-                bottomBarDrawable = bottomTex != null
-                    ? new Sprite
-                    {
-                        Anchor = Anchor.BottomLeft,
-                        Origin = Anchor.BottomLeft,
-                        RelativeSizeAxes = Axes.X,
-                        Width = 1f,
-                        Height = HEIGHT,
-                        Texture = bottomTex,
-                    }
-                    : new Box
-                    {
-                        Anchor = Anchor.BottomLeft,
-                        Origin = Anchor.BottomLeft,
-                        RelativeSizeAxes = Axes.X,
-                        Height = 90f,
-                        Colour = Color4.Black.Opacity(0.92f),
-                    },
+                bottomBarFallbackBox = new Box
+                {
+                    Anchor = Anchor.BottomLeft,
+                    Origin = Anchor.BottomLeft,
+                    RelativeSizeAxes = Axes.X,
+                    Height = 90f,
+                    Colour = Color4.Black.Opacity(0.92f),
+                    Alpha = bottomTex == null ? 1 : 0,
+                },
+                bottomBarSprite = new Sprite
+                {
+                    Anchor = Anchor.BottomLeft,
+                    Origin = Anchor.BottomLeft,
+                    RelativeSizeAxes = Axes.X,
+                    Width = 1f,
+                    Height = HEIGHT,
+                    Texture = bottomTex,
+                    Alpha = bottomTex != null ? 1 : 0,
+                },
                 // Center background mode watermark clipped inside the bottom bar so it never sticks out above the blue line
                 new Container
                 {
@@ -230,7 +235,11 @@ namespace osu.Game.Screens.Select
                     Position = new Vector2(-64f, -48f),
                 },
                 // Popup Mode Selection Menu (SongSelection.cs modeMenu)
-                createModeMenuOverlay(),
+                modeMenuHost = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Child = createModeMenuOverlay(),
+                },
             };
         }
 
@@ -373,6 +382,21 @@ namespace osu.Game.Screens.Select
             float scale = Math.Min(1f, DrawHeight / modeMenuTop);
             modeMenuContent.Scale = new Vector2(scale);
             modeMenuContent.Size = new Vector2(1 / scale);
+
+            foreach (var button in new[] { modeButton, modsButton, randomButton, optionsButton })
+            {
+                float normalDisplayWidth = button.NormalDisplayWidth;
+                if (DrawWidth > 0 && normalDisplayWidth > 0 && button.X + normalDisplayWidth > DrawWidth)
+                {
+                    float fitX = Math.Clamp((DrawWidth - button.X) / normalDisplayWidth, 0.5f, 1f);
+                    float fitY = DrawHeight > 0 && DrawHeight < 768f ? Math.Clamp(DrawHeight / 768f, 0.5f, 1f) : 1f;
+                    button.SetOverlayScale(new Vector2(fitX, fitY));
+                }
+                else
+                {
+                    button.SetOverlayScale(Vector2.One);
+                }
+            }
         }
 
         private void toggleCustomRulesetList()
@@ -389,7 +413,14 @@ namespace osu.Game.Screens.Select
             base.LoadComplete();
 
             currentSkin = skinManager.CurrentSkin.GetBoundCopy();
-            currentSkin.BindValueChanged(_ => updateSkin());
+            currentSkin.BindValueChanged(skin =>
+            {
+                if (ReferenceEquals(lastUpdatedSkin, skin.NewValue))
+                    return;
+
+                lastUpdatedSkin = skin.NewValue;
+                updateSkin();
+            }, true);
 
 
             ruleset.BindValueChanged(_ => updateModeSprites(), true);
@@ -397,8 +428,15 @@ namespace osu.Game.Screens.Select
 
         private void updateSkin()
         {
-            if (bottomBarDrawable is Sprite s)
-                s.Texture = skinManager.GetClassicTexture(@"songselect-bottom");
+            var bottomTex = skinManager.GetClassicTexture(@"songselect-bottom");
+            bottomBarSprite.Texture = bottomTex;
+            bottomBarSprite.Alpha = bottomTex != null ? 1 : 0;
+            bottomBarFallbackBox.Alpha = bottomTex == null ? 1 : 0;
+
+            bool wasOpen = modeMenuOverlay.Alpha > 0f;
+            modeMenuHost.Child = createModeMenuOverlay();
+            if (wasOpen)
+                modeMenuOverlay.Alpha = 1f;
 
             modeButton.UpdateSkin(skinManager);
             modsButton.UpdateSkin(skinManager);
@@ -496,12 +534,24 @@ namespace osu.Game.Screens.Select
             private readonly string fallbackLabel;
             private readonly Action? rightClickAction;
 
+            private AudioManager audio = null!;
             private Container normalContainer = null!;
             private Container hoverContainer = null!;
+            private Drawable? activeNormalAnim;
             private ISample? hoverSample;
             private ISample? clickSample;
 
             public Drawable? ExtraOverlay { get; init; }
+
+            public float NormalDisplayWidth => activeNormalAnim?.DrawWidth ?? 0f;
+
+            public void SetOverlayScale(Vector2 scale)
+            {
+                if (normalContainer != null)
+                    normalContainer.Scale = scale;
+                if (hoverContainer != null)
+                    hoverContainer.Scale = scale;
+            }
 
             // osu!stable's default button size (77x90 at 1x): clicks and hover only count there, so a skin's oversized
             // selection-* image (drawn at its own size, as a decoration) can't cover the other buttons or the song list.
@@ -529,6 +579,8 @@ namespace osu.Game.Screens.Select
             [BackgroundDependencyLoader]
             private void load(AudioManager audio, SkinManager skinManager)
             {
+                this.audio = audio;
+
                 hoverSample = skinManager.GetClassicSample(@"menuclick") ?? audio.Samples.Get(@"UI/generic-hover");
                 clickSample = skinManager.GetClassicSample(@"click-short-confirm", @"menuhit") ?? audio.Samples.Get(@"UI/generic-select");
 
@@ -555,8 +607,8 @@ namespace osu.Game.Screens.Select
 
             public void UpdateSkin(SkinManager skinManager)
             {
-                hoverSample = skinManager.GetClassicSample(@"menuclick");
-                clickSample = skinManager.GetClassicSample(@"click-short-confirm", @"menuhit");
+                hoverSample = skinManager.GetClassicSample(@"menuclick") ?? audio.Samples.Get(@"UI/generic-hover");
+                clickSample = skinManager.GetClassicSample(@"click-short-confirm", @"menuhit") ?? audio.Samples.Get(@"UI/generic-select");
                 populateSkinDrawables(skinManager);
             }
 
@@ -566,6 +618,7 @@ namespace osu.Game.Screens.Select
                 hoverContainer.Clear();
 
                 var normalAnim = skinManager.GetClassicAnimation(normalTexName);
+                activeNormalAnim = normalAnim;
                 if (normalAnim != null)
                 {
                     normalAnim.Anchor = Anchor.BottomLeft;
@@ -680,6 +733,7 @@ namespace osu.Game.Screens.Select
             private const float ripple_scale = 1.25f;
             private const float hover_scale = 1.375f;
 
+            private AudioManager audio = null!;
             private Container mainSprite = null!;
             private Container rippleSprite = null!;
             private Container hoverOverlay = null!;
@@ -698,6 +752,8 @@ namespace osu.Game.Screens.Select
             [BackgroundDependencyLoader]
             private void load(AudioManager audio, SkinManager skinManager)
             {
+                this.audio = audio;
+
                 hoverSample = skinManager.GetClassicSample(@"menuclick") ?? audio.Samples.Get(@"UI/generic-hover");
                 clickSample = skinManager.GetClassicSample(@"menuhit") ?? audio.Samples.Get(@"UI/generic-select");
 
@@ -809,8 +865,8 @@ namespace osu.Game.Screens.Select
 
             public void UpdateSkin(SkinManager skinManager)
             {
-                hoverSample = skinManager.GetClassicSample(@"menuclick");
-                clickSample = skinManager.GetClassicSample(@"menuhit");
+                hoverSample = skinManager.GetClassicSample(@"menuclick") ?? audio.Samples.Get(@"UI/generic-hover");
+                clickSample = skinManager.GetClassicSample(@"menuhit") ?? audio.Samples.Get(@"UI/generic-select");
 
                 if (IsLoaded)
                     setCookie(skinCookie(skinManager));

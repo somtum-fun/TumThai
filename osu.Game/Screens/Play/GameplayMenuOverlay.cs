@@ -75,7 +75,11 @@ namespace osu.Game.Screens.Play
         public IReadOnlyList<DialogButton> Buttons => InternalButtons;
 
         private TextFlowContainer playInfoText = null!;
+        private Box backgroundBox = null!;
+        private Sprite stableOverlaySprite = null!;
         private Bindable<InterfaceTheme> interfaceTheme = null!;
+        private IBindable<Skin>? currentSkin;
+        private SkinManager? skinManager;
 
         [Resolved]
         private GlobalActionContainer globalAction { get; set; } = null!;
@@ -86,8 +90,9 @@ namespace osu.Game.Screens.Play
         }
 
         [BackgroundDependencyLoader]
-        private void load(OsuColour colours, GameHost? host, OsuConfigManager config)
+        private void load(OsuColour colours, GameHost? host, OsuConfigManager config, SkinManager? skinManager)
         {
+            this.skinManager = skinManager;
             interfaceTheme = config.GetBindable<InterfaceTheme>(OsuSetting.InterfaceTheme);
             Children = new Drawable[]
             {
@@ -96,11 +101,24 @@ namespace osu.Game.Screens.Play
                     Looping = true,
                     Volume = { Value = 0 }
                 },
-                new Box
+                backgroundBox = new Box
                 {
                     RelativeSizeAxes = Axes.Both,
                     Colour = Color4.Black,
                     Alpha = background_alpha,
+                },
+                new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Masking = true,
+                    Child = stableOverlaySprite = new Sprite
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        FillMode = FillMode.Fill,
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Alpha = 0,
+                    },
                 },
                 new GridContainer
                 {
@@ -303,12 +321,15 @@ namespace osu.Game.Screens.Play
         {
             private readonly string? stableSpriteName;
             private readonly string? stableClickSampleName;
-            private Sprite? stableSprite;
-            private Sprite? leftArrow;
-            private Sprite? rightArrow;
+            private Sprite stableSprite = null!;
+            private Sprite leftArrow = null!;
+            private Sprite rightArrow = null!;
             private ISample? hoverSample;
             private ISample? clickSample;
             private IBindable<InterfaceTheme>? themeBindable;
+            private IBindable<Skin>? currentSkin;
+            private SkinManager? skinManager;
+            private AudioManager audio = null!;
 
             public Button(string? stableSpriteName = null, string? stableClickSampleName = null)
             {
@@ -317,104 +338,113 @@ namespace osu.Game.Screens.Play
             }
 
             [BackgroundDependencyLoader]
-            private void load(OsuConfigManager config, SkinManager skinManager, AudioManager audio)
+            private void load(OsuConfigManager config, SkinManager? skinManager, AudioManager audio)
             {
+                this.skinManager = skinManager;
+                this.audio = audio;
                 themeBindable = config.GetBindable<InterfaceTheme>(OsuSetting.InterfaceTheme);
-                // osu!stable's pause menu points at the selected button with arrow-pause
-                var arrowTex = skinManager.GetClassicTexture(@"arrow-pause") ?? skinManager.GetClassicTexture(@"play-warningarrow");
-                var buttonTex = stableSpriteName != null ? skinManager.GetClassicTexture(stableSpriteName) : null;
 
-                hoverSample = skinManager.GetClassicSample(@"pause-hover", @"menuclick") ?? audio.Samples.Get(@"UI/generic-hover");
-                clickSample = stableClickSampleName != null
-                    ? (skinManager.GetClassicSample(stableClickSampleName, @"menuhit") ?? audio.Samples.Get(@"UI/generic-select"))
-                    : null;
-
-                if (buttonTex != null)
+                AddInternal(stableSprite = new Sprite
                 {
-                    AddInternal(stableSprite = new Sprite
-                    {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Texture = buttonTex,
-                        Alpha = 0,
-                    });
-                }
-
-                if (arrowTex != null)
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Alpha = 0,
+                });
+                AddInternal(leftArrow = new Sprite
                 {
-                    AddInternal(leftArrow = new Sprite
-                    {
-                        Anchor = Anchor.CentreLeft,
-                        Origin = Anchor.CentreRight,
-                        X = -16,
-                        // osu!stable draws arrow-pause at its own size
-                        Texture = arrowTex,
-                        Colour = Color4Extensions.FromHex(@"0072BC"),
-                        Alpha = 0,
-                    });
-                    AddInternal(rightArrow = new Sprite
-                    {
-                        Anchor = Anchor.CentreRight,
-                        Origin = Anchor.CentreRight,
-                        Scale = new Vector2(-1, 1),
-                        X = 16,
-                        // osu!stable draws arrow-pause at its own size
-                        Texture = arrowTex,
-                        Colour = Color4Extensions.FromHex(@"0072BC"),
-                        Alpha = 0,
-                    });
-                }
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreRight,
+                    X = -16,
+                    // osu!stable draws arrow-pause at its own size
+                    Colour = Color4Extensions.FromHex(@"0072BC"),
+                    Alpha = 0,
+                });
+                AddInternal(rightArrow = new Sprite
+                {
+                    Anchor = Anchor.CentreRight,
+                    Origin = Anchor.CentreRight,
+                    Scale = new Vector2(-1, 1),
+                    X = 16,
+                    // osu!stable draws arrow-pause at its own size
+                    Colour = Color4Extensions.FromHex(@"0072BC"),
+                    Alpha = 0,
+                });
             }
 
             protected override void LoadComplete()
             {
                 base.LoadComplete();
 
-                StateChanged += _ => updateArrowVisibility();
+                StateChanged += _ => updateArrowVisibility(true);
 
-                themeBindable?.BindValueChanged(t =>
+                if (skinManager != null)
                 {
-                    bool isStable = t.NewValue.IsThemed() && stableSprite != null;
-                    if (isStable)
-                    {
-                        RelativeSizeAxes = Axes.None;
-                        Width = 411;
-                        Height = 122;
-                        Margin = new MarginPadding { Vertical = 4 };
-                        stableSprite!.Alpha = 1;
-                        foreach (var child in InternalChildren)
-                        {
-                            if (child != stableSprite && child != leftArrow && child != rightArrow)
-                                child.Alpha = 0;
-                        }
-                    }
-                    else
-                    {
-                        RelativeSizeAxes = Axes.X;
-                        Width = 1f;
-                        Height = button_height;
-                        Margin = default;
-                        if (stableSprite != null)
-                            stableSprite.Alpha = 0;
-                        foreach (var child in InternalChildren)
-                        {
-                            if (child != stableSprite && child != leftArrow && child != rightArrow)
-                                child.Alpha = 1;
-                        }
-                    }
-                    updateArrowVisibility();
-                }, true);
+                    currentSkin = skinManager.CurrentSkin.GetBoundCopy();
+                    currentSkin.BindValueChanged(_ => updateSkinAndLayout(), true);
+                }
+                else
+                {
+                    updateSkinAndLayout();
+                }
+
+                themeBindable?.BindValueChanged(_ => updateSkinAndLayout());
             }
 
-            private void updateArrowVisibility()
+            private void updateSkinAndLayout()
             {
-                bool isStable = themeBindable?.Value.IsThemed() ?? false;
+                // osu!stable's pause menu points at the selected button with arrow-pause
+                var arrowTex = skinManager?.GetClassicTexture(@"arrow-pause") ?? skinManager?.GetClassicTexture(@"play-warningarrow");
+                var buttonTex = stableSpriteName != null ? skinManager?.GetClassicTexture(stableSpriteName) : null;
+
+                hoverSample = skinManager?.GetClassicSample(@"pause-hover", @"menuclick") ?? audio.Samples.Get(@"UI/generic-hover");
+                clickSample = stableClickSampleName != null
+                    ? (skinManager?.GetClassicSample(stableClickSampleName, @"menuhit") ?? audio.Samples.Get(@"UI/generic-select"))
+                    : null;
+
+                stableSprite.Texture = buttonTex;
+                leftArrow.Texture = arrowTex;
+                rightArrow.Texture = arrowTex;
+
+                bool isStable = (themeBindable?.Value.IsThemed() ?? false) && buttonTex != null;
+                if (isStable)
+                {
+                    RelativeSizeAxes = Axes.None;
+                    Width = 411;
+                    Height = 122;
+                    Margin = new MarginPadding { Vertical = 4 };
+                    stableSprite.Alpha = 1;
+                    foreach (var child in InternalChildren)
+                    {
+                        if (child != stableSprite && child != leftArrow && child != rightArrow)
+                            child.Alpha = 0;
+                    }
+                }
+                else
+                {
+                    RelativeSizeAxes = Axes.X;
+                    Width = 1f;
+                    Height = button_height;
+                    Margin = default;
+                    stableSprite.Alpha = 0;
+                    foreach (var child in InternalChildren)
+                    {
+                        if (child != stableSprite && child != leftArrow && child != rightArrow)
+                            child.Alpha = 1;
+                    }
+                }
+
+                updateArrowVisibility(false);
+            }
+
+            private void updateArrowVisibility(bool playSample = false)
+            {
+                bool isStable = (themeBindable?.Value.IsThemed() ?? false) && stableSprite.Texture != null;
                 bool selected = State == SelectionState.Selected;
-                bool showArrows = isStable && selected;
-                leftArrow?.FadeTo(showArrows ? 1 : 0, 120, Easing.OutQuint);
-                rightArrow?.FadeTo(showArrows ? 1 : 0, 120, Easing.OutQuint);
-                stableSprite?.ScaleTo(showArrows ? 1.06f : 1.0f, 150, Easing.OutElastic);
-                if (showArrows)
+                bool showArrows = isStable && selected && leftArrow.Texture != null;
+                leftArrow.FadeTo(showArrows ? 1 : 0, 120, Easing.OutQuint);
+                rightArrow.FadeTo(showArrows ? 1 : 0, 120, Easing.OutQuint);
+                stableSprite.ScaleTo(isStable && selected ? 1.06f : 1.0f, 150, Easing.OutElastic);
+                if (playSample && isStable && selected)
                     hoverSample?.Play();
             }
 
@@ -463,8 +493,30 @@ namespace osu.Game.Screens.Play
         {
             base.LoadComplete();
 
+            interfaceTheme.BindValueChanged(_ => updateStableOverlay());
+            if (skinManager != null)
+            {
+                currentSkin = skinManager.CurrentSkin.GetBoundCopy();
+                currentSkin.BindValueChanged(_ => updateStableOverlay(), true);
+            }
+            else
+            {
+                updateStableOverlay();
+            }
+
             // Schedule required because host.IsActive doesn't seem to always run on the update thread.
             windowActive.BindValueChanged(_ => Schedule(() => pauseLoop.VolumeTo(targetVolume, 1000, Easing.Out)));
+        }
+
+        private void updateStableOverlay()
+        {
+            string texName = this is FailOverlay ? @"fail-background" : @"pause-overlay";
+            var stableOverlayTex = skinManager?.GetClassicTexture(texName);
+            bool showOverlay = interfaceTheme.Value.IsThemed() && stableOverlayTex != null;
+
+            stableOverlaySprite.Texture = showOverlay ? stableOverlayTex : null;
+            stableOverlaySprite.Alpha = showOverlay ? 1 : 0;
+            backgroundBox.Alpha = background_alpha;
         }
 
         public void StopAllSamples()

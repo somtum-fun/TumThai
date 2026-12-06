@@ -92,6 +92,7 @@ namespace osu.Game.Graphics.Containers
             private readonly bool applyUIScale;
 
             private Bindable<float>? uiScale;
+            private Bindable<InterfaceTheme>? interfaceTheme;
 
             protected float CurrentScale { get; private set; } = 1;
 
@@ -100,6 +101,7 @@ namespace osu.Game.Graphics.Containers
             public ScalingDrawSizePreservingFillContainer(bool applyUIScale)
             {
                 this.applyUIScale = applyUIScale;
+                Strategy = DrawSizePreservationStrategy.Minimum;
             }
 
             [Resolved(canBeNull: true)]
@@ -111,8 +113,17 @@ namespace osu.Game.Graphics.Containers
                 if (applyUIScale)
                 {
                     uiScale = osuConfig.GetBindable<float>(OsuSetting.UIScale);
-                    uiScale.BindValueChanged(args => this.TransformTo(nameof(CurrentScale), args.NewValue, TRANSITION_DURATION, Easing.OutQuart), true);
+                    interfaceTheme = osuConfig.GetBindable<InterfaceTheme>(OsuSetting.InterfaceTheme);
+
+                    uiScale.BindValueChanged(_ => updateScale());
+                    interfaceTheme.BindValueChanged(_ => updateScale(), true);
                 }
+            }
+
+            private void updateScale()
+            {
+                float targetScale = interfaceTheme!.Value.IsThemed() ? 1f : uiScale!.Value;
+                this.TransformTo(nameof(CurrentScale), targetScale, TRANSITION_DURATION, Easing.OutQuart);
             }
 
             protected override void Update()

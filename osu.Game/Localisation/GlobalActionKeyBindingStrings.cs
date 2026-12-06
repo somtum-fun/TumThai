@@ -245,6 +245,11 @@ namespace osu.Game.Localisation
         public static LocalisableString NextSkin => new TranslatableString(getKey(@"next_skin"), @"Next skin");
 
         /// <summary>
+        /// "Reload skin"
+        /// </summary>
+        public static LocalisableString ReloadSkin => new TranslatableString(getKey(@"reload_skin"), @"Reload skin");
+
+        /// <summary>
         /// "Pause / resume replay"
         /// </summary>
         public static LocalisableString TogglePauseReplay => new TranslatableString(getKey(@"toggle_pause_replay"), @"Pause / resume replay");

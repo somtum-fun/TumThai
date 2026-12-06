@@ -81,7 +81,8 @@ namespace osu.Game.Screens.Select
         private FillFlowContainer starFill = null!;
 
         private Box backgroundBorder = null!;
-        private Drawable themedTintLayer = null!;
+        private Box themedFallbackBox = null!;
+        private Sprite themedSkinSprite = null!;
 
         // osu!stable standalone panel colours: orange when unselected, solid white when selected.
         private static readonly Color4 stable_orange = Color4Extensions.FromHex(@"E96800");
@@ -117,22 +118,21 @@ namespace osu.Game.Screens.Select
             Content.Children = new Drawable[]
             {
                 beatmapBackground = new PanelSetBackground(),
-                themedTintLayer = menuButtonBgTex != null
-                    ? new Sprite
-                    {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        RelativeSizeAxes = Axes.Both,
-                        Size = new Vector2(1.02f, 1.22f),
-                        FillMode = FillMode.Stretch,
-                        Texture = menuButtonBgTex,
-                        Alpha = 0,
-                    }
-                    : new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Alpha = 0,
-                    },
+                themedFallbackBox = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Alpha = 0,
+                },
+                themedSkinSprite = new Sprite
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    RelativeSizeAxes = Axes.Both,
+                    Size = new Vector2(1.02f, 1.22f),
+                    FillMode = FillMode.Stretch,
+                    Texture = menuButtonBgTex,
+                    Alpha = 0,
+                },
                 new FillFlowContainer
                 {
                     AutoSizeAxes = Axes.Both,
@@ -279,6 +279,19 @@ namespace osu.Game.Screens.Select
             {
                 Expanded.Value = s.NewValue;
             }, true);
+
+            if (SkinManager != null)
+                SkinManager.SourceChanged += onSkinSourceChanged;
+        }
+
+        private void onSkinSourceChanged() => Scheduler.AddOnce(ApplyInterfaceTheme);
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (SkinManager != null)
+                SkinManager.SourceChanged -= onSkinSourceChanged;
+
+            base.Dispose(isDisposing);
         }
 
         protected override void PrepareForUse()
@@ -338,16 +351,24 @@ namespace osu.Game.Screens.Select
             {
                 bool isSelected = Selected.Value;
 
-                if (themedTintLayer is Sprite s && SkinManager != null)
-                    s.Texture = SkinManager.GetClassicTexture(@"menu-button-background");
+                var menuButtonBgTex = SkinManager?.GetClassicTexture(@"menu-button-background");
+                themedSkinSprite.Texture = menuButtonBgTex;
+                bool hasSkinBg = menuButtonBgTex != null;
 
-                themedTintLayer.Alpha = isSelected ? 0.96f : 0.94f;
+                float bgAlpha = isSelected ? 0.96f : 0.94f;
+                themedSkinSprite.Alpha = hasSkinBg ? bgAlpha : 0;
+                themedFallbackBox.Alpha = !hasSkinBg ? bgAlpha : 0;
+
+                Color4 tintColour;
                 if (isSelected)
-                    themedTintLayer.Colour = stable_selected_white;
+                    tintColour = stable_selected_white;
                 else if (CurrentInterfaceTheme == InterfaceTheme.OsuStable && Item != null)
-                    themedTintLayer.Colour = beatmap.LastPlayed != null ? stable_orange : Color4Extensions.FromHex(@"EB4999");
+                    tintColour = beatmap.LastPlayed != null ? stable_orange : Color4Extensions.FromHex(@"EB4999");
                 else
-                    themedTintLayer.Colour = CurrentInterfaceTheme.SetCardTint();
+                    tintColour = CurrentInterfaceTheme.SetCardTint();
+
+                themedSkinSprite.Colour = tintColour;
+                themedFallbackBox.Colour = tintColour;
 
                 Color4 activeText = SkinManager?.GetSongSelectActiveTextColour() ?? Color4.Black;
                 Color4 inactiveText = SkinManager?.GetSongSelectInactiveTextColour() ?? Color4.White;
@@ -380,7 +401,8 @@ namespace osu.Game.Screens.Select
             }
             else
             {
-                themedTintLayer.Alpha = 0;
+                themedSkinSprite.Alpha = 0;
+                themedFallbackBox.Alpha = 0;
                 titleText.Colour = Color4.White;
                 artistText.Colour = Color4.White;
                 difficultyText.Colour = Color4.White;
@@ -466,8 +488,8 @@ namespace osu.Game.Screens.Select
                 // width (StableRowOffset): the thumbnail at x 5.2, fitted to 114x85.5 px at 768p (71.25 units wide, 4:3); the
                 // rank at x 79 (num + num2 - 1); the text at x 75 plus stable's left padding: 25 with a rank, 8 without.
                 const float row_left = 6.5f;
-                float thumbLeft = StableRowOffset(themedTintLayer, 5.2f, 8f);
-                float thumbWidth = StableRowOffset(themedTintLayer, 71.25f, 72f);
+                float thumbLeft = StableRowOffset(themedSkinSprite, 5.2f, 8f);
+                float thumbWidth = StableRowOffset(themedSkinSprite, 71.25f, 72f);
                 float thumbHeight = Math.Min(thumbWidth * 0.75f, DrawHeight * 0.92f);
                 thumbWidth = thumbHeight / 0.75f;
 
@@ -477,12 +499,12 @@ namespace osu.Game.Screens.Select
                     stableThumbContainer.Margin = new MarginPadding { Left = thumbLeft - row_left };
 
                 // the row is a fill flow: move each element by its margin until it's drawn where stable puts it.
-                float rankLeft = Math.Max(StableRowOffset(themedTintLayer, 79f, 86f), thumbLeft + thumbWidth + 2);
+                float rankLeft = Math.Max(StableRowOffset(themedSkinSprite, 79f, 86f), thumbLeft + thumbWidth + 2);
                 nudgeTo(localRank, rankLeft - row_left);
 
                 float textLeft = localRank.HasRank
-                    ? Math.Max(StableRowOffset(themedTintLayer, 100f, 112f), rankLeft + localRank.DrawWidth * localRank.Scale.X + 3)
-                    : Math.Max(StableRowOffset(themedTintLayer, 83f, 92f), thumbLeft + thumbWidth + 4);
+                    ? Math.Max(StableRowOffset(themedSkinSprite, 100f, 112f), rankLeft + localRank.DrawWidth * localRank.Scale.X + 3)
+                    : Math.Max(StableRowOffset(themedSkinSprite, 83f, 92f), thumbLeft + thumbWidth + 4);
                 nudgeTo(mainFill, textLeft - row_left);
 
                 FitStableTextBlock(mainFill, 0.92f);

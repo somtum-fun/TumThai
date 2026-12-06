@@ -63,7 +63,8 @@ namespace osu.Game.Screens.Select
         private Box backgroundBorder = null!;
         private Box backgroundDifficultyTint = null!;
         private Box lazerContentBackground = null!;
-        private Drawable contentBackground = null!;
+        private Box stableFallbackBackground = null!;
+        private Sprite stableSkinBackground = null!;
 
         private TrianglesV2 triangles = null!;
 
@@ -121,24 +122,23 @@ namespace osu.Game.Screens.Select
                     Colour = ColourInfo.GradientHorizontal(colourProvider.Background3, colourProvider.Background4),
                     Alpha = CurrentInterfaceTheme.IsThemed() ? 0 : 1,
                 },
-                contentBackground = menuButtonBgTex != null
-                    ? new Sprite
-                    {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        RelativeSizeAxes = Axes.Both,
-                        Size = new Vector2(1.02f, 1.22f),
-                        FillMode = FillMode.Stretch,
-                        Texture = menuButtonBgTex,
-                        Colour = CurrentInterfaceTheme.DifficultyRowBackground(ColourInfo.GradientHorizontal(colourProvider.Background3, colourProvider.Background4)),
-                        Alpha = CurrentInterfaceTheme.IsThemed() ? 1 : 0,
-                    }
-                    : new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = CurrentInterfaceTheme.DifficultyRowBackground(ColourInfo.GradientHorizontal(colourProvider.Background3, colourProvider.Background4)),
-                        Alpha = CurrentInterfaceTheme.IsThemed() ? 1 : 0,
-                    },
+                stableFallbackBackground = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = CurrentInterfaceTheme.DifficultyRowBackground(ColourInfo.GradientHorizontal(colourProvider.Background3, colourProvider.Background4)),
+                    Alpha = CurrentInterfaceTheme.IsThemed() && menuButtonBgTex == null ? 1 : 0,
+                },
+                stableSkinBackground = new Sprite
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    RelativeSizeAxes = Axes.Both,
+                    Size = new Vector2(1.02f, 1.22f),
+                    FillMode = FillMode.Stretch,
+                    Texture = menuButtonBgTex,
+                    Colour = CurrentInterfaceTheme.DifficultyRowBackground(ColourInfo.GradientHorizontal(colourProvider.Background3, colourProvider.Background4)),
+                    Alpha = CurrentInterfaceTheme.IsThemed() && menuButtonBgTex != null ? 1 : 0,
+                },
                 backgroundDifficultyTint = new Box
                 {
                     RelativeSizeAxes = Axes.Both,
@@ -289,6 +289,19 @@ namespace osu.Game.Screens.Select
 
             ruleset.BindValueChanged(_ => updateKeyCount());
             mods.BindValueChanged(_ => updateKeyCount(), true);
+
+            if (SkinManager != null)
+                SkinManager.SourceChanged += onSkinSourceChanged;
+        }
+
+        private void onSkinSourceChanged() => Scheduler.AddOnce(ApplyInterfaceTheme);
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (SkinManager != null)
+                SkinManager.SourceChanged -= onSkinSourceChanged;
+
+            base.Dispose(isDisposing);
         }
 
         protected override void ApplyInterfaceTheme()
@@ -312,16 +325,19 @@ namespace osu.Game.Screens.Select
             authorText.Alpha = isStable ? 0 : 1;
             difficultyText.Font = isStable ? OsuFont.GetFont(size: 16, weight: FontWeight.Bold) : OsuFont.Style.Body.With(weight: FontWeight.Bold);
 
-            if (contentBackground is Sprite s && SkinManager != null)
-                s.Texture = SkinManager.GetClassicTexture(@"menu-button-background");
+            var menuButtonBgTex = SkinManager?.GetClassicTexture(@"menu-button-background");
+            stableSkinBackground.Texture = menuButtonBgTex;
+            bool hasSkinBg = menuButtonBgTex != null;
 
             lazerContentBackground.Alpha = isStable ? 0 : 1;
-            contentBackground.Alpha = isStable ? 1 : 0;
+            stableSkinBackground.Alpha = isStable && hasSkinBg ? 1 : 0;
+            stableFallbackBackground.Alpha = isStable && !hasSkinBg ? 1 : 0;
 
-            if (isSelectedStable)
-                contentBackground.Colour = Color4.White;
-            else
-                contentBackground.Colour = CurrentInterfaceTheme.DifficultyRowBackground(ColourInfo.GradientHorizontal(colourProvider.Background3, colourProvider.Background4));
+            ColourInfo bgColour = isSelectedStable
+                ? Color4.White
+                : CurrentInterfaceTheme.DifficultyRowBackground(ColourInfo.GradientHorizontal(colourProvider.Background3, colourProvider.Background4));
+            stableSkinBackground.Colour = bgColour;
+            stableFallbackBackground.Colour = bgColour;
 
             triangles.Alpha = isStable ? 0 : 1;
             backgroundDifficultyTint.Alpha = isStable ? 0 : 1;
@@ -450,10 +466,10 @@ namespace osu.Game.Screens.Select
                 // osu!stable's BeatmapTreeItem: the thumbnail at x 5.2, fitted to 114x85.5 px at 768p (71.25 units, 4:3), and
                 // the mode/rank column at x 80, all following the image's drawn width. The thumbnail used to stay 72x54 while
                 // the text followed the image, so on a phone (a narrower-drawn image) the text ran over it.
-                float thumbLeft = StableRowOffset(contentBackground, 5.2f, 8f);
-                float thumbHeight = Math.Min(StableRowOffset(contentBackground, 71.25f, 72f) * 0.75f, DrawHeight * 0.8f);
+                float thumbLeft = StableRowOffset(stableSkinBackground, 5.2f, 8f);
+                float thumbHeight = Math.Min(StableRowOffset(stableSkinBackground, 71.25f, 72f) * 0.75f, DrawHeight * 0.8f);
                 float thumbWidth = thumbHeight / 0.75f;
-                float textLeft = Math.Max(StableRowOffset(contentBackground, 80f, 86f), thumbLeft + thumbWidth + 4);
+                float textLeft = Math.Max(StableRowOffset(stableSkinBackground, 80f, 86f), thumbLeft + thumbWidth + 4);
 
                 if (Math.Abs(stableThumbContainer.Width - thumbWidth) > 0.5f || Math.Abs(stableThumbContainer.Height - thumbHeight) > 0.5f)
                     stableThumbContainer.Size = new Vector2(thumbWidth, thumbHeight);
