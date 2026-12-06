@@ -37,6 +37,13 @@ namespace osu.Game.Rulesets.Difficulty
         /// <param name="score">The score to create the attributes for.</param>
         /// <param name="mods">The instantiated mods for the score.</param>
         /// <param name="attributes">The difficulty attributes for the beatmap relating to the score.</param>
-        protected abstract PerformanceAttributes CreatePerformanceAttributes(IScoreInfo score, Mod[] mods, DifficultyAttributes attributes);
+        protected virtual PerformanceAttributes CreatePerformanceAttributes(IScoreInfo score, Mod[] mods, DifficultyAttributes attributes)
+            => score is ScoreInfo s ? CreatePerformanceAttributes(s, attributes) : new PerformanceAttributes();
+
+        /// <summary>
+        /// Backwards-compatibility shim for custom rulesets compiled against the 2-parameter signature.
+        /// </summary>
+        protected virtual PerformanceAttributes CreatePerformanceAttributes(ScoreInfo score, DifficultyAttributes attributes)
+            => new PerformanceAttributes();
     }
 }
