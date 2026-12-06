@@ -6,8 +6,11 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
+using osu.Game.Overlays.Toolbar;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Mods;
@@ -47,6 +50,40 @@ namespace osu.Game.Tests.Rulesets
             AddAssert("ruleset not changed", () => Ruleset.Value.Equals(ruleset));
         }
 
+        [Test]
+        public void TestToolbarRulesetTabButtonIconFallback()
+        {
+            ToolbarRulesetTabButton throwingIconButton = null!;
+            ToolbarRulesetTabButton unavailableButton = null!;
+
+            AddStep("create toolbar tab buttons for broken rulesets", () =>
+            {
+                var throwingIconRuleset = new TestRulesetWithThrowingIcon().RulesetInfo;
+                throwingIconRuleset.Available = true;
+
+                var unavailableRuleset = new RulesetInfo
+                {
+                    ShortName = @"broken-unavailable",
+                    Name = @"Broken Unavailable",
+                    InstantiationInfo = @"NonExistent.Ruleset, NonExistent",
+                    Available = false,
+                };
+
+                Child = new osu.Framework.Graphics.Containers.FillFlowContainer
+                {
+                    Children = new Drawable[]
+                    {
+                        throwingIconButton = new ToolbarRulesetTabButton(throwingIconRuleset),
+                        unavailableButton = new ToolbarRulesetTabButton(unavailableRuleset),
+                    }
+                };
+            });
+
+            AddAssert("fallback icon created without crashing", () =>
+                throwingIconButton.ChildrenOfType<SpriteIcon>().Any(i => i.Icon.Equals(FontAwesome.Regular.QuestionCircle))
+                && unavailableButton.ChildrenOfType<SpriteIcon>().Any(i => i.Icon.Equals(FontAwesome.Regular.QuestionCircle)));
+        }
+
 #nullable disable // purposefully disabling nullability to simulate broken or unannotated API user code.
 
         private class TestRulesetWithNullMods : Ruleset
@@ -69,6 +106,18 @@ namespace osu.Game.Tests.Rulesets
             // simulate API incompatibility by throwing similar exceptions.
             public override IEnumerable<Mod> GetModsFor(ModType type) => throw new MissingMethodException();
 
+            public override DrawableRuleset CreateDrawableRulesetWith(IBeatmap beatmap, IReadOnlyList<Mod> mods = null) => null!;
+            public override IBeatmapConverter CreateBeatmapConverter(IBeatmap beatmap) => null!;
+            public override DifficultyCalculator CreateDifficultyCalculator(IWorkingBeatmap beatmap) => null!;
+        }
+
+        private class TestRulesetWithThrowingIcon : Ruleset
+        {
+            public override string ShortName => "throwingicon";
+            public override string Description => "throwingicon";
+
+            public override IEnumerable<Mod> GetModsFor(ModType type) => Array.Empty<Mod>();
+            public override Drawable CreateIcon() => throw new MissingMethodException("Simulated incompatible ruleset icon");
             public override DrawableRuleset CreateDrawableRulesetWith(IBeatmap beatmap, IReadOnlyList<Mod> mods = null) => null!;
             public override IBeatmapConverter CreateBeatmapConverter(IBeatmap beatmap) => null!;
             public override DifficultyCalculator CreateDifficultyCalculator(IWorkingBeatmap beatmap) => null!;

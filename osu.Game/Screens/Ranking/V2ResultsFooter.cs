@@ -294,8 +294,8 @@ namespace osu.Game.Screens.Ranking
                 exportWhenDownloaded = false;
 
             ExportButton.Enabled.Value = available && !busy;
-            ReplayButton.Enabled.Value = !busy && (available || Score?.OnlineID > 0);
-            ReplayButton.TooltipText = busy ? ResultsScreenStrings.DownloadingReplay : ResultsScreenStrings.WatchReplay;
+            ReplayButton.Enabled.Value = available && !busy;
+            ReplayButton.TooltipText = busy ? ResultsScreenStrings.DownloadingReplay : available ? ResultsScreenStrings.WatchReplay : ResultsScreenStrings.ReplayUnavailable;
             ExportButton.TooltipText = busy ? ResultsScreenStrings.DownloadingReplay : available ? GlobalActionKeyBindingStrings.ExportReplay : ResultsScreenStrings.ReplayUnavailable;
 
             if (local && exportWhenDownloaded)

@@ -28,6 +28,7 @@ using osu.Game.Graphics.Cursor;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
+using osu.Game.Online;
 using osu.Game.Online.API;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Online.Placeholders;
@@ -80,6 +81,9 @@ namespace osu.Game.Screens.Select
 
         [Resolved]
         private OsuConfigManager config { get; set; } = null!;
+
+        [Resolved(canBeNull: true)]
+        private SomtumCustomRulesets? customRulesets { get; set; }
 
         private IBindable<InterfaceTheme> interfaceTheme = null!;
         private WedgeBackground personalBestWedgeBg = null!;
@@ -401,10 +405,13 @@ namespace osu.Game.Screens.Select
             // Online boards only when the map gives pp (Relax/Autopilot default to pp on every map), and missing pp is
             // never calculated here: local scores are sorted by their stored pp, so calculated values would not match the order.
             var criteria = leaderboardManager.CurrentCriteria;
+            bool customRanksByPp = criteria?.Ruleset != null && customRulesets?.Find(criteria.Ruleset)?.RanksByPp == true;
             showPerformance = criteria?.Sorting == LeaderboardSortMode.PerformancePoints
                               && (criteria.Scope == BeatmapLeaderboardScope.Local || criteria.Beatmap?.Status.GrantsPerformancePoints() == true
                                   // A Relax/Autopilot board of a loved or qualified map is ranked by pp too (never awarded).
-                                  || (criteria.Ruleset != null && osu.Game.Extensions.ModelExtensions.IsSpecialRuleset(criteria.Ruleset) && criteria.Beatmap?.Status.ShowsBoardPerformancePoints() == true));
+                                  || (criteria.Ruleset != null
+                                      && (osu.Game.Extensions.ModelExtensions.IsSpecialRuleset(criteria.Ruleset) || (customRanksByPp && criteria.Variant != LeaderboardVariant.Vanilla))
+                                      && criteria.Beatmap?.Status.ShowsBoardPerformancePoints() == true));
             calculateMissingPerformance = false;
 
             if (scores.FailState != null)

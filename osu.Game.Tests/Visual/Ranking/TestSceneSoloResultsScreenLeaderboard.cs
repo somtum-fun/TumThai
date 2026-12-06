@@ -637,6 +637,34 @@ namespace osu.Game.Tests.Visual.Ranking
             AddStep("restore Auto results style", () => config.SetValue(OsuSetting.ResultsScreenStyle, ResultsScreenStyle.Auto));
         }
 
+        [Test]
+        public void TestV2ResultsFooterDisablesReplayWhenUnavailable()
+        {
+            ScoreInfo onlineScoreNoReplay = null!;
+
+            AddStep("set Rev11 style", () => config.SetValue(OsuSetting.ResultsScreenStyle, ResultsScreenStyle.Rev11));
+
+            AddStep("show online score without replay", () =>
+            {
+                onlineScoreNoReplay = TestResources.CreateTestScoreInfo(importedBeatmap);
+                onlineScoreNoReplay.OnlineID = 987654;
+                onlineScoreNoReplay.HasOnlineReplay = false;
+                onlineScoreNoReplay.Files.Clear();
+
+                LoadScreen(new SoloResultsScreen(onlineScoreNoReplay));
+            });
+
+            AddUntilStep("footer loaded and replay button disabled", () =>
+            {
+                var footer = this.ChildrenOfType<V2ResultsFooter>().SingleOrDefault();
+                return footer != null
+                       && !footer.ReplayButton.Enabled.Value
+                       && footer.ReplayButton.TooltipText.Equals(osu.Game.Localisation.ResultsScreenStrings.ReplayUnavailable);
+            });
+
+            AddStep("restore Auto results style", () => config.SetValue(OsuSetting.ResultsScreenStyle, ResultsScreenStyle.Auto));
+        }
+
         protected override void Dispose(bool isDisposing)
         {
             base.Dispose(isDisposing);
