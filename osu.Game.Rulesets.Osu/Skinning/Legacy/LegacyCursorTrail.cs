@@ -5,6 +5,8 @@ using System;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Primitives;
+using osu.Framework.Graphics.Textures;
 using osu.Framework.Input.Events;
 using osu.Game.Configuration;
 using osu.Game.Rulesets.Osu.UI.Cursor;
@@ -36,7 +38,13 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             cursorSize = config.GetBindable<float>(OsuSetting.GameplayCursorSize).GetBoundCopy();
             AllowPartRotation = skin.GetConfig<OsuSkinConfiguration, bool>(OsuSkinConfiguration.CursorTrailRotate)?.Value ?? true;
 
-            Texture = skin.GetTexture("cursortrail");
+            var trailTexture = skin.GetTexture("cursortrail");
+            if (trailTexture != null)
+            {
+                var scaledTexture = trailTexture.Crop(new RectangleF(0, 0, trailTexture.Width, trailTexture.Height), Axes.None, trailTexture.WrapModeS, trailTexture.WrapModeT);
+                scaledTexture.ScaleAdjust = trailTexture.ScaleAdjust * LegacySkin.STABLE_MAGIC_SCALE_FACTOR;
+                Texture = scaledTexture;
+            }
 
             // Cursor and cursor trail components are sourced from potentially different skin sources.
             // Stable always chooses cursor trail disjoint behaviour based on the cursor texture lookup source, so we need to fetch where that occurred.
@@ -55,8 +63,6 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             {
                 Blending = BlendingParameters.Additive;
             }
-
-            Texture?.ScaleAdjust *= LegacySkin.STABLE_MAGIC_SCALE_FACTOR;
         }
 
         protected override double FadeDuration => DisjointTrail ? 150 : 500;

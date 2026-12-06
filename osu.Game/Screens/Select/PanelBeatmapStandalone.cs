@@ -412,6 +412,7 @@ namespace osu.Game.Screens.Select
                 difficultyText.Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold);
                 stableStars.Scale = new Vector2(0.7f);
                 stableStars.ActiveWhiteCard = isSelected;
+                stableStars.RefreshSkin();
                 stableThumbContainer.Alpha = 1;
                 beatmapBackground.Alpha = 0;
             }

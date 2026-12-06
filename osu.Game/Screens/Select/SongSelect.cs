@@ -128,6 +128,7 @@ namespace osu.Game.Screens.Select
         private Container leftColumnContainer = null!;
         private Container carouselPaddingContainer = null!;
         private StableSongSelectHeader stableHeader = null!;
+        private Drawable? stableHeaderForegroundProxies;
         private StableSongSelectFooter stableFooter = null!;
         private Box rightGradientBackground = null!;
         private Container mainContent = null!;
@@ -363,7 +364,10 @@ namespace osu.Game.Screens.Select
                     }),
             });
 
+            AddInternal(stableHeaderForegroundProxies = stableHeader.CreateForegroundProxies());
+
             interfaceTheme = config.GetBindable<InterfaceTheme>(OsuSetting.InterfaceTheme);
+            stableHeaderForegroundProxies.Alpha = interfaceTheme.Value.IsThemed() ? 1 : 0;
 
             configBackgroundBlur = config.GetBindable<bool>(OsuSetting.SongSelectBackgroundBlur);
             configBackgroundBlur.BindValueChanged(_ =>
@@ -991,6 +995,8 @@ namespace osu.Game.Screens.Select
 
         private void updateWedgeVisibility()
         {
+            stableHeaderForegroundProxies?.FadeTo(interfaceTheme.Value.IsThemed() && !carousel.VisuallyFocusSelected ? 1 : 0, PotatoMode.UltraActive ? 0 : 200, Easing.OutQuint);
+
             if (carousel.VisuallyFocusSelected)
             {
                 titleWedge.Hide();

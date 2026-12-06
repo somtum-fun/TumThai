@@ -43,6 +43,9 @@ namespace osu.Game.Tests.Visual.Gameplay
         [Resolved]
         private IRenderer renderer { get; set; } = null!;
 
+        [Resolved]
+        private AudioManager audio { get; set; } = null!;
+
         private ScoreProcessor scoreProcessor = null!;
         private TestGameplayClock gameplayClock = null!;
         private LegacyComboBurst comboBurst = null!;
@@ -59,10 +62,11 @@ namespace osu.Game.Tests.Visual.Gameplay
         });
 
         [Test]
-        public void TestComboThresholdsAndAlternatingSides()
+        public void TestComboThresholdsAndRandomSides()
         {
             Live<SkinInfo> testSkin = null!;
-            Sprite? rightSprite = null;
+            Sprite? firstSprite = null;
+            Sprite? secondSprite = null;
 
             AddStep("import 2-frame burst skin and mount", () =>
             {
@@ -74,59 +78,65 @@ namespace osu.Game.Tests.Visual.Gameplay
             AddStep("set combo 29 (no burst)", () => scoreProcessor.Combo.Value = 29);
             AddAssert("no burst at 29", () => !comboBurst.ChildrenOfType<Sprite>().Any());
 
-            AddStep("set combo 30 (left burst frame 0)", () => scoreProcessor.Combo.Value = 30);
-            AddAssert("left burst spawned with frame 0", () =>
+            AddStep("set combo 30 (frame 0)", () => scoreProcessor.Combo.Value = 30);
+            AddAssert("burst spawned with frame 0 and valid side", () =>
             {
                 var sprites = comboBurst.ChildrenOfType<Sprite>().ToArray();
                 if (sprites.Length != 1)
                     return false;
 
-                var s = sprites[0];
-                return s.Anchor == Anchor.BottomLeft
-                       && s.Origin == Anchor.BottomLeft
-                       && s.Scale == Vector2.One
-                       && Precision.AlmostEquals(s.DrawWidth, 100);
+                firstSprite = sprites[0];
+                return hasValidSide(firstSprite) && Precision.AlmostEquals(firstSprite.DrawWidth, 100);
             });
 
-            AddUntilStep("left burst enters container bounds", () =>
-                comboBurst.ChildrenOfType<Sprite>().First().ScreenSpaceDrawQuad.AABBFloat.IntersectsWith(comboBurst.ScreenSpaceDrawQuad.AABBFloat));
-
-            AddStep("set combo 50 (no new burst)", () => scoreProcessor.Combo.Value = 50);
-            AddAssert("still only 1 burst at 50", () => comboBurst.ChildrenOfType<Sprite>().Count() == 1);
-
-            AddStep("set combo 60 (right burst frame 1)", () => scoreProcessor.Combo.Value = 60);
-            AddAssert("right burst uses Anchor.BottomRight, Origin.BottomLeft, Scale(-1,1) and frame 1", () =>
+            AddUntilStep("first burst enters container bounds", () =>
             {
-                rightSprite = comboBurst.ChildrenOfType<Sprite>().LastOrDefault();
-                return rightSprite != null
-                       && rightSprite.Anchor == Anchor.BottomRight
-                       && rightSprite.Origin == Anchor.BottomLeft
-                       && rightSprite.Scale == new Vector2(-1, 1)
-                       && Precision.AlmostEquals(rightSprite.DrawWidth, 120);
-            });
-
-            AddUntilStep("right burst slides on-screen inside container bounds", () =>
-            {
-                if (rightSprite == null)
+                if (firstSprite == null)
                     return false;
 
-                var burstRect = rightSprite.ScreenSpaceDrawQuad.AABBFloat;
+                var burstRect = firstSprite.ScreenSpaceDrawQuad.AABBFloat;
                 var hostRect = comboBurst.ScreenSpaceDrawQuad.AABBFloat;
-                return burstRect.IntersectsWith(hostRect) && burstRect.Right <= hostRect.Right + 1f;
+                return burstRect.IntersectsWith(hostRect)
+                       && (firstSprite.Anchor == Anchor.BottomRight ? burstRect.Right <= hostRect.Right + 1f : burstRect.Left >= hostRect.Left - 1f);
             });
 
-            AddStep("set combo 100 (wraps to left frame 0)", () => scoreProcessor.Combo.Value = 100);
-            AddAssert("100 triggers left frame 0", () =>
+            AddUntilStep("first burst fades concurrently and expires", () => firstSprite?.Parent == null);
+
+            AddStep("set combo 50 (no new burst)", () => scoreProcessor.Combo.Value = 50);
+            AddAssert("no burst at 50", () => !comboBurst.ChildrenOfType<Sprite>().Any());
+
+            AddStep("set combo 60 (frame 1)", () => scoreProcessor.Combo.Value = 60);
+            AddAssert("burst uses frame 1 and valid side", () =>
             {
-                var s = comboBurst.ChildrenOfType<Sprite>().Last();
-                return s.Anchor == Anchor.BottomLeft && Precision.AlmostEquals(s.DrawWidth, 100);
+                secondSprite = comboBurst.ChildrenOfType<Sprite>().LastOrDefault();
+                return secondSprite != null
+                       && hasValidSide(secondSprite)
+                       && Precision.AlmostEquals(secondSprite.DrawWidth, 120);
             });
 
-            AddStep("set combo 150 (right frame 1)", () => scoreProcessor.Combo.Value = 150);
-            AddAssert("150 triggers right frame 1", () =>
+            AddUntilStep("second burst slides on-screen inside container bounds", () =>
+            {
+                if (secondSprite == null)
+                    return false;
+
+                var burstRect = secondSprite.ScreenSpaceDrawQuad.AABBFloat;
+                var hostRect = comboBurst.ScreenSpaceDrawQuad.AABBFloat;
+                return burstRect.IntersectsWith(hostRect)
+                       && (secondSprite.Anchor == Anchor.BottomRight ? burstRect.Right <= hostRect.Right + 1f : burstRect.Left >= hostRect.Left - 1f);
+            });
+
+            AddStep("set combo 100 (wraps to frame 0)", () => scoreProcessor.Combo.Value = 100);
+            AddAssert("100 triggers frame 0", () =>
             {
                 var s = comboBurst.ChildrenOfType<Sprite>().Last();
-                return s.Anchor == Anchor.BottomRight && s.Origin == Anchor.BottomLeft && Precision.AlmostEquals(s.DrawWidth, 120);
+                return hasValidSide(s) && Precision.AlmostEquals(s.DrawWidth, 100);
+            });
+
+            AddStep("set combo 150 (frame 1)", () => scoreProcessor.Combo.Value = 150);
+            AddAssert("150 triggers frame 1", () =>
+            {
+                var s = comboBurst.ChildrenOfType<Sprite>().Last();
+                return hasValidSide(s) && Precision.AlmostEquals(s.DrawWidth, 120);
             });
 
             AddStep("rewind to 100 (must not trigger)", () =>
@@ -143,10 +153,23 @@ namespace osu.Game.Tests.Visual.Gameplay
                 scoreProcessor.Combo.Value = 0;
                 scoreProcessor.Combo.Value = 30;
             });
-            AddAssert("side and frame reset to left frame 0", () =>
+            AddAssert("frame resets to 0", () =>
             {
                 var s = comboBurst.ChildrenOfType<Sprite>().Last();
-                return s.Anchor == Anchor.BottomLeft && Precision.AlmostEquals(s.DrawWidth, 100);
+                return hasValidSide(s) && Precision.AlmostEquals(s.DrawWidth, 100);
+            });
+
+            AddStep("trigger 20 milestones to observe both sides", () =>
+            {
+                for (int i = 2; i <= 21; i++)
+                    scoreProcessor.Combo.Value = i * 50;
+            });
+            AddAssert("both left and right sides spawn randomly", () =>
+            {
+                var sprites = comboBurst.ChildrenOfType<Sprite>().ToArray();
+                return sprites.Any(s => s.Anchor == Anchor.BottomLeft)
+                       && sprites.Any(s => s.Anchor == Anchor.BottomRight)
+                       && sprites.All(hasValidSide);
             });
         }
 
@@ -183,61 +206,104 @@ namespace osu.Game.Tests.Visual.Gameplay
         }
 
         [Test]
+        public void TestBlankTextureStillPlaysSequentialAudio()
+        {
+            TrackingLegacySkin blankSkin = null!;
+
+            AddStep("mount LegacyComboBurst with 1x1 blank comboburst.png and sequential samples", () =>
+            {
+                var sample = audio.Samples.Get(@"Gameplay/normal-hitnormal");
+                blankSkin = new TrackingLegacySkin(renderer.CreateTexture(1, 1))
+                {
+                    SampleProvider = name => name is @"Gameplay/comboburst-0" or @"Gameplay/comboburst-1" ? sample : null
+                };
+
+                mountWithSkin(blankSkin);
+            });
+
+            AddStep("trigger combo 30", () => scoreProcessor.Combo.Value = 30);
+            AddAssert("combo 30 plays comboburst-0 without visual sprite", () =>
+                !comboBurst.ChildrenOfType<Sprite>().Any()
+                && blankSkin.RequestedSamples.Contains(@"Gameplay/comboburst-0"));
+
+            AddStep("trigger combo 60", () => scoreProcessor.Combo.Value = 60);
+            AddAssert("combo 60 plays comboburst-1 without visual sprite", () =>
+                !comboBurst.ChildrenOfType<Sprite>().Any()
+                && blankSkin.RequestedSamples.Contains(@"Gameplay/comboburst-1"));
+
+            AddStep("trigger combo 100 (wraps past missing comboburst-2)", () =>
+            {
+                blankSkin.RequestedSamples.Clear();
+                scoreProcessor.Combo.Value = 100;
+            });
+            AddAssert("combo 100 tries comboburst-2 and wraps to comboburst-0", () =>
+                !comboBurst.ChildrenOfType<Sprite>().Any()
+                && blankSkin.RequestedSamples.Contains(@"Gameplay/comboburst-2")
+                && blankSkin.RequestedSamples.Contains(@"Gameplay/comboburst-0"));
+        }
+
+        [Test]
         public void TestComboBurstRandomAndCustomSoundsViaGetConfig()
         {
             TrackingLegacySkin customSkin = null!;
+            var spawnedWidths = new List<float>();
 
             AddStep("mount LegacyComboBurst inside SkinProvidingContainer with config flags", () =>
             {
+                var sample = audio.Samples.Get(@"Gameplay/normal-hitnormal");
                 customSkin = new TrackingLegacySkin(
                     renderer.CreateTexture(80, 160),
                     renderer.CreateTexture(100, 160),
-                    renderer.CreateTexture(120, 160));
+                    renderer.CreateTexture(120, 160))
+                {
+                    SampleProvider = name => name is @"Gameplay/comboburst-0" or @"Gameplay/comboburst-1" or @"Gameplay/comboburst-2" ? sample : null
+                };
                 customSkin.Configuration.ConfigDictionary[@"ComboBurstRandom"] = @"1";
-                customSkin.Configuration.ConfigDictionary[@"CustomComboBurstSounds"] = @"1";
+                customSkin.Configuration.ConfigDictionary[@"CustomComboBurstSounds"] = @"30,60,90";
 
-                var deps = new DependencyProvidingContainer
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    CachedDependencies = new (Type, object)[]
-                    {
-                        (typeof(ScoreProcessor), scoreProcessor),
-                        (typeof(IGameplayClock), gameplayClock),
-                    },
-                    Child = new SkinProvidingContainer(customSkin)
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Child = comboBurst = new LegacyComboBurst(),
-                    }
-                };
-
-                Child = hostContainer = new Container
-                {
-                    Size = new Vector2(1024, 768),
-                    Child = deps,
-                };
+                spawnedWidths.Clear();
+                mountWithSkin(customSkin);
             });
 
-            AddAssert("CustomComboBurstSounds read through DisableableSkinSource", () =>
+            AddStep("trigger combo 30", () => scoreProcessor.Combo.Value = 30);
+            AddAssert("combo 30 plays comboburst-0", () =>
                 customSkin.RequestedSamples.Contains(@"Gameplay/comboburst-0")
-                && customSkin.RequestedSamples.Contains(@"Gameplay/comboburst-1")
-                && customSkin.RequestedSamples.Contains(@"Gameplay/comboburst-2"));
+                && !customSkin.RequestedSamples.Contains(@"Gameplay/comboburst-1"));
 
-            AddStep("trigger 15 combo bursts", () =>
+            AddStep("trigger combo 60", () => scoreProcessor.Combo.Value = 60);
+            AddAssert("combo 60 plays comboburst-1", () =>
+                customSkin.RequestedSamples.Contains(@"Gameplay/comboburst-1")
+                && !customSkin.RequestedSamples.Contains(@"Gameplay/comboburst-2"));
+
+            AddStep("trigger combo 90 (custom audio milestone, no visual burst)", () =>
             {
-                int[] milestones = { 30, 60, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700 };
+                int visualCountBefore = comboBurst.ChildrenOfType<Sprite>().Count();
+                scoreProcessor.Combo.Value = 90;
+                Assert.That(comboBurst.ChildrenOfType<Sprite>().Count(), Is.EqualTo(visualCountBefore));
+            });
+            AddAssert("combo 90 plays comboburst-2", () => customSkin.RequestedSamples.Contains(@"Gameplay/comboburst-2"));
+
+            AddStep("trigger remaining visual milestones up to 700", () =>
+            {
+                customSkin.RequestedSamples.Clear();
+                spawnedWidths.AddRange(comboBurst.ChildrenOfType<Sprite>().Select(s => s.DrawWidth));
+
+                int[] milestones = { 100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700 };
                 foreach (int m in milestones)
+                {
                     scoreProcessor.Combo.Value = m;
+                    spawnedWidths.Add(comboBurst.ChildrenOfType<Sprite>().Last().DrawWidth);
+                }
             });
 
+            AddAssert("non-custom milestones do not play burst audio", () => customSkin.RequestedSamples.Count == 0);
             AddAssert("ComboBurstRandom selects non-strictly-sequential widths", () =>
             {
-                float[] widths = comboBurst.ChildrenOfType<Sprite>().Select(s => s.DrawWidth).ToArray();
-                if (widths.Length != 15)
+                if (spawnedWidths.Count != 15)
                     return false;
 
                 float[] sequential = Enumerable.Range(0, 15).Select(i => 80f + (i % 3) * 20f).ToArray();
-                return !widths.SequenceEqual(sequential);
+                return !spawnedWidths.SequenceEqual(sequential);
             });
         }
 
@@ -285,7 +351,12 @@ namespace osu.Game.Tests.Visual.Gameplay
             });
         }
 
-        private void mountWithThemeHudSkin()
+        private static bool hasValidSide(Sprite sprite) =>
+            sprite.Origin == Anchor.BottomLeft
+            && ((sprite.Anchor == Anchor.BottomLeft && sprite.Scale == Vector2.One)
+                || (sprite.Anchor == Anchor.BottomRight && sprite.Scale == new Vector2(-1, 1)));
+
+        private void mountWithSkin(ISkin skin)
         {
             var deps = new DependencyProvidingContainer
             {
@@ -295,7 +366,7 @@ namespace osu.Game.Tests.Visual.Gameplay
                     (typeof(ScoreProcessor), scoreProcessor),
                     (typeof(IGameplayClock), gameplayClock),
                 },
-                Child = new SkinProvidingContainer(new ThemeHudSkin(skinManager.DefaultClassicSkin, skinManager))
+                Child = new SkinProvidingContainer(skin)
                 {
                     RelativeSizeAxes = Axes.Both,
                     Child = comboBurst = new LegacyComboBurst(),
@@ -308,6 +379,9 @@ namespace osu.Game.Tests.Visual.Gameplay
                 Child = deps,
             };
         }
+
+        private void mountWithThemeHudSkin()
+            => mountWithSkin(new ThemeHudSkin(skinManager.DefaultClassicSkin, skinManager));
 
         private Live<SkinInfo> importBurstSkin(string name, params (string filename, int width, int height)[] textures)
         {
@@ -334,7 +408,8 @@ namespace osu.Game.Tests.Visual.Gameplay
         private class TrackingLegacySkin : LegacySkin
         {
             private readonly Texture[] textures;
-            public readonly HashSet<string> RequestedSamples = new HashSet<string>(StringComparer.Ordinal);
+            public readonly List<string> RequestedSamples = new List<string>();
+            public Func<string, ISample?>? SampleProvider;
 
             public TrackingLegacySkin(params Texture[] textures)
                 : base(new SkinInfo { Name = "Tracking" }, null, null, string.Empty)
@@ -344,6 +419,9 @@ namespace osu.Game.Tests.Visual.Gameplay
 
             public override Texture? GetTexture(string componentName, WrapMode wrapModeS, WrapMode wrapModeT)
             {
+                if (componentName == @"comboburst" && textures.Length == 1)
+                    return textures[0];
+
                 if (componentName.StartsWith("comboburst-", StringComparison.Ordinal)
                     && int.TryParse(componentName["comboburst-".Length..], out int index)
                     && index >= 0 && index < textures.Length)
@@ -356,6 +434,16 @@ namespace osu.Game.Tests.Visual.Gameplay
             {
                 foreach (string name in sampleInfo.LookupNames)
                     RequestedSamples.Add(name);
+
+                if (SampleProvider != null)
+                {
+                    foreach (string name in sampleInfo.LookupNames)
+                    {
+                        var sample = SampleProvider(name);
+                        if (sample != null)
+                            return sample;
+                    }
+                }
 
                 return null;
             }

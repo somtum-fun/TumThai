@@ -1,12 +1,15 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Linq;
 using osu.Framework.Graphics;
 using osu.Game.Rulesets.Catch;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Taiko;
 using osu.Framework.Bindables;
+using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Testing;
 using osu.Game.Overlays;
 using osu.Game.Rulesets;
 using NUnit.Framework;
@@ -69,6 +72,55 @@ namespace osu.Game.Tests.Visual.UserInterface
 
             AddStep("Select catch", () => ruleset.Value = new CatchRuleset().RulesetInfo);
             AddAssert("Check catch selected", () => selector.Current.Value.Equals(new CatchRuleset().RulesetInfo));
+        }
+
+        [Test]
+        public void TestNullAndDisabledCurrentRuleset()
+        {
+            OverlayRulesetSelector nullSelector = null!;
+            RulesetsPopover popover = null!;
+            Popover? tabPopover = null;
+
+            AddStep("create selector and clear Current.Value", () =>
+            {
+                nullSelector = new OverlayRulesetSelector();
+                Add(new ColourProvidedContainer(OverlayColourScheme.Green, nullSelector));
+            });
+
+            AddStep("set Current.Value to null", () => nullSelector.Current.Value = null!);
+
+            AddAssert("RulesetsPopover with null Current.Value does not throw", () =>
+            {
+                popover = new RulesetsPopover(new OsuRuleset().RulesetInfo, nullSelector);
+                return popover != null && nullSelector.Current.Value == null;
+            });
+
+            AddAssert("OverlayRulesetTabItem TooltipText and GetPopover do not throw when Current.Value or Value is null", () =>
+            {
+                var tabItems = nullSelector.ChildrenOfType<OverlayRulesetTabItem>().ToArray();
+                if (tabItems.Length == 0)
+                    return false;
+
+                foreach (var item in tabItems)
+                {
+                    _ = item.TooltipText;
+                    tabPopover ??= item.GetPopover();
+                }
+
+                var nullValueTab = new OverlayRulesetTabItem(null!, nullSelector);
+                return tabPopover is RulesetsPopover
+                       && string.IsNullOrEmpty(nullValueTab.TooltipText.ToString())
+                       && nullValueTab.GetPopover() == null;
+            });
+
+            AddStep("disable Current and invoke RulesetMenuItem action", () =>
+            {
+                nullSelector.Current.Disabled = true;
+                var menuItem = new RulesetMenuItem(nullSelector, new OsuRuleset().RulesetInfo, () => { });
+                menuItem.Action.Value?.Invoke();
+            });
+
+            AddAssert("disabled Current.Value remains null", () => nullSelector.Current.Value == null);
         }
     }
 }

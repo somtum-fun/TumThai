@@ -178,7 +178,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         /// TumThai: removes every part on screen and forgets the last position, so a trail set up for another skin starts
         /// afresh (no old parts drawn with the new texture, no streak from where the cursor was before).
         /// </summary>
-        protected void ClearTrail()
+        public void ClearTrail()
         {
             for (int i = 0; i < parts.Length; i++)
                 parts[i].InvalidationID = -1;
@@ -186,6 +186,20 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             lastPosition = null;
             resampler = new InputResampler();
             Invalidate(Invalidation.DrawNode);
+        }
+
+        internal bool HasActiveTrailParts
+        {
+            get
+            {
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    if (parts[i].InvalidationID != -1)
+                        return true;
+                }
+
+                return false;
+            }
         }
 
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => !PotatoMode.UltraActive;

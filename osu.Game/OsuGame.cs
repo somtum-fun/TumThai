@@ -69,6 +69,7 @@ using osu.Game.Scoring;
 using osu.Game.Scoring.Legacy;
 using osu.Game.Screens;
 using osu.Game.Screens.Edit;
+using osu.Game.Screens.Edit.GameplayTest;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.OnlinePlay.DailyChallenge;
@@ -208,6 +209,8 @@ namespace osu.Game
         IBindable<LocalUserPlayingState> ILocalUserPlayInfo.PlayingState => UserPlayingState;
 
         protected readonly Bindable<LocalUserPlayingState> UserPlayingState = new Bindable<LocalUserPlayingState>();
+
+        private readonly IBindable<bool> currentPlayerHasReplay = new BindableBool();
 
         public OsuScreenStack ScreenStack { get; private set; }
 
@@ -1363,6 +1366,7 @@ namespace osu.Game
             loadComponentSingleFile(wikiOverlay = new WikiOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(skinEditor = new SkinEditorOverlay(ScreenContainer), overlayContent.Add, true);
             skinEditor.State.BindValueChanged(_ => updateForceLazerCursor(), true);
+            currentPlayerHasReplay.BindValueChanged(_ => updateForceLazerCursor());
 
             loadComponentSingleFile(loginOverlay = new LoginOverlay
             {
@@ -1963,6 +1967,8 @@ namespace osu.Game
             {
                 case Player player:
                     player.PlayingState.UnbindFrom(UserPlayingState);
+                    currentPlayerHasReplay.UnbindFrom(player.HasReplayLoaded);
+                    ((BindableBool)currentPlayerHasReplay).Value = false;
 
                     // reset for sanity.
                     UserPlayingState.Value = LocalUserPlayingState.NotPlaying;
@@ -1983,6 +1989,7 @@ namespace osu.Game
 
                 case Player player:
                     player.PlayingState.BindTo(UserPlayingState);
+                    currentPlayerHasReplay.BindTo(player.HasReplayLoaded);
                     break;
 
                 default:
@@ -2020,7 +2027,9 @@ namespace osu.Game
 
         private void updateForceLazerCursor()
             => GlobalCursorDisplay.MenuCursor.ForceLazerCursor.Value =
-                ScreenStack.CurrentScreen is ReplayPlayer or SpectatorPlayer or SpectatorScreen or Editor
+                ScreenStack.CurrentScreen is ReplayPlayer or ReplayPlayerLoader or SpectatorPlayer or SpectatorScreen or SpectatorPlayerLoader
+                or Editor or EditorLoader or EditorPlayer or EditorPlayerLoader
+                || (ScreenStack.CurrentScreen is Player && currentPlayerHasReplay.Value)
                 || skinEditor?.State.Value == Visibility.Visible;
 
         private void updatePerformanceControls()

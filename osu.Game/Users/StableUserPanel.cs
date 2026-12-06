@@ -243,11 +243,20 @@ namespace osu.Game.Users
                 updateSkin();
                 Schedule(updateDisplay);
             }, true);
+            skinManager.SourceChanged += onSkinSourceChanged;
 
             ruleset.BindValueChanged(_ => Schedule(updateDisplay), true);
 
             if (statisticsProvider != null)
                 statisticsProvider.StatisticsUpdated += onStatisticsUpdated;
+        }
+
+        private void onSkinSourceChanged() => Scheduler.AddOnce(refreshSkin);
+
+        private void refreshSkin()
+        {
+            updateSkin();
+            updateDisplay();
         }
 
         private void updateSkin()
@@ -288,7 +297,9 @@ namespace osu.Game.Users
                 _ => @"mode-osu-small",
             };
             // osu!stable User.cs lines 693-700 uses SkinManager.LoadPermanent (internal default texture only, never user skin)
-            modeSprite.Texture = skinManager.DefaultClassicSkin.GetTexture(modeSpriteName);
+            var modeTex = skinManager.DefaultClassicSkin.GetTexture(modeSpriteName);
+            modeSprite.Texture = modeTex;
+            modeSprite.Size = modeTex?.DisplaySize ?? Vector2.Zero;
 
             if (!api.IsLoggedIn || user == null || user.Id <= 1)
             {
@@ -360,6 +371,9 @@ namespace osu.Game.Users
 
         protected override void Dispose(bool isDisposing)
         {
+            if (skinManager != null)
+                skinManager.SourceChanged -= onSkinSourceChanged;
+
             base.Dispose(isDisposing);
 
             if (statisticsProvider != null)

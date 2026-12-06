@@ -345,6 +345,16 @@ namespace osu.Game.Skinning
                 case SkinConfiguration.LegacySetting.InputOverlayText:
                     return SkinUtils.As<TValue>(new Bindable<Colour4>(Configuration.CustomColours.TryGetValue(@"InputOverlayText", out var colour) ? colour : Colour4.Black));
 
+                case SkinConfiguration.LegacySetting.ComboBurstRandom:
+                    return genericLookup<SkinConfiguration.LegacySetting, TValue>(legacySetting);
+
+                case SkinConfiguration.LegacySetting.CustomComboBurstSounds:
+                    if (Configuration.ConfigDictionary.TryGetValue(nameof(SkinConfiguration.LegacySetting.CustomComboBurstSounds), out string? val)
+                        && typeof(TValue) == typeof(string))
+                        return SkinUtils.As<TValue>(new Bindable<string>(val));
+
+                    return null;
+
                 default:
                     return genericLookup<SkinConfiguration.LegacySetting, TValue>(legacySetting);
             }

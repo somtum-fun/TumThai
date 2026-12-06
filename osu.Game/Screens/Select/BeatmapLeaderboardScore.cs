@@ -711,6 +711,7 @@ namespace osu.Game.Screens.Select
             {
                 currentSkin = skinManager.CurrentSkin.GetBoundCopy();
                 currentSkin.BindValueChanged(_ => updateStableRankSprite(), true);
+                skinManager.SourceChanged += onSkinSourceChanged;
             }
             else
             {
@@ -792,8 +793,13 @@ namespace osu.Game.Screens.Select
             }, token);
         }
 
+        private void onSkinSourceChanged() => Scheduler.AddOnce(updateStableRankSprite);
+
         protected override void Dispose(bool isDisposing)
         {
+            if (skinManager != null)
+                skinManager.SourceChanged -= onSkinSourceChanged;
+
             performanceCancellationSource?.Cancel();
             performanceCancellationSource?.Dispose();
             base.Dispose(isDisposing);

@@ -7,6 +7,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
@@ -43,10 +44,15 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         [BackgroundDependencyLoader]
         private void load(ISkinSource skin)
         {
-            var texture = skin.GetTexture("star2");
+            var rawTexture = skin.GetTexture("star2");
             var starBreakAdditive = skin.GetConfig<OsuSkinColour, Color4>(OsuSkinColour.StarBreakAdditive)?.Value ?? new Color4(255, 182, 193, 255);
 
-            texture?.ScaleAdjust *= LegacySkin.STABLE_MAGIC_SCALE_FACTOR;
+            Texture? texture = null;
+            if (rawTexture != null)
+            {
+                texture = rawTexture.Crop(new RectangleF(0, 0, rawTexture.Width, rawTexture.Height), Axes.None, rawTexture.WrapModeS, rawTexture.WrapModeT);
+                texture.ScaleAdjust = rawTexture.ScaleAdjust * LegacySkin.STABLE_MAGIC_SCALE_FACTOR;
+            }
 
             InternalChildren = new[]
             {
