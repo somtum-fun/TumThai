@@ -1,10 +1,13 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
+using osu.Framework.Logging;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Rulesets;
 using osuTK.Graphics;
@@ -66,7 +69,7 @@ namespace osu.Game.Overlays
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
                         Size = new Vector2(20f),
-                        Icon = value.CreateInstance().CreateIcon(),
+                        Icon = createSafeIcon(value),
                     },
                 },
                 new HoverSounds(HoverSampleSet.TabSelect)
@@ -125,6 +128,20 @@ namespace osu.Game.Overlays
         public virtual Popover? GetPopover()
         {
             return Value.HasSpecialRuleset() ? new RulesetsPopover(Value, overlayRulesetSelector) : null;
+        }
+
+        private static Drawable createSafeIcon(RulesetInfo value)
+        {
+            try
+            {
+                return value.CreateInstance().CreateIcon();
+            }
+            catch (Exception e)
+            {
+                RulesetStore.LogRulesetFailure(value, e);
+                Logger.Error(e, $@"Failed to load ruleset icon for {value.Name}.");
+                return new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle };
+            }
         }
     }
 }

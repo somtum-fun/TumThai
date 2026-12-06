@@ -17,13 +17,20 @@ using osu.Framework.Testing;
 using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.Graphics.Cursor;
+using osu.Game.Online;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
+using osu.Game.Graphics.UserInterface;
+using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Rulesets;
+using osu.Game.Rulesets.Difficulty;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Rulesets.UI;
 using osu.Game.Scoring;
+using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.Select;
 using osu.Game.Tests.Resources;
 using osu.Game.Users;
@@ -43,6 +50,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         private DialogOverlay dialogOverlay = null!;
 
         private LeaderboardManager leaderboardManager = null!;
+        private SomtumCustomRulesets customRulesets = null!;
 
         private readonly IBindable<Screens.Select.SongSelect.BeatmapSetLookupResult?> onlineLookupResult = new Bindable<Screens.Select.SongSelect.BeatmapSetLookupResult?>();
 
@@ -54,6 +62,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             dependencies.Cache(beatmapManager = new BeatmapManager(LocalStorage, Realm, null, dependencies.Get<AudioManager>(), Resources, dependencies.Get<GameHost>(), Beatmap.Default));
             dependencies.Cache(scoreManager = new ScoreManager(rulesetStore, () => beatmapManager, LocalStorage, Realm, API));
             dependencies.Cache(leaderboardManager = new LeaderboardManager());
+            dependencies.Cache(customRulesets = new SomtumCustomRulesets());
             dependencies.CacheAs(onlineLookupResult);
 
             Dependencies.Cache(Realm);
@@ -125,6 +134,73 @@ namespace osu.Game.Tests.Visual.SongSelect
             });
 
             AddStep("Clear all scores", () => scoreManager.Delete());
+        }
+
+        [Test]
+        public void TestCustomRulesetPpSortOptionsAndStableDropdownSync()
+        {
+            var customRulesetInfo = new TestCustomSortRuleset().RulesetInfo;
+            customRulesetInfo.Available = true;
+
+            AddStep("select global scope", () =>
+            {
+                var scope = beatmapDetailsArea.ChildrenOfType<ShearedDropdown<BeatmapLeaderboardScope>>().Single();
+                scope.Current.Value = BeatmapLeaderboardScope.Global;
+            });
+
+            AddStep("populate pp-ranked custom ruleset", () => customRulesets.LoadRulesetsForTest(new[]
+            {
+                new APISomtumCustomRuleset
+                {
+                    ID = 15,
+                    Slug = @"testcustom",
+                    Assembly = typeof(TestCustomSortRuleset).Assembly.GetName().Name!,
+                    Ranking = @"pp",
+                },
+            }));
+
+            AddStep("select custom ruleset", () => Ruleset.Value = customRulesetInfo);
+
+            AddAssert("both dropdowns expose PP and Score", () =>
+            {
+                var sheared = beatmapDetailsArea.ChildrenOfType<ShearedDropdown<LeaderboardSortMode>>().Single();
+                var stable = beatmapDetailsArea.ChildrenOfType<OsuDropdown<LeaderboardSortMode>>().Single();
+                return Ruleset.Value.ShortName == customRulesetInfo.ShortName
+                       && sheared.Items.SequenceEqual(new[] { LeaderboardSortMode.PerformancePoints, LeaderboardSortMode.Score })
+                       && stable.Items.SequenceEqual(new[] { LeaderboardSortMode.PerformancePoints, LeaderboardSortMode.Score });
+            });
+
+            AddStep("switch custom ruleset metadata to score-ranked", () => customRulesets.LoadRulesetsForTest(new[]
+            {
+                new APISomtumCustomRuleset
+                {
+                    ID = 15,
+                    Slug = @"testcustom",
+                    Assembly = typeof(TestCustomSortRuleset).Assembly.GetName().Name!,
+                    Ranking = @"score",
+                },
+            }));
+
+            AddUntilStep("both dropdowns expose Score only", () =>
+            {
+                var sheared = beatmapDetailsArea.ChildrenOfType<ShearedDropdown<LeaderboardSortMode>>().Single();
+                var stable = beatmapDetailsArea.ChildrenOfType<OsuDropdown<LeaderboardSortMode>>().Single();
+                return sheared.Items.SequenceEqual(new[] { LeaderboardSortMode.Score })
+                       && stable.Items.SequenceEqual(new[] { LeaderboardSortMode.Score });
+            });
+
+            AddStep("restore osu! ruleset", () => Ruleset.Value = new OsuRuleset().RulesetInfo);
+        }
+
+        private class TestCustomSortRuleset : Ruleset
+        {
+            public override string ShortName => @"testcustomsort";
+            public override string Description => @"testcustomsort";
+
+            public override IEnumerable<Mod> GetModsFor(ModType type) => Array.Empty<Mod>();
+            public override DrawableRuleset CreateDrawableRulesetWith(IBeatmap beatmap, IReadOnlyList<Mod>? mods = null) => null!;
+            public override IBeatmapConverter CreateBeatmapConverter(IBeatmap beatmap) => null!;
+            public override DifficultyCalculator CreateDifficultyCalculator(IWorkingBeatmap beatmap) => null!;
         }
 
         private void importRandomScore(BeatmapInfo beatmapInfo)

@@ -153,7 +153,11 @@ namespace osu.Game.Online.Leaderboards
                             requestMods = newCriteria.ExactMods;
                     }
 
-                    var newRequest = new GetScoresRequest(newCriteria.Beatmap, newCriteria.Ruleset, newCriteria.Scope, requestMods, newCriteria.Sorting, customRuleset?.Slug,
+                    var effectiveSorting = customRuleset != null && !customRuleset.RanksByPp
+                        ? LeaderboardSortMode.Score
+                        : newCriteria.Sorting;
+
+                    var newRequest = new GetScoresRequest(newCriteria.Beatmap, newCriteria.Ruleset, newCriteria.Scope, requestMods, effectiveSorting, customRuleset?.Slug,
                         customRuleset != null ? newCriteria.Variant : LeaderboardVariant.Vanilla);
                     newRequest.Success += response =>
                     {
@@ -165,7 +169,7 @@ namespace osu.Game.Online.Leaderboards
                         var fetched = response.Scores.Select(s => s.ToScoreInfo(rulesets, newCriteria.Beatmap, ownRuleset));
 
                         // somtum.fun: the server orders the board (by pp or by score, as asked); keep that order.
-                        if (newCriteria.Sorting == LeaderboardSortMode.Score && !newCriteria.Ruleset.IsSpecialRuleset())
+                        if (effectiveSorting == LeaderboardSortMode.Score && !newCriteria.Ruleset.IsSpecialRuleset())
                             fetched = fetched.OrderByTotalScore();
 
                         var result = LeaderboardScores.Success
