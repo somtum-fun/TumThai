@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Specialized;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -17,6 +18,7 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Localisation;
+using osu.Game.Online;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Extensions;
 using osu.Game.Rulesets;
@@ -48,6 +50,9 @@ namespace osu.Game.Screens.Select
 
             [Resolved]
             private IBindable<RulesetInfo> ruleset { get; set; } = null!;
+
+            [Resolved(canBeNull: true)]
+            private SomtumCustomRulesets? customRulesets { get; set; }
 
             public IBindable<Selection> Type => tabControl.Current;
 
@@ -187,41 +192,34 @@ namespace osu.Game.Screens.Select
                 ruleset.BindValueChanged(r =>
                 {
                     updateVariantOptions(r.NewValue);
-                    // TumThai: a custom ruleset's boards are by score only.
-                    if (scopeDropdown.Current.Value != BeatmapLeaderboardScope.Local)
-                    {
-                        sortDropdown.Items = onlineSortModes(variantDropdown.Current.Value);
-                        sortDropdown.Current.Value = defaultOnlineSort(variantDropdown.Current.Value);
-                    }
+                    updateOnlineSortOptions(variantDropdown.Current.Value);
                 }, true);
 
                 scopeDropdown.Current.BindValueChanged(scope =>
                 {
                     if (scope.NewValue == BeatmapLeaderboardScope.Local)
                     {
-                        sortDropdown.Items = Enum.GetValues<LeaderboardSortMode>();
+                        var allModes = Enum.GetValues<LeaderboardSortMode>();
+                        sortDropdown.Items = allModes;
+                        stableSortDropdown.Items = allModes;
                         sortDropdown.Current.BindTo(configLeaderboardSortMode);
                     }
                     else
                     {
                         // somtum.fun: online boards are ordered by the server, by pp or by score (Relax/Autopilot: pp only).
                         sortDropdown.Current.UnbindFrom(configLeaderboardSortMode);
-                        sortDropdown.Items = onlineSortModes(variantDropdown.Current.Value);
-                        sortDropdown.Current.Value = defaultOnlineSort(variantDropdown.Current.Value);
+                        updateOnlineSortOptions(variantDropdown.Current.Value);
                     }
                 }, true);
 
                 // Each online board starts in its own order: pp for Relax/Autopilot, score for vanilla.
                 variantDropdown.Current.BindValueChanged(variant =>
                 {
-                    if (scopeDropdown.Current.Value != BeatmapLeaderboardScope.Local)
-                    {
-                        var modes = onlineSortModes(variant.NewValue);
-                        sortDropdown.Items = modes;
-                        stableSortDropdown.Items = modes;
-                        sortDropdown.Current.Value = defaultOnlineSort(variant.NewValue);
-                    }
+                    updateOnlineSortOptions(variant.NewValue);
                 });
+
+                if (customRulesets != null)
+                    customRulesets.Available.CollectionChanged += onCustomRulesetsChanged;
 
                 scopeDropdown.Current.BindValueChanged(_ => syncToStableRankingDropdown());
                 selectedModsToggle.Active.BindValueChanged(_ => syncToStableRankingDropdown(), true);
@@ -294,18 +292,45 @@ namespace osu.Game.Screens.Select
             }
 
             // Relax/Autopilot boards are by pp only: stable's and lazer's scores there come from two scoring systems.
-            // TumThai: a custom ruleset's boards (Normal, Relax, Autopilot) are by score only: it has no pp.
+            // TumThai: a custom ruleset supports pp sorting when its server metadata marks `ranking == "pp"`; otherwise score only.
             private bool customRuleset => ruleset.Value is RulesetInfo r && !r.IsLegacyRuleset() && !r.IsSpecialRuleset();
+            private bool customRulesetRanksByPp => customRuleset && customRulesets?.Find(ruleset.Value)?.RanksByPp == true;
 
             private LeaderboardSortMode[] onlineSortModes(LeaderboardVariant variant)
-                => customRuleset
+                => customRuleset && !customRulesetRanksByPp
                     ? new[] { LeaderboardSortMode.Score }
-                    : variant == LeaderboardVariant.Vanilla
+                    : variant == LeaderboardVariant.Vanilla || customRuleset
                     ? new[] { LeaderboardSortMode.PerformancePoints, LeaderboardSortMode.Score }
                     : new[] { LeaderboardSortMode.PerformancePoints };
 
             private LeaderboardSortMode defaultOnlineSort(LeaderboardVariant variant)
-                => customRuleset || variant == LeaderboardVariant.Vanilla ? LeaderboardSortMode.Score : LeaderboardSortMode.PerformancePoints;
+                => customRuleset && !customRulesetRanksByPp
+                    ? LeaderboardSortMode.Score
+                    : variant == LeaderboardVariant.Vanilla ? LeaderboardSortMode.Score : LeaderboardSortMode.PerformancePoints;
+
+            private void updateOnlineSortOptions(LeaderboardVariant variant, bool resetToDefault = true)
+            {
+                if (scopeDropdown.Current.Value == BeatmapLeaderboardScope.Local)
+                    return;
+
+                var modes = onlineSortModes(variant);
+                sortDropdown.Items = modes;
+                stableSortDropdown.Items = modes;
+
+                if (resetToDefault || !modes.Contains(sortDropdown.Current.Value))
+                    sortDropdown.Current.Value = defaultOnlineSort(variant);
+            }
+
+            private void onCustomRulesetsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+                => Schedule(() => updateOnlineSortOptions(variantDropdown.Current.Value, resetToDefault: false));
+
+            protected override void Dispose(bool isDisposing)
+            {
+                if (customRulesets != null)
+                    customRulesets.Available.CollectionChanged -= onCustomRulesetsChanged;
+
+                base.Dispose(isDisposing);
+            }
 
             private void updateVariantOptions(RulesetInfo? rulesetInfo)
             {

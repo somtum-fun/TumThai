@@ -18,6 +18,7 @@ using osu.Game.Extensions;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Online;
 using osu.Game.Resources.Localisation.Web;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.UI;
@@ -146,9 +147,10 @@ namespace osu.Game.Overlays.BeatmapSet.Scores
                 maxComboColumn.Text = value.MaxCombo.ToLocalisableString(@"0\x");
 
                 // somtum.fun: the pp column is always shown when it holds the main value.
-                // TumThai: a custom ruleset's play has no pp.
+                // TumThai: a custom ruleset's play has pp when its server metadata marks `ranking == "pp"`.
                 bool customRuleset = !value.Ruleset.IsLegacyRuleset() && !value.Ruleset.IsSpecialRuleset();
-                ppColumn.Alpha = !customRuleset && (sortedByPerformance || value.BeatmapInfo!.Status.GrantsPerformancePoints()) ? 1 : 0;
+                bool ranksByPp = !customRuleset || SomtumCustomRulesets.Current?.Find(value.Ruleset)?.RanksByPp == true;
+                ppColumn.Alpha = ranksByPp && (sortedByPerformance || value.BeatmapInfo!.Status.GrantsPerformancePoints()) ? 1 : 0;
 
                 var ppFont = sortedByPerformance ? largeFont : smallFont;
 

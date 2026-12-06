@@ -13,6 +13,7 @@ using osu.Framework.Utils;
 using osu.Game.Configuration;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays;
 using osu.Game.Rulesets.Mania;
@@ -209,6 +210,136 @@ namespace osu.Game.Tests.Visual.SongSelect
             });
             AddAssert("mods received HD", () => score.SelectedMods.Value.Any(m => m is OsuModHidden));
             AddAssert("mods did not receive SV2", () => !score.SelectedMods.Value.Any(m => m is ModScoreV2));
+        }
+
+        [Test]
+        public void TestReplayContextMenuHiddenWhenNoOnlineOrLocalReplay()
+        {
+            BeatmapLeaderboardScore score = null!;
+
+            AddStep("create online score without replay", () =>
+            {
+                Child = new PopoverContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Children = new Drawable[]
+                    {
+                        fillFlow = new FillFlowContainer
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Spacing = new Vector2(0f, 2f),
+                        },
+                    }
+                };
+
+                var scoreInfo = new ScoreInfo
+                {
+                    OnlineID = 123,
+                    HasOnlineReplay = false,
+                    Position = 1,
+                    Rank = ScoreRank.S,
+                    Accuracy = 0.98,
+                    MaxCombo = 200,
+                    TotalScore = 900_000,
+                    Ruleset = new OsuRuleset().RulesetInfo,
+                    User = new APIUser
+                    {
+                        Id = 6602580,
+                        Username = @"waaiiru",
+                        CountryCode = CountryCode.ES,
+                    },
+                    Date = DateTimeOffset.Now,
+                };
+
+                fillFlow.Add(score = new BeatmapLeaderboardScore(scoreInfo)
+                {
+                    Rank = scoreInfo.Position,
+                    Shear = Vector2.Zero,
+                    ShowReplay = _ => { },
+                });
+
+                score.Show();
+            });
+            AddStep("right click panel", () =>
+            {
+                InputManager.MoveMouseTo(score);
+                InputManager.Click(MouseButton.Right);
+            });
+            AddAssert("no replay menu item shown", () =>
+            {
+                var texts = this.ChildrenOfType<DrawableOsuMenuItem>().Select(i => i.Item.Text.Value.ToString()).ToList();
+                return texts.Contains(CommonStrings.CopyLink.ToString())
+                       && !texts.Contains(SongSelectStrings.WatchReplay.ToString())
+                       && !texts.Contains(@"Download replay");
+            });
+        }
+
+        [Test]
+        public void TestReplayContextMenuShowsDownloadWhenOnlineReplayExists()
+        {
+            BeatmapLeaderboardScore score = null!;
+
+            AddStep("create online score with replay", () =>
+            {
+                Child = new PopoverContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Children = new Drawable[]
+                    {
+                        fillFlow = new FillFlowContainer
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Spacing = new Vector2(0f, 2f),
+                        },
+                    }
+                };
+
+                var scoreInfo = new ScoreInfo
+                {
+                    OnlineID = 124,
+                    HasOnlineReplay = true,
+                    Position = 1,
+                    Rank = ScoreRank.S,
+                    Accuracy = 0.98,
+                    MaxCombo = 200,
+                    TotalScore = 900_000,
+                    Ruleset = new OsuRuleset().RulesetInfo,
+                    User = new APIUser
+                    {
+                        Id = 6602580,
+                        Username = @"waaiiru",
+                        CountryCode = CountryCode.ES,
+                    },
+                    Date = DateTimeOffset.Now,
+                };
+
+                fillFlow.Add(score = new BeatmapLeaderboardScore(scoreInfo)
+                {
+                    Rank = scoreInfo.Position,
+                    Shear = Vector2.Zero,
+                    ShowReplay = _ => { },
+                });
+
+                score.Show();
+            });
+            AddStep("right click panel", () =>
+            {
+                InputManager.MoveMouseTo(score);
+                InputManager.Click(MouseButton.Right);
+            });
+            AddAssert("download replay menu item shown", () =>
+            {
+                var texts = this.ChildrenOfType<DrawableOsuMenuItem>().Select(i => i.Item.Text.Value.ToString()).ToList();
+                return texts.Contains(@"Download replay") && !texts.Contains(SongSelectStrings.WatchReplay.ToString());
+            });
         }
 
         public override void SetUpSteps()

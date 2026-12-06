@@ -88,6 +88,9 @@ namespace osu.Game.Screens.Select
         [Resolved]
         private ScoreManager scoreManager { get; set; } = null!;
 
+        [Resolved(canBeNull: true)]
+        private ScoreModelDownloader? scoreDownloader { get; set; }
+
         [Resolved]
         private OsuConfigManager config { get; set; } = null!;
 
@@ -897,7 +900,20 @@ namespace osu.Game.Screens.Select
                 if (Score.OnlineID > 0)
                     items.Add(new OsuMenuItem(CommonStrings.CopyLink, MenuItemType.Standard, () => game?.CopyToClipboard($@"{api.Endpoints.WebsiteUrl}/scores/{Score.OnlineID}")));
 
-                if (Score.Files.Count <= 0) return items.ToArray();
+                bool hasLocalReplay = Score.Files.Count > 0;
+
+                if (!hasLocalReplay)
+                {
+                    if (Score.HasOnlineReplay && scoreDownloader != null)
+                    {
+                        if (items.Count > 0)
+                            items.Add(new OsuMenuItemSpacer());
+
+                        items.Add(new OsuMenuItem(@"Download replay", MenuItemType.Standard, () => scoreDownloader.Download(Score)));
+                    }
+
+                    return items.ToArray();
+                }
 
                 if (items.Count > 0)
                     items.Add(new OsuMenuItemSpacer());

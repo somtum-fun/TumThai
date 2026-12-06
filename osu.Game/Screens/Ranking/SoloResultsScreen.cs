@@ -12,6 +12,7 @@ using osu.Framework.Logging;
 using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.Extensions;
+using osu.Game.Online;
 using osu.Game.Online.API;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Scoring;
@@ -56,9 +57,11 @@ namespace osu.Game.Screens.Ranking
                 requestTaskSource.SetCanceled();
         }
 
-        internal static bool OrdersByPerformance(ScoreInfo score) =>
+        internal static bool OrdersByPerformance(ScoreInfo score, SomtumCustomRulesets? customRulesets = null) =>
             LeaderboardVariantExtensions.VariantFor(score.Mods) != LeaderboardVariant.Vanilla
-            && (score.Ruleset.IsLegacyRuleset() || score.Ruleset.IsSpecialRuleset());
+            && (score.Ruleset.IsLegacyRuleset()
+                || score.Ruleset.IsSpecialRuleset()
+                || (customRulesets ?? SomtumCustomRulesets.Current)?.Find(score.Ruleset)?.RanksByPp == true);
 
         internal static bool IsSamePlay(ScoreInfo a, ScoreInfo b) =>
             a.UserID > 0 && a.UserID == b.UserID

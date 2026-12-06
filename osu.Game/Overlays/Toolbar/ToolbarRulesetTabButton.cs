@@ -1,11 +1,14 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
+using osu.Framework.Logging;
 using osu.Game.Graphics;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
@@ -27,11 +30,23 @@ namespace osu.Game.Overlays.Toolbar
                 Active = false,
             };
 
-            var rInstance = value.CreateInstance();
+            try
+            {
+                var rInstance = value.CreateInstance();
 
-            ruleset.TooltipMain = rInstance.Description;
-            ruleset.TooltipSub = ToolbarStrings.PlaySomeRuleset(rInstance.Description);
-            ruleset.SetIcon(rInstance.CreateIcon());
+                ruleset.TooltipMain = rInstance.Description;
+                ruleset.TooltipSub = ToolbarStrings.PlaySomeRuleset(rInstance.Description);
+                ruleset.SetIcon(rInstance.CreateIcon());
+            }
+            catch (Exception e)
+            {
+                RulesetStore.LogRulesetFailure(value, e);
+                Logger.Error(e, $@"Failed to load ruleset icon for {value.Name}.");
+
+                ruleset.TooltipMain = value.Name;
+                ruleset.TooltipSub = ToolbarStrings.PlaySomeRuleset(value.Name);
+                ruleset.SetIcon(new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle });
+            }
         }
 
         protected override void OnActivated() => ruleset.Active = true;

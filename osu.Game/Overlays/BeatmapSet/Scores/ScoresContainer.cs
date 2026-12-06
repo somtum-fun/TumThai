@@ -120,10 +120,11 @@ namespace osu.Game.Overlays.BeatmapSet.Scores
 
                 var topScore = scores.First();
 
-                // TumThai: a custom ruleset's plays have Pla-ra pp (its board stays sorted by score).
+                // TumThai: a custom ruleset's plays have Pla-ra pp when `RanksByPp` is enabled.
                 // somtum.fun: a Relax/Autopilot board of a loved or qualified map comes ranked by pp the plays aren't awarded.
-                bool boardPerformance = customRuleset == null && variant.Value != LeaderboardVariant.Vanilla && apiBeatmap.Status.ShowsBoardPerformancePoints();
-                bool showPerformance = apiBeatmap.Status.GrantsPerformancePoints() || boardPerformance;
+                bool customRanksByPp = customRuleset != null && customRulesets?.Find(customRuleset)?.RanksByPp == true;
+                bool boardPerformance = (customRuleset == null || customRanksByPp) && variant.Value != LeaderboardVariant.Vanilla && apiBeatmap.Status.ShowsBoardPerformancePoints();
+                bool showPerformance = (customRuleset == null || customRanksByPp) && (apiBeatmap.Status.GrantsPerformancePoints() || boardPerformance);
 
                 // somtum.fun: show pp in place of score when sorted by pp.
                 bool sortedByPerformance = showPerformance && (requestedByPerformance || boardPerformance);
@@ -291,7 +292,8 @@ namespace osu.Game.Overlays.BeatmapSet.Scores
 
             updateVariants(beatmapRuleset);
             resetSort();
-            sortSelector.Alpha = customRuleset == null && beatmap.NewValue?.Status.GrantsPerformancePoints() == true ? 1 : 0;
+            bool customRanksByPp = customRuleset != null && customRulesets?.Find(customRuleset)?.RanksByPp == true;
+            sortSelector.Alpha = (customRuleset == null || customRanksByPp) && beatmap.NewValue?.Status.GrantsPerformancePoints() == true ? 1 : 0;
 
             // TumThai: custom rulesets all have online ID -1: the same ruleset is the same short name too.
             if (ruleset.Value?.OnlineID == beatmapRuleset?.OnlineID && ruleset.Value?.ShortName == beatmapRuleset?.ShortName)
@@ -322,7 +324,8 @@ namespace osu.Game.Overlays.BeatmapSet.Scores
         /// <returns>Whether the sort changed (which refetches the scores).</returns>
         private bool resetSort()
         {
-            var defaultSort = customRuleset != null || variant.Value == LeaderboardVariant.Vanilla ? LeaderboardSortMode.Score : LeaderboardSortMode.PerformancePoints;
+            bool customRanksByPp = customRuleset != null && customRulesets?.Find(customRuleset)?.RanksByPp == true;
+            var defaultSort = (customRuleset != null && !customRanksByPp) || variant.Value == LeaderboardVariant.Vanilla ? LeaderboardSortMode.Score : LeaderboardSortMode.PerformancePoints;
 
             if (sort.Value == defaultSort)
                 return false;
@@ -385,9 +388,12 @@ namespace osu.Game.Overlays.BeatmapSet.Scores
                     return;
                 }
 
-                requestedByPerformance = false;
-                keepServerOrder = false;
-                getScoresRequest = new GetScoresRequest(Beatmap.Value, customRuleset, scope.Value, modSelector.SelectedMods, LeaderboardSortMode.Score, slug, variant.Value);
+                bool customRanksByPp = customRulesets?.Find(customRuleset)?.RanksByPp == true;
+                LeaderboardSortMode customSort = customRanksByPp ? sort.Value : LeaderboardSortMode.Score;
+
+                requestedByPerformance = customRanksByPp && customSort == LeaderboardSortMode.PerformancePoints;
+                keepServerOrder = requestedByPerformance || (customRanksByPp && variant.Value != LeaderboardVariant.Vanilla);
+                getScoresRequest = new GetScoresRequest(Beatmap.Value, customRuleset, scope.Value, modSelector.SelectedMods, customSort, slug, variant.Value);
                 getScoresRequest.Success += scores =>
                 {
                     Scores = scores;

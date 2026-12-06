@@ -33,6 +33,15 @@ namespace osu.Game.Online
     {
         private const string update_suffix = @".update";
         private const string delete_suffix = @".delete";
+        private const string broken_suffix = @".broken";
+
+        public static readonly string[] KnownBrokenRulesetFiles =
+        {
+            @"osu.Game.Rulesets.Diva.dll",
+            @"osu.Game.Rulesets.OsuDiva.dll",
+            @"osu.Game.Rulesets.Hitokori.dll",
+            @"osu.Game.Rulesets.Solosu.dll",
+        };
 
         private static readonly HttpClient http = new HttpClient(TumThaiCertificatePins.CreateHandler()) { Timeout = TimeSpan.FromMinutes(2) };
 
@@ -276,6 +285,13 @@ namespace osu.Game.Online
             return parts.Length > 1 ? parts[1].Trim() : null;
         }
 
+        /// <summary>Populates <see cref="Available"/> in unit tests without hitting the API.</summary>
+        internal void LoadRulesetsForTest(System.Collections.Generic.IEnumerable<APISomtumCustomRuleset> entries)
+        {
+            available.Clear();
+            available.AddRange(entries);
+        }
+
         /// <summary>
         /// Does what Settings left for the next start, before the rulesets are loaded: <c>x.dll.update</c> replaces
         /// <c>x.dll</c>, and <c>x.dll.delete</c> removes it.
@@ -307,6 +323,23 @@ namespace osu.Game.Online
                 catch (Exception e)
                 {
                     Logger.Error(e, $@"Couldn't remove the ruleset {Path.GetFileName(pending)}");
+                }
+            }
+
+            foreach (string dll in Directory.GetFiles(rulesetDirectory, @"*.dll"))
+            {
+                string fileName = Path.GetFileName(dll);
+                if (!KnownBrokenRulesetFiles.Contains(fileName, StringComparer.OrdinalIgnoreCase))
+                    continue;
+
+                try
+                {
+                    Logger.Log($@"Disabling incompatible custom ruleset {fileName} before loading.", level: LogLevel.Important);
+                    File.Move(dll, dll + broken_suffix, true);
+                }
+                catch (Exception e)
+                {
+                    Logger.Error(e, $@"Couldn't disable incompatible ruleset {fileName}");
                 }
             }
         }
