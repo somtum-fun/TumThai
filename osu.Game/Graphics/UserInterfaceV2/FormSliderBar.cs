@@ -29,12 +29,20 @@ namespace osu.Game.Graphics.UserInterfaceV2
     public partial class FormSliderBar<T> : CompositeDrawable, IHasCurrentValue<T>, IFormControl
         where T : struct, INumber<T>, IMinMaxValue<T>
     {
+        private Bindable<T>? boundCurrent;
+
         public Bindable<T> Current
         {
             get => current.Current;
             set
             {
-                current.Current = value;
+                ArgumentNullException.ThrowIfNull(value);
+
+                if (boundCurrent != null)
+                    current.UnbindFrom(boundCurrent);
+
+                current.Disabled = false;
+                current.Current = boundCurrent = value;
 
                 // the above `Current` set could have disabled the instantaneous bindable too,
                 // but we still need to copy out `Default` manually,
@@ -167,7 +175,7 @@ namespace osu.Game.Graphics.UserInterfaceV2
             slider = new InnerSlider
             {
                 Current = currentNumberInstantaneous,
-                OnCommit = () => current.Value = currentNumberInstantaneous.Value,
+                OnCommit = () => { if (!current.Disabled) current.Value = currentNumberInstantaneous.Value; },
                 TooltipFormat = s => TooltipFormat(s),
                 DisplayAsPercentage = DisplayAsPercentage,
                 PlaySamplesOnAdjust = PlaySamplesOnAdjust,
@@ -180,19 +188,23 @@ namespace osu.Game.Graphics.UserInterfaceV2
 
             current.ValueChanged += e =>
             {
+                bool wasDisabled = currentNumberInstantaneous.Disabled;
+                currentNumberInstantaneous.Disabled = false;
                 currentNumberInstantaneous.Value = e.NewValue;
+                currentNumberInstantaneous.Disabled = wasDisabled;
                 ValueChanged?.Invoke();
             };
 
-            current.MinValueChanged += v => currentNumberInstantaneous.MinValue = v;
-            current.MaxValueChanged += v => currentNumberInstantaneous.MaxValue = v;
-            current.PrecisionChanged += v => currentNumberInstantaneous.Precision = v;
-            current.DefaultChanged += v => currentNumberInstantaneous.Default = v.NewValue;
+            current.MinValueChanged += v => updateInstantaneous(() => currentNumberInstantaneous.MinValue = v);
+            current.MaxValueChanged += v => updateInstantaneous(() => currentNumberInstantaneous.MaxValue = v);
+            current.PrecisionChanged += v => updateInstantaneous(() => currentNumberInstantaneous.Precision = v);
+            current.DefaultChanged += v => updateInstantaneous(() => currentNumberInstantaneous.Default = v.NewValue);
             current.DisabledChanged += disabled =>
             {
                 if (disabled)
                 {
                     // revert any changes before disabling to make sure we are in a consistent state.
+                    currentNumberInstantaneous.Disabled = false;
                     currentNumberInstantaneous.Value = current.Value;
                 }
 
@@ -306,12 +318,20 @@ namespace osu.Game.Graphics.UserInterfaceV2
             currentNumberInstantaneous.BindDisabledChanged(_ => updateState());
             currentNumberInstantaneous.BindValueChanged(e =>
             {
-                if (!TransferValueOnCommit)
+                if (!TransferValueOnCommit && !current.Disabled)
                     current.Value = e.NewValue;
 
                 updateState();
                 updateValueDisplay();
             }, true);
+        }
+
+        private void updateInstantaneous(Action update)
+        {
+            bool wasDisabled = currentNumberInstantaneous.Disabled;
+            currentNumberInstantaneous.Disabled = false;
+            update();
+            currentNumberInstantaneous.Disabled = wasDisabled;
         }
 
         private bool updatingFromTextBox;
@@ -326,7 +346,8 @@ namespace osu.Game.Graphics.UserInterfaceV2
             tryUpdateSliderFromTextBox();
             // If the attempted update above failed, restore text box to match the slider.
             currentNumberInstantaneous.TriggerChange();
-            current.Value = currentNumberInstantaneous.Value;
+            if (!current.Disabled)
+                current.Value = currentNumberInstantaneous.Value;
 
             background.FlashOnCommit();
         }

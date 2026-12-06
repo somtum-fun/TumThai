@@ -350,5 +350,166 @@ namespace osu.Game.Tests.Visual.UserInterface
             });
             AddAssert("slider is at ~50", () => slider.Current.Value, () => Is.EqualTo(50).Within(1));
         }
+
+        [Test]
+        public void TestDisabledImmediatelyWithoutTransferOnCommit()
+        {
+            BindableInt initialCurrent = null!;
+            FormSliderBar<int> slider = null!;
+
+            AddStep("create disabled int slider", () =>
+            {
+                initialCurrent = new BindableInt(400)
+                {
+                    MinValue = 0,
+                    MaxValue = 1000,
+                    Default = 400,
+                    Disabled = true,
+                };
+
+                Child = new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Width = 0.5f,
+                    Direction = FillDirection.Vertical,
+                    Spacing = new Vector2(10),
+                    Children = new Drawable[]
+                    {
+                        slider = new FormSliderBar<int>
+                        {
+                            Caption = "Slider",
+                            Current = initialCurrent,
+                        },
+                    }
+                };
+            });
+
+            AddAssert("slider loaded and preserves 400", () => slider.IsLoaded && slider.Current.Value == 400);
+            AddAssert("textbox is readonly and shows 400", () =>
+            {
+                var textBox = slider.ChildrenOfType<FormTextBox.InnerTextBox>().Single();
+                return textBox.ReadOnly && textBox.Text == "400";
+            });
+            AddAssert("label shows 400", () => slider.ChildrenOfType<TruncatingSpriteText>().Single().Text == "400");
+
+            AddStep("reassign disabled current to 600", () =>
+            {
+                slider.Current = new BindableInt(600)
+                {
+                    MinValue = 0,
+                    MaxValue = 1000,
+                    Default = 400,
+                    Disabled = true,
+                };
+            });
+
+            AddAssert("slider updated to 600 and still disabled", () => slider.Current.Value == 600 && slider.Current.Disabled);
+            AddAssert("previous current remains disabled at 400", () => initialCurrent.Disabled && initialCurrent.Value == 400);
+            AddAssert("textbox is readonly and shows 600", () =>
+            {
+                var textBox = slider.ChildrenOfType<FormTextBox.InnerTextBox>().Single();
+                return textBox.ReadOnly && textBox.Text == "600";
+            });
+            AddAssert("label shows 600", () => slider.ChildrenOfType<TruncatingSpriteText>().Single().Text == "600");
+
+            AddStep("trigger change while disabled", () => slider.Current.TriggerChange());
+            AddAssert("slider remains 600 and disabled", () => slider.Current.Value == 600 && slider.Current.Disabled);
+
+            AddStep("update leased value while disabled", () =>
+            {
+                slider.Current.Disabled = false;
+                var lease = slider.Current.BeginLease(false);
+                lease.Value = 650;
+                lease.Return();
+            });
+
+            AddAssert("slider updated to 650 via lease", () =>
+                slider.Current.Value == 650
+                && slider.ChildrenOfType<FormTextBox.InnerTextBox>().Single().Text == "650"
+                && slider.ChildrenOfType<TruncatingSpriteText>().Single().Text == "650");
+        }
+
+        [Test]
+        public void TestDisabledRevertsUncommittedEditAndIgnoresCommit()
+        {
+            FormSliderBar<int> slider = null!;
+
+            AddStep("create disabled int slider with commit transfer", () =>
+            {
+                Child = new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Width = 0.5f,
+                    Direction = FillDirection.Vertical,
+                    Spacing = new Vector2(10),
+                    Children = new Drawable[]
+                    {
+                        slider = new FormSliderBar<int>
+                        {
+                            Caption = "Slider",
+                            TransferValueOnCommit = true,
+                            Current = new BindableInt(400)
+                            {
+                                MinValue = 0,
+                                MaxValue = 1000,
+                                Default = 400,
+                                Disabled = true,
+                            },
+                        },
+                    }
+                };
+            });
+
+            AddStep("enable and edit textbox without commit", () =>
+            {
+                slider.Current.Disabled = false;
+                var textBox = slider.ChildrenOfType<FormTextBox.InnerTextBox>().Single();
+                InputManager.MoveMouseTo(textBox);
+                InputManager.Click(MouseButton.Left);
+                textBox.Text = "750";
+            });
+
+            AddAssert("current is still 400 before commit", () => slider.Current.Value, () => Is.EqualTo(400));
+
+            AddStep("disable slider while uncommitted", () => slider.Current.Disabled = true);
+
+            AddAssert("reverted display to 400 and readonly", () =>
+            {
+                var textBox = slider.ChildrenOfType<FormTextBox.InnerTextBox>().Single();
+                return textBox.ReadOnly && textBox.Text == "400" && slider.ChildrenOfType<TruncatingSpriteText>().Single().Text == "400";
+            });
+
+            AddStep("commit textbox via focus loss while disabled", () =>
+            {
+                GetContainingFocusManager()!.ChangeFocus(null);
+                slider.ChildrenOfType<FormSliderBar<int>.InnerSlider>().Single().OnCommit?.Invoke();
+            });
+
+            AddAssert("current remains 400 after disabled commits", () => slider.Current.Value, () => Is.EqualTo(400));
+
+            AddStep("enable and start dragging slider", () =>
+            {
+                slider.Current.Disabled = false;
+                InputManager.MoveMouseTo(slider.ChildrenOfType<FormSliderBar<int>.InnerSliderNub>().Single());
+                InputManager.PressButton(MouseButton.Left);
+                var innerSlider = slider.ChildrenOfType<FormSliderBar<int>.InnerSlider>().Single();
+                InputManager.MoveMouseTo(innerSlider.ScreenSpaceDrawQuad.TopRight - new Vector2(10, 0));
+            });
+
+            AddStep("disable slider and release drag", () =>
+            {
+                slider.Current.Disabled = true;
+                InputManager.ReleaseButton(MouseButton.Left);
+            });
+
+            AddAssert("current remains 400 and display reverted", () =>
+                slider.Current.Value == 400
+                && slider.ChildrenOfType<FormTextBox.InnerTextBox>().Single().Text == "400"
+                && slider.ChildrenOfType<TruncatingSpriteText>().Single().Text == "400");
+        }
     }
 }
