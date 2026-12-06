@@ -96,7 +96,8 @@ namespace osu.Game.Screens.Select
         }
 
         private IBindable<Skin> currentSkin = null!;
-        private Sprite? topSprite;
+        private Box topFallbackBox = null!;
+        private Sprite topSprite = null!;
         private Container widescreenTopExtension = null!;
         private Container tabsContainer = null!;
         private Sprite statusIcon = null!;
@@ -201,18 +202,19 @@ namespace osu.Game.Screens.Select
                         },
                     },
                 },
-                topTexture != null
-                    ? (topSprite = new Sprite
-                    {
-                        Anchor = Anchor.TopLeft,
-                        Origin = Anchor.TopLeft,
-                        Texture = topTexture,
-                    })
-                    : new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = Color4.Black.Opacity(0.9f),
-                    },
+                topFallbackBox = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = Color4.Black.Opacity(0.9f),
+                    Alpha = topTexture == null ? 1 : 0,
+                },
+                topSprite = new Sprite
+                {
+                    Anchor = Anchor.TopLeft,
+                    Origin = Anchor.TopLeft,
+                    Texture = topTexture,
+                    Alpha = topTexture != null ? 1 : 0,
+                },
                 // Beatmap ranked status icon at (12, 12) * 1.6f = (19.2, 19.2)
                 statusIcon = new Sprite
                 {
@@ -393,17 +395,8 @@ namespace osu.Game.Screens.Select
             ruleset.BindValueChanged(_ => Scheduler.AddOnce(updateMetadata));
 
             currentSkin = skinManager.CurrentSkin.GetBoundCopy();
-            currentSkin.BindValueChanged(_ =>
-            {
-                if (topSprite != null)
-                    topSprite.Texture = skinManager.GetClassicTexture(@"songselect-top");
-
-                var tabTex = skinManager.GetClassicTexture(@"selection-tab");
-                foreach (var tab in groupingTabs)
-                    tab.UpdateTexture(tabTex);
-
-                Scheduler.AddOnce(updateMetadata);
-            });
+            currentSkin.BindValueChanged(_ => updateSkin(), true);
+            skinManager.SourceChanged += onSkinSourceChanged;
 
             mods.BindValueChanged(m =>
             {
@@ -418,6 +411,22 @@ namespace osu.Game.Screens.Select
             }, true);
 
             updateMetadata();
+        }
+
+        private void onSkinSourceChanged() => Scheduler.AddOnce(updateSkin);
+
+        private void updateSkin()
+        {
+            var topTex = skinManager.GetClassicTexture(@"songselect-top");
+            topSprite.Texture = topTex;
+            topSprite.Alpha = topTex != null ? 1 : 0;
+            topFallbackBox.Alpha = topTex == null ? 1 : 0;
+
+            var tabTex = skinManager.GetClassicTexture(@"selection-tab");
+            foreach (var tab in groupingTabs)
+                tab.UpdateTexture(tabTex);
+
+            Scheduler.AddOnce(updateMetadata);
         }
 
         public void SetMatchCountText(LocalisableString text)
@@ -551,6 +560,7 @@ namespace osu.Game.Screens.Select
 
         protected override void Dispose(bool isDisposing)
         {
+            skinManager.SourceChanged -= onSkinSourceChanged;
             base.Dispose(isDisposing);
             cancellationSource?.Cancel();
             settingChangeTracker?.Dispose();
@@ -633,10 +643,11 @@ namespace osu.Game.Screens.Select
         private partial class StableGroupingTab : OsuClickableContainer
         {
             public readonly GroupMode Mode;
-            private readonly Texture? tabTexture;
+            private Texture? tabTexture;
             private readonly string label;
 
-            private Drawable tabBg = null!;
+            private Box tabFallbackBox = null!;
+            private Sprite tabSprite = null!;
             private OsuSpriteText tabText = null!;
             private bool isActive;
 
@@ -655,22 +666,23 @@ namespace osu.Game.Screens.Select
             {
                 Children = new Drawable[]
                 {
-                    tabBg = tabTexture != null
-                        ? new Sprite
-                        {
-                            Anchor = Anchor.BottomLeft,
-                            Origin = Anchor.BottomLeft,
-                            RelativeSizeAxes = Axes.Both,
-                            Size = Vector2.One,
-                            FillMode = FillMode.Stretch,
-                            Texture = tabTexture,
-                            Colour = Color4Extensions.FromHex(@"D62222"),
-                        }
-                        : new Box
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = Color4Extensions.FromHex(@"D62222"),
-                        },
+                    tabFallbackBox = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = Color4Extensions.FromHex(@"D62222"),
+                        Alpha = tabTexture == null ? 1 : 0,
+                    },
+                    tabSprite = new Sprite
+                    {
+                        Anchor = Anchor.BottomLeft,
+                        Origin = Anchor.BottomLeft,
+                        RelativeSizeAxes = Axes.Both,
+                        Size = Vector2.One,
+                        FillMode = FillMode.Stretch,
+                        Texture = tabTexture,
+                        Colour = Color4Extensions.FromHex(@"D62222"),
+                        Alpha = tabTexture != null ? 1 : 0,
+                    },
                     tabText = new OsuSpriteText
                     {
                         Anchor = Anchor.Centre,
@@ -687,29 +699,52 @@ namespace osu.Game.Screens.Select
             public void SetActive(bool active)
             {
                 isActive = active;
-                if (tabBg != null)
-                    tabBg.Colour = active ? Color4.White : Color4Extensions.FromHex(@"D62222");
+                Color4 colour = active ? Color4.White : Color4Extensions.FromHex(@"D62222");
+                if (tabFallbackBox != null)
+                {
+                    tabFallbackBox.ClearTransforms();
+                    tabFallbackBox.Colour = colour;
+                }
+                if (tabSprite != null)
+                {
+                    tabSprite.ClearTransforms();
+                    tabSprite.Colour = colour;
+                }
                 if (tabText != null)
                     tabText.Colour = active ? Color4.Black : Color4.White;
             }
 
             public void UpdateTexture(Texture? newTex)
             {
-                if (tabBg is Sprite s && newTex != null)
-                    s.Texture = newTex;
+                tabTexture = newTex;
+                if (tabSprite != null)
+                {
+                    tabSprite.Texture = newTex;
+                    tabSprite.Alpha = newTex != null ? 1 : 0;
+                }
+                if (tabFallbackBox != null)
+                    tabFallbackBox.Alpha = newTex == null ? 1 : 0;
             }
 
             protected override bool OnHover(HoverEvent e)
             {
                 if (!isActive)
-                    tabBg.FadeColour(Color4Extensions.FromHex(@"FF4444"), PotatoMode.UltraActive ? 0 : 100);
+                {
+                    double duration = PotatoMode.UltraActive ? 0 : 100;
+                    tabFallbackBox.FadeColour(Color4Extensions.FromHex(@"FF4444"), duration);
+                    tabSprite.FadeColour(Color4Extensions.FromHex(@"FF4444"), duration);
+                }
                 return base.OnHover(e);
             }
 
             protected override void OnHoverLost(HoverLostEvent e)
             {
                 if (!isActive)
-                    tabBg.FadeColour(Color4Extensions.FromHex(@"D62222"), PotatoMode.UltraActive ? 0 : 100);
+                {
+                    double duration = PotatoMode.UltraActive ? 0 : 100;
+                    tabFallbackBox.FadeColour(Color4Extensions.FromHex(@"D62222"), duration);
+                    tabSprite.FadeColour(Color4Extensions.FromHex(@"D62222"), duration);
+                }
                 base.OnHoverLost(e);
             }
         }

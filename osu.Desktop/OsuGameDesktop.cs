@@ -160,8 +160,121 @@ namespace osu.Desktop
             if (IsPackageManaged || !IsDeployedBuild)
                 return false;
 
-            RestartOnExitAction = () => Velopack.UpdateExe.Start(waitPid: (uint)Environment.ProcessId);
-            return true;
+            // TumThai: the Linux AppImage isn't Velopack's, so there's no Update binary in it to restart through (and the
+            // restart failed): once this process is gone, the AppImage is started again.
+            if (OperatingSystem.IsLinux())
+            {
+                string? appImage = Environment.GetEnvironmentVariable("APPIMAGE");
+
+                if (string.IsNullOrEmpty(appImage) || !File.Exists(appImage))
+                    return false;
+
+                int pid = Environment.ProcessId;
+                RestartOnExitAction = () =>
+                {
+                    try
+                    {
+                        var start = new System.Diagnostics.ProcessStartInfo("/bin/sh") { UseShellExecute = false };
+                        start.ArgumentList.Add("-c");
+                        start.ArgumentList.Add("while kill -0 \"$0\" 2>/dev/null; do sleep 0.2; done; exec \"$1\"");
+                        start.ArgumentList.Add(pid.ToString());
+                        start.ArgumentList.Add(appImage);
+                        System.Diagnostics.Process.Start(start);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Log($"Failed to restart AppImage: {ex.Message}", LoggingTarget.Runtime, LogLevel.Important);
+                    }
+                };
+                return true;
+            }
+
+            if (OperatingSystem.IsMacOS())
+            {
+                string? processPath = Environment.ProcessPath;
+
+                if (string.IsNullOrEmpty(processPath) || !File.Exists(processPath))
+                    return false;
+
+                // Do not relaunch from a mounted DMG or AppTranslocation / temporary folder.
+                if (processPath.StartsWith("/Volumes/", StringComparison.Ordinal)
+                    || processPath.Contains("/AppTranslocation/", StringComparison.Ordinal)
+                    || processPath.StartsWith("/private/var/folders/", StringComparison.Ordinal))
+                    return false;
+
+                string? appBundlePath = null;
+
+                for (string? dir = Path.GetDirectoryName(processPath); !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+                {
+                    if (dir.EndsWith(".app", StringComparison.OrdinalIgnoreCase) && Directory.Exists(dir))
+                    {
+                        appBundlePath = dir;
+                        break;
+                    }
+                }
+
+                int pid = Environment.ProcessId;
+                string targetPath = appBundlePath ?? processPath;
+                string script = appBundlePath != null
+                    ? "while kill -0 \"$0\" 2>/dev/null; do sleep 0.2; done; open -n \"$1\""
+                    : "while kill -0 \"$0\" 2>/dev/null; do sleep 0.2; done; exec \"$1\"";
+
+                RestartOnExitAction = () =>
+                {
+                    try
+                    {
+                        var start = new System.Diagnostics.ProcessStartInfo("/bin/sh") { UseShellExecute = false };
+                        start.ArgumentList.Add("-c");
+                        start.ArgumentList.Add(script);
+                        start.ArgumentList.Add(pid.ToString());
+                        start.ArgumentList.Add(targetPath);
+                        System.Diagnostics.Process.Start(start);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Log($"Failed to restart application: {ex.Message}", LoggingTarget.Runtime, LogLevel.Important);
+                    }
+                };
+                return true;
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                string? processPath = Environment.ProcessPath;
+
+                RestartOnExitAction = () =>
+                {
+                    try
+                    {
+                        Velopack.UpdateExe.Start(waitPid: (uint)Environment.ProcessId);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Log($"Velopack UpdateExe.Start failed ({ex.Message}); attempting portable restart.", LoggingTarget.Runtime, LogLevel.Important);
+
+                        if (string.IsNullOrEmpty(processPath) || !File.Exists(processPath))
+                            return;
+
+                        try
+                        {
+                            var start = new System.Diagnostics.ProcessStartInfo("cmd.exe")
+                            {
+                                UseShellExecute = false,
+                                CreateNoWindow = true,
+                                Arguments = "/c ping -n 2 127.0.0.1 >nul & start \"\" \"" + processPath + "\"",
+                            };
+                            System.Diagnostics.Process.Start(start);
+                        }
+                        catch (Exception fallbackEx)
+                        {
+                            Logger.Log($"Portable restart failed: {fallbackEx.Message}", LoggingTarget.Runtime, LogLevel.Important);
+                        }
+                    }
+                };
+                return true;
+            }
+
+            return false;
         }
 
         protected override void LoadComplete()

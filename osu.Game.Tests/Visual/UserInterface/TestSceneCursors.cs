@@ -1,14 +1,18 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
+using osu.Framework.Testing;
 using osu.Framework.Utils;
+using osu.Game.Configuration;
 using osu.Game.Graphics.Cursor;
 using osu.Game.Graphics.Sprites;
 using osuTK;
@@ -22,6 +26,9 @@ namespace osu.Game.Tests.Visual.UserInterface
     {
         private readonly GlobalCursorDisplay globalCursorDisplay;
         private readonly CustomCursorBox[] cursorBoxes = new CustomCursorBox[6];
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
 
         public TestSceneCursors()
         {
@@ -216,6 +223,46 @@ namespace osu.Game.Tests.Visual.UserInterface
 
             AddAssert("Check green cursor still visible", () => checkVisible(cursorBoxes[0].Cursor));
             AddAssert("Check global cursor alpha is still 0", () => !checkVisible(globalCursorDisplay.MenuCursor) && globalCursorDisplay.MenuCursor.ActiveCursor.Alpha == 0);
+        }
+
+        [Test]
+        public void TestForceLazerCursor()
+        {
+            AddStep("enable osu!stable theme", () =>
+            {
+                globalCursorDisplay.MenuCursor.HideCursorOnNonMouseInput = false;
+                globalCursorDisplay.MenuCursor.ForceLazerCursor.Value = false;
+                config.SetValue(OsuSetting.InterfaceTheme, InterfaceTheme.OsuStable);
+            });
+            AddStep("move out", moveOut);
+            AddUntilStep("stable cursor active and trail visible", () =>
+            {
+                var cursor = (MenuCursorContainer.Cursor)globalCursorDisplay.MenuCursor.ActiveCursor;
+                var trail = globalCursorDisplay.MenuCursor.ChildrenOfType<StableMenuCursorTrail>().Single();
+                return cursor.UsingStableCursor && trail.Alpha > 0;
+            });
+
+            AddStep("force lazer cursor", () => globalCursorDisplay.MenuCursor.ForceLazerCursor.Value = true);
+            AddUntilStep("lazer cursor active and stable trail hidden", () =>
+            {
+                var cursor = (MenuCursorContainer.Cursor)globalCursorDisplay.MenuCursor.ActiveCursor;
+                var trail = globalCursorDisplay.MenuCursor.ChildrenOfType<StableMenuCursorTrail>().Single();
+                return !cursor.UsingStableCursor && trail.Alpha == 0;
+            });
+
+            AddStep("disable force lazer cursor", () => globalCursorDisplay.MenuCursor.ForceLazerCursor.Value = false);
+            AddUntilStep("stable cursor and trail restored", () =>
+            {
+                var cursor = (MenuCursorContainer.Cursor)globalCursorDisplay.MenuCursor.ActiveCursor;
+                var trail = globalCursorDisplay.MenuCursor.ChildrenOfType<StableMenuCursorTrail>().Single();
+                return cursor.UsingStableCursor && trail.Alpha > 0;
+            });
+
+            AddStep("restore TumThai theme", () =>
+            {
+                globalCursorDisplay.MenuCursor.ForceLazerCursor.Value = false;
+                config.SetValue(OsuSetting.InterfaceTheme, InterfaceTheme.TumThai);
+            });
         }
 
         /// <summary>

@@ -79,6 +79,7 @@ using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Select;
+using osu.Game.Screens.Spectate;
 using osu.Game.Seasonal;
 using osu.Game.Skinning;
 using osu.Game.Updater;
@@ -1291,6 +1292,7 @@ namespace osu.Game
             loadComponentSingleFile(beatmapSetOverlay = new BeatmapSetOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(wikiOverlay = new WikiOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(skinEditor = new SkinEditorOverlay(ScreenContainer), overlayContent.Add, true);
+            skinEditor.State.BindValueChanged(_ => updateForceLazerCursor(), true);
 
             loadComponentSingleFile(loginOverlay = new LoginOverlay
             {
@@ -1754,6 +1756,10 @@ namespace osu.Game
 
                     SkinManager.SelectPreviousSkin();
                     return true;
+
+                case GlobalAction.ReloadSkin:
+                    SkinManager.ReloadCurrentSkin();
+                    return true;
             }
 
             return false;
@@ -1915,7 +1921,14 @@ namespace osu.Game
 
                 skinEditor.SetTarget(newOsuScreen);
             }
+
+            updateForceLazerCursor();
         }
+
+        private void updateForceLazerCursor()
+            => GlobalCursorDisplay.MenuCursor.ForceLazerCursor.Value =
+                ScreenStack.CurrentScreen is ReplayPlayer or SpectatorPlayer or SpectatorScreen or Editor
+                || skinEditor?.State.Value == Visibility.Visible;
 
         private void screenPushed(IScreen lastScreen, IScreen newScreen) => ScreenChanged((OsuScreen)lastScreen, (OsuScreen)newScreen);
 
