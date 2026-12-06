@@ -1362,6 +1362,7 @@ namespace osu.Game
             loadComponentSingleFile(beatmapSetOverlay = new BeatmapSetOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(wikiOverlay = new WikiOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(skinEditor = new SkinEditorOverlay(ScreenContainer), overlayContent.Add, true);
+            skinEditor.State.BindValueChanged(_ => updateForceLazerCursor(), true);
 
             loadComponentSingleFile(loginOverlay = new LoginOverlay
             {
@@ -1839,6 +1840,10 @@ namespace osu.Game
 
                     SkinManager.SelectPreviousSkin();
                     return true;
+
+                case GlobalAction.ReloadSkin:
+                    SkinManager.ReloadCurrentSkin();
+                    return true;
             }
 
             return false;
@@ -2010,7 +2015,13 @@ namespace osu.Game
 
             isGameplayScreen = newScreen is Player or PlayerLoader or Editor or SpectatorScreen;
             updatePerformanceControls();
+            updateForceLazerCursor();
         }
+
+        private void updateForceLazerCursor()
+            => GlobalCursorDisplay.MenuCursor.ForceLazerCursor.Value =
+                ScreenStack.CurrentScreen is ReplayPlayer or SpectatorPlayer or SpectatorScreen or Editor
+                || skinEditor?.State.Value == Visibility.Visible;
 
         private void updatePerformanceControls()
         {

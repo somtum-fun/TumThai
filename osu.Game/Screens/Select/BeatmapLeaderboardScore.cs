@@ -111,9 +111,12 @@ namespace osu.Game.Screens.Select
         private CancellationTokenSource? performanceCancellationSource;
 
         private IBindable<InterfaceTheme> interfaceTheme = null!;
+        private IBindable<Skin>? currentSkin;
         private Container lazerContainer = null!;
         private Container stableContainer = null!;
         private Box stableBackground = null!;
+        private Sprite stableSmallRankSprite = null!;
+        private DrawableRank stableFallbackRank = null!;
 
         private const float expanded_right_content_width = 200;
         private const float grade_width = 35;
@@ -194,9 +197,6 @@ namespace osu.Game.Screens.Select
             Color4 stableBaseBg = Highlight == HighlightType.Own
                 ? Color4Extensions.FromHex(@"16384C").Opacity(0.75f)
                 : Color4.Black.Opacity(0.6f);
-
-            // the player's skin first (as stable), osu!stable's default skin for what it doesn't have
-            var smallRankTex = skinManager?.GetClassicTexture($"ranking-{Score.Rank}-small");
 
             Children = new Drawable[]
             {
@@ -574,21 +574,30 @@ namespace osu.Game.Screens.Select
                                         RelativeSizeAxes = Axes.Both,
                                     },
                                 },
-                                smallRankTex != null
-                                    ? new Sprite
+                                new Container
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    AutoSizeAxes = Axes.Both,
+                                    Children = new Drawable[]
                                     {
-                                        Anchor = Anchor.CentreLeft,
-                                        Origin = Anchor.CentreLeft,
-                                        Texture = smallRankTex,
-                                        Size = new Vector2(24, 28),
-                                        FillMode = FillMode.Fit,
-                                    }
-                                    : new DrawableRank(Score.Rank)
-                                    {
-                                        Anchor = Anchor.CentreLeft,
-                                        Origin = Anchor.CentreLeft,
-                                        Size = new Vector2(28, 16),
+                                        stableSmallRankSprite = new Sprite
+                                        {
+                                            Anchor = Anchor.CentreLeft,
+                                            Origin = Anchor.CentreLeft,
+                                            Size = new Vector2(24, 28),
+                                            FillMode = FillMode.Fit,
+                                            Alpha = 0,
+                                        },
+                                        stableFallbackRank = new DrawableRank(Score.Rank)
+                                        {
+                                            Anchor = Anchor.CentreLeft,
+                                            Origin = Anchor.CentreLeft,
+                                            Size = new Vector2(28, 16),
+                                            Alpha = 0,
+                                        },
                                     },
+                                },
                                 new FillFlowContainer
                                 {
                                     Anchor = Anchor.CentreLeft,
@@ -698,6 +707,16 @@ namespace osu.Game.Screens.Select
                     Shear = Vector2.Zero;
             }, true);
 
+            if (skinManager != null)
+            {
+                currentSkin = skinManager.CurrentSkin.GetBoundCopy();
+                currentSkin.BindValueChanged(_ => updateStableRankSprite(), true);
+            }
+            else
+            {
+                updateStableRankSprite();
+            }
+
             scoringMode = config.GetBindable<ScoringMode>(OsuSetting.ScoreDisplayMode);
             scoringMode.BindValueChanged(s =>
             {
@@ -724,6 +743,15 @@ namespace osu.Game.Screens.Select
             }, true);
 
             updatePerformanceDisplay();
+        }
+
+        private void updateStableRankSprite()
+        {
+            // the player's skin first (as stable), osu!stable's default skin for what it doesn't have
+            var smallRankTex = skinManager?.GetClassicTexture($"ranking-{Score.Rank}-small");
+            stableSmallRankSprite.Texture = smallRankTex;
+            stableSmallRankSprite.Alpha = smallRankTex != null ? 1 : 0;
+            stableFallbackRank.Alpha = smallRankTex == null ? 1 : 0;
         }
 
         // somtum.fun: fills the pp text shown when sorted by pp.

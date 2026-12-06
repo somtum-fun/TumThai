@@ -81,6 +81,7 @@ namespace osu.Game.Screens.Play
         private Bindable<HUDVisibilityMode> configVisibilityMode;
         private Bindable<bool> configLeaderboardVisibility;
         private Bindable<InterfaceTheme> interfaceTheme;
+        private IBindable<Skin> currentSkin;
         private FillFlowContainer stableModsContainer;
 
         private readonly BindableBool replayLoaded = new BindableBool();
@@ -214,19 +215,8 @@ namespace osu.Game.Screens.Play
 
             if (skinManager != null)
             {
-                foreach (var mod in mods)
-                {
-                    string texName = StableModSelectContent.GetStableModTextureName(mod.Acronym);
-                    var tex = texName != null ? skinManager.GetClassicTexture(texName) : null;
-                    if (tex != null)
-                    {
-                        stableModsContainer.Add(new Sprite
-                        {
-                            Texture = tex,
-                            Scale = new Vector2(0.72f),
-                        });
-                    }
-                }
+                currentSkin = skinManager.CurrentSkin.GetBoundCopy();
+                currentSkin.BindValueChanged(_ => rebuildStableMods(skinManager), true);
             }
 
             interfaceTheme.BindValueChanged(t =>
@@ -255,6 +245,25 @@ namespace osu.Game.Screens.Play
 
         public override void Hide() =>
             throw new InvalidOperationException($"{nameof(HUDOverlay)} should not be hidden as it will remove the ability of a user to quit. Use {nameof(ShowHud)} instead.");
+
+        private void rebuildStableMods(SkinManager skinManager)
+        {
+            stableModsContainer.Clear();
+
+            foreach (var mod in mods)
+            {
+                string texName = StableModSelectContent.GetStableModTextureName(mod.Acronym);
+                var tex = texName != null ? skinManager.GetClassicTexture(texName) : null;
+                if (tex != null)
+                {
+                    stableModsContainer.Add(new Sprite
+                    {
+                        Texture = tex,
+                        Scale = new Vector2(0.72f),
+                    });
+                }
+            }
+        }
 
         protected override void LoadComplete()
         {

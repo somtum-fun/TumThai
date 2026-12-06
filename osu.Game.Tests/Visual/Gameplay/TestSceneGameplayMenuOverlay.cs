@@ -1,19 +1,31 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.Textures;
 using osu.Framework.Logging;
 using osu.Framework.Testing;
 using osu.Framework.Utils;
+using osu.Game.Configuration;
+using osu.Game.Database;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Input.Bindings;
 using osu.Game.Screens.Play;
+using osu.Game.Skinning;
 using osuTK;
 using osuTK.Input;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace osu.Game.Tests.Visual.Gameplay
 {
@@ -24,6 +36,12 @@ namespace osu.Game.Tests.Visual.Gameplay
         private PauseOverlay pauseOverlay = null!;
 
         private GlobalActionContainer globalActionContainer = null!;
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
+        [Resolved]
+        private SkinManager skinManager { get; set; } = null!;
 
         private bool triggeredRetryButton;
 
@@ -39,6 +57,8 @@ namespace osu.Game.Tests.Visual.Gameplay
         [SetUp]
         public void SetUp() => Schedule(() =>
         {
+            config.SetValue(OsuSetting.InterfaceTheme, InterfaceTheme.TumThai);
+            skinManager.CurrentSkinInfo.SetDefault();
             triggeredRetryButton = false;
 
             globalActionContainer.Children = new Drawable[]
@@ -284,6 +304,182 @@ namespace osu.Game.Tests.Visual.Gameplay
 
             AddAssert("No button selected",
                 () => pauseOverlay.Buttons.All(button => button.State == SelectionState.NotSelected));
+        }
+
+        [Test]
+        public void TestStableThemeOverlayAndSkinReload()
+        {
+            Live<SkinInfo> skinA = null!;
+            Live<SkinInfo> skinB = null!;
+            Texture? pauseTexA = null;
+            Texture? failTexA = null;
+            Texture? buttonTexA = null;
+            Texture? buttonTexB = null;
+            Texture? pauseTexBeforeReload = null;
+
+            AddStep("import skinned overlays", () =>
+            {
+                skinA = importTestSkin("overlay-skin-a", 160, 90, 16, new Rgba32(220, 40, 40, 217));
+                skinB = importTestSkin("overlay-skin-b", 200, 100, 24, new Rgba32(40, 200, 80, 230));
+            });
+
+            AddStep("set stable theme and skin A", () =>
+            {
+                config.SetValue(OsuSetting.InterfaceTheme, InterfaceTheme.OsuStable);
+                skinManager.CurrentSkinInfo.Value = skinA;
+            });
+
+            showOverlay();
+
+            AddAssert("pause overlay shows pause-overlay with FillMode.Fill and 0.75 backing box", () =>
+            {
+                var overlaySprite = getOverlaySprite(pauseOverlay);
+                var backingBox = pauseOverlay.ChildrenOfType<Box>().First();
+                pauseTexA = overlaySprite.Texture;
+                return overlaySprite.Alpha == 1
+                       && overlaySprite.FillMode == FillMode.Fill
+                       && overlaySprite.Anchor == Anchor.Centre
+                       && overlaySprite.Origin == Anchor.Centre
+                       && pauseTexA != null
+                       && Precision.AlmostEquals(pauseTexA.Width, 160)
+                       && Precision.AlmostEquals(backingBox.Alpha, 0.75f);
+            });
+
+            AddAssert("button shows stable sprite and sized layout", () =>
+            {
+                var btn = getButton(0);
+                var buttonSprite = getButtonStableSprite(btn);
+                buttonTexA = buttonSprite.Texture;
+                return buttonSprite.Alpha == 1
+                       && buttonTexA != null
+                       && Precision.AlmostEquals(btn.Width, 411)
+                       && Precision.AlmostEquals(btn.Height, 122);
+            });
+
+            AddStep("select first button", () => InputManager.Key(Key.Down));
+            AddUntilStep("arrows visible on selected button", () =>
+                getButton(0).ChildrenOfType<Sprite>().Where(s => s is not Box && s.Anchor != Anchor.Centre).All(a => a.Alpha > 0.5f));
+
+            AddStep("show fail overlay", () => failOverlay.Show());
+
+            AddAssert("fail overlay shows fail-background with FillMode.Fill and 0.75 backing box", () =>
+            {
+                var overlaySprite = getOverlaySprite(failOverlay);
+                var backingBox = failOverlay.ChildrenOfType<Box>().First();
+                failTexA = overlaySprite.Texture;
+                return overlaySprite.Alpha == 1
+                       && overlaySprite.FillMode == FillMode.Fill
+                       && failTexA != null
+                       && Precision.AlmostEquals(failTexA.Width, 160)
+                       && Precision.AlmostEquals(backingBox.Alpha, 0.75f);
+            });
+
+            AddStep("switch to skin B", () => skinManager.CurrentSkinInfo.Value = skinB);
+
+            AddAssert("overlay and button textures reload for skin B", () =>
+            {
+                var pauseSprite = getOverlaySprite(pauseOverlay);
+                var failSprite = getOverlaySprite(failOverlay);
+                var btn = getButton(0);
+                var buttonSprite = getButtonStableSprite(btn);
+                var leftArrow = btn.ChildrenOfType<Sprite>().First(s => s is not Box && s.Anchor == Anchor.CentreLeft);
+
+                pauseTexBeforeReload = pauseSprite.Texture;
+                buttonTexB = buttonSprite.Texture;
+
+                return pauseSprite.Texture != null
+                       && pauseSprite.Texture != pauseTexA
+                       && Precision.AlmostEquals(pauseSprite.Texture.Width, 200)
+                       && failSprite.Texture != null
+                       && failSprite.Texture != failTexA
+                       && buttonSprite.Texture != null
+                       && buttonSprite.Texture != buttonTexA
+                       && leftArrow.Texture != null
+                       && Precision.AlmostEquals(leftArrow.Texture.Width, 24);
+            });
+
+            AddStep("reload current skin", () => skinManager.ReloadCurrentSkin());
+
+            AddAssert("ReloadCurrentSkin re-instantiates textures", () =>
+            {
+                var pauseSprite = getOverlaySprite(pauseOverlay);
+                return pauseSprite.Alpha == 1
+                       && pauseSprite.Texture != null
+                       && pauseSprite.Texture != pauseTexBeforeReload;
+            });
+
+            AddStep("switch to unskinned Triangles skin", () => skinManager.CurrentSkinInfo.Value = TrianglesSkin.CreateInfo().ToLiveUnmanaged());
+
+            AddAssert("overlay and button fall back cleanly when user skin lacks textures", () =>
+            {
+                var pauseSprite = getOverlaySprite(pauseOverlay);
+                var btn = getButton(0);
+                var buttonSprite = getButtonStableSprite(btn);
+                var expectedOverlay = skinManager.DefaultClassicSkin.GetTexture(@"pause-overlay");
+                var expectedButton = skinManager.DefaultClassicSkin.GetTexture(@"pause-continue");
+
+                bool overlayOk = expectedOverlay != null
+                    ? (pauseSprite.Alpha == 1 && pauseSprite.Texture != null && pauseSprite.Texture != pauseTexBeforeReload)
+                    : (pauseSprite.Alpha == 0 && pauseSprite.Texture == null);
+
+                bool buttonOk = expectedButton != null
+                    ? (buttonSprite.Alpha == 1 && buttonSprite.Texture != null && buttonSprite.Texture != buttonTexB && buttonSprite.Texture == expectedButton)
+                    : (buttonSprite.Alpha == 0 && btn.RelativeSizeAxes == Axes.X);
+
+                return overlayOk && buttonOk;
+            });
+
+            AddStep("switch back to skin B then TumThai theme", () =>
+            {
+                skinManager.CurrentSkinInfo.Value = skinB;
+                config.SetValue(OsuSetting.InterfaceTheme, InterfaceTheme.TumThai);
+            });
+
+            AddAssert("TumThai theme hides stable overlay and restores lazer button", () =>
+            {
+                var pauseSprite = getOverlaySprite(pauseOverlay);
+                var btn = getButton(0);
+                return pauseSprite.Alpha == 0 && btn.RelativeSizeAxes == Axes.X;
+            });
+        }
+
+        private static Sprite getOverlaySprite(GameplayMenuOverlay overlay) =>
+            overlay.ChildrenOfType<Sprite>().First(s => s is not Box && s.FillMode == FillMode.Fill && s.RelativeSizeAxes == Axes.Both);
+
+        private static Sprite getButtonStableSprite(DialogButton button) =>
+            button.ChildrenOfType<Sprite>().First(s => s is not Box && s.Anchor == Anchor.Centre);
+
+        private Live<SkinInfo> importTestSkin(string name, int bgWidth, int bgHeight, int arrowSize, Rgba32 colour)
+        {
+            using var ms = new MemoryStream();
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
+            {
+                writeEntry(zip, "skin.ini", $"[General]\nName: {name}\nAuthor: test\nVersion: 2.5\n");
+                writePngEntry(zip, "pause-overlay.png", bgWidth, bgHeight, colour);
+                writePngEntry(zip, "fail-background.png", bgWidth, bgHeight, colour);
+                writePngEntry(zip, "pause-continue.png", 100, 40, colour);
+                writePngEntry(zip, "pause-retry.png", 100, 40, colour);
+                writePngEntry(zip, "pause-back.png", 100, 40, colour);
+                writePngEntry(zip, "arrow-pause.png", arrowSize, arrowSize, colour);
+            }
+
+            ms.Position = 0;
+            return skinManager.Import(new ImportTask(ms, $"{name}.osk")).GetResultSafely()!;
+        }
+
+        private static void writeEntry(ZipArchive zip, string name, string content)
+        {
+            var entry = zip.CreateEntry(name);
+            using var writer = new StreamWriter(entry.Open());
+            writer.Write(content);
+        }
+
+        private static void writePngEntry(ZipArchive zip, string name, int width, int height, Rgba32 colour)
+        {
+            var entry = zip.CreateEntry(name);
+            using var stream = entry.Open();
+            using var image = new Image<Rgba32>(width, height, colour);
+            image.SaveAsPng(stream);
         }
 
         private void showOverlay() => AddStep("Show overlay", () => pauseOverlay.Show());

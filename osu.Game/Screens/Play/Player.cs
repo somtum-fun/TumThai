@@ -221,6 +221,18 @@ namespace osu.Game.Screens.Play
             HealthProcessor.NewJudgement += _ => HealthProcessor.PopulateScore(Score.ScoreInfo);
 
             gameActive.BindValueChanged(_ => updatePauseOnFocusLostState(), true);
+
+            if (interfaceTheme.IsThemed())
+            {
+                PauseOverlay.State.BindValueChanged(_ => updateHudVisibilityForOverlay());
+                FailOverlay.State.BindValueChanged(_ => updateHudVisibilityForOverlay());
+            }
+        }
+
+        private void updateHudVisibilityForOverlay()
+        {
+            bool overlayVisible = PauseOverlay.State.Value == Visibility.Visible || FailOverlay.State.Value == Visibility.Visible;
+            HUDOverlay.FadeTo(overlayVisible ? 0 : 1, 200, Easing.OutQuint);
         }
 
         /// <summary>
@@ -521,7 +533,21 @@ namespace osu.Game.Screens.Play
 
             // TumThai: the stable and droid interface themes use the classic (2013) HUD component set.
             if (interfaceTheme.IsThemed())
-                hud = new SkinProvidingContainer(new ThemeHudSkin(skinManager.DefaultClassicSkin, skinManager, s => ruleset.CreateSkinTransformer(s, GameplayState.Beatmap))) { Child = hud };
+            {
+                hud = new SkinProvidingContainer(new ThemeHudSkin(skinManager.DefaultClassicSkin, skinManager, s => ruleset.CreateSkinTransformer(s, GameplayState.Beatmap)))
+                {
+                    Children = new Drawable[]
+                    {
+                        new LegacyComboBurst
+                        {
+                            Depth = 1,
+                            RelativeSizeAxes = Axes.Both,
+                            Masking = true,
+                        },
+                        HUDOverlay,
+                    }
+                };
+            }
 
             var container = new Container
             {

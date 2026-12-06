@@ -37,7 +37,9 @@ namespace osu.Game.Users
         private readonly bool opaqueBackground;
 
         private Box hoverLayer = null!;
-        private Drawable? borderSprite;
+        private Box userBgFallbackBox = null!;
+        private Sprite userBgSprite = null!;
+        private Sprite borderSprite = null!;
         private UpdateableAvatar avatar = null!;
         private OsuSpriteText usernameText = null!;
         private OsuSpriteText line1Text = null!;
@@ -45,7 +47,11 @@ namespace osu.Game.Users
         private OsuSpriteText levelText = null!;
         private OsuSpriteText rankText = null!;
         private Sprite modeSprite = null!;
-        private Drawable levelBarFill = null!;
+        private Box levelBarBgFallbackBox = null!;
+        private Sprite levelBarBgSprite = null!;
+        private Box levelBarFillFallbackBox = null!;
+        private Sprite levelBarFillSprite = null!;
+        private Container levelBarFill = null!;
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
@@ -80,11 +86,6 @@ namespace osu.Game.Users
         [BackgroundDependencyLoader]
         private void load()
         {
-            var userBgTex = skinManager.GetClassicTexture(@"user-bg");
-            var userBorderTex = skinManager.GetClassicTexture(@"user-border");
-            var levelBarBgTex = skinManager.GetClassicTexture(@"levelbar-bg");
-            var levelBarTex = skinManager.GetClassicTexture(@"levelbar");
-
             Masking = true;
 
             // osu!stable's own player panel (User.cs): user-bg in (1, 1, 1) at 200/255 and user-border in black.
@@ -92,19 +93,18 @@ namespace osu.Game.Users
 
             Children = new Drawable[]
             {
-                userBgTex != null
-                    ? new Sprite
-                    {
-                        Texture = userBgTex,
-                        RelativeSizeAxes = Axes.Both,
-                        Size = Vector2.One,
-                        Colour = stableBg,
-                    }
-                    : new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = stableBg,
-                    },
+                userBgFallbackBox = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = stableBg,
+                },
+                userBgSprite = new Sprite
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Size = Vector2.One,
+                    Colour = stableBg,
+                    Alpha = 0,
+                },
                 hoverLayer = new Box
                 {
                     RelativeSizeAxes = Axes.Both,
@@ -112,15 +112,13 @@ namespace osu.Game.Users
                     Blending = BlendingParameters.Additive,
                     Alpha = 0f,
                 },
-                userBorderTex != null
-                    ? (borderSprite = new Sprite
-                    {
-                        Texture = userBorderTex,
-                        RelativeSizeAxes = Axes.Both,
-                        Size = Vector2.One,
-                        Colour = Color4.Black,
-                    })
-                    : Empty(),
+                borderSprite = new Sprite
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Size = Vector2.One,
+                    Colour = Color4.Black,
+                    Alpha = 0,
+                },
                 new Container
                 {
                     Anchor = Anchor.CentreLeft,
@@ -184,38 +182,41 @@ namespace osu.Game.Users
                     Size = new Vector2(level_bar_max_width, 10f),
                     Children = new Drawable[]
                     {
-                        levelBarBgTex != null
-                            ? new Sprite
-                            {
-                                Texture = levelBarBgTex,
-                                Size = new Vector2(level_bar_max_width, 10f),
-                            }
-                            : new Box
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Colour = Color4.White.Opacity(0.25f),
-                            },
+                        levelBarBgFallbackBox = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = Color4.White.Opacity(0.25f),
+                        },
+                        levelBarBgSprite = new Sprite
+                        {
+                            Size = new Vector2(level_bar_max_width, 10f),
+                            Alpha = 0,
+                        },
                         new Container
                         {
                             RelativeSizeAxes = Axes.Y,
                             Width = 0f,
                             Masking = true,
-                            Child = levelBarFill = levelBarTex != null
-                                ? new Sprite
-                                {
-                                    Texture = levelBarTex,
-                                    Size = new Vector2(level_bar_max_width, 10f),
-                                    Colour = new Color4(252, 184, 6, 255),
-                                }
-                                : new Box
+                            Children = new Drawable[]
+                            {
+                                levelBarFillFallbackBox = new Box
                                 {
                                     Size = new Vector2(level_bar_max_width, 10f),
                                     Colour = Color4Extensions.FromHex("FCB806"),
                                 },
+                                levelBarFillSprite = new Sprite
+                                {
+                                    Size = new Vector2(level_bar_max_width, 10f),
+                                    Colour = new Color4(252, 184, 6, 255),
+                                    Alpha = 0,
+                                },
+                            },
                         }.With(c => levelBarFill = c),
                     }
                 }
             };
+
+            updateSkin();
 
             Action = () =>
             {
@@ -237,12 +238,38 @@ namespace osu.Game.Users
             apiState.BindValueChanged(_ => Schedule(updateDisplay));
 
             currentSkin = skinManager.CurrentSkin.GetBoundCopy();
-            currentSkin.BindValueChanged(_ => Schedule(updateDisplay));
+            currentSkin.BindValueChanged(_ =>
+            {
+                updateSkin();
+                Schedule(updateDisplay);
+            }, true);
 
             ruleset.BindValueChanged(_ => Schedule(updateDisplay), true);
 
             if (statisticsProvider != null)
                 statisticsProvider.StatisticsUpdated += onStatisticsUpdated;
+        }
+
+        private void updateSkin()
+        {
+            var userBgTex = skinManager.GetClassicTexture(@"user-bg");
+            userBgSprite.Texture = userBgTex;
+            userBgSprite.Alpha = userBgTex != null ? 1 : 0;
+            userBgFallbackBox.Alpha = userBgTex == null ? 1 : 0;
+
+            var userBorderTex = skinManager.GetClassicTexture(@"user-border");
+            borderSprite.Texture = userBorderTex;
+            borderSprite.Alpha = userBorderTex != null ? 1 : 0;
+
+            var levelBarBgTex = skinManager.GetClassicTexture(@"levelbar-bg");
+            levelBarBgSprite.Texture = levelBarBgTex;
+            levelBarBgSprite.Alpha = levelBarBgTex != null ? 1 : 0;
+            levelBarBgFallbackBox.Alpha = levelBarBgTex == null ? 1 : 0;
+
+            var levelBarTex = skinManager.GetClassicTexture(@"levelbar");
+            levelBarFillSprite.Texture = levelBarTex;
+            levelBarFillSprite.Alpha = levelBarTex != null ? 1 : 0;
+            levelBarFillFallbackBox.Alpha = levelBarTex == null ? 1 : 0;
         }
 
         private void onStatisticsUpdated(UserStatisticsUpdate update) => Schedule(updateDisplay);
@@ -320,14 +347,14 @@ namespace osu.Game.Users
         protected override bool OnHover(HoverEvent e)
         {
             hoverLayer.FadeTo(0.8f, PotatoMode.UltraActive ? 0 : 150, Easing.OutQuad);
-            borderSprite?.FadeColour(Color4.White, PotatoMode.UltraActive ? 0 : 300, Easing.OutQuad);
+            borderSprite.FadeColour(Color4.White, PotatoMode.UltraActive ? 0 : 300, Easing.OutQuad);
             return base.OnHover(e);
         }
 
         protected override void OnHoverLost(HoverLostEvent e)
         {
             hoverLayer.FadeOut(PotatoMode.UltraActive ? 0 : 200, Easing.OutQuad);
-            borderSprite?.FadeColour(Color4.Black, PotatoMode.UltraActive ? 0 : 300, Easing.OutQuad);
+            borderSprite.FadeColour(Color4.Black, PotatoMode.UltraActive ? 0 : 300, Easing.OutQuad);
             base.OnHoverLost(e);
         }
 

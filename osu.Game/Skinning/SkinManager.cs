@@ -239,6 +239,15 @@ namespace osu.Game.Skinning
         public void SelectNextSkin() => cycleSkins(1);
 
         /// <summary>
+        /// Reloads the active skin from storage and invalidates cached stable skin resources.
+        /// </summary>
+        public void ReloadCurrentSkin()
+        {
+            InvalidateStableSkinCache();
+            CurrentSkin.Value = CurrentSkinInfo.Value.PerformRead(GetSkin);
+        }
+
+        /// <summary>
         /// Retrieve a <see cref="Skin"/> instance for the provided <see cref="SkinInfo"/>
         /// </summary>
         /// <param name="skinInfo">The skin to lookup.</param>
