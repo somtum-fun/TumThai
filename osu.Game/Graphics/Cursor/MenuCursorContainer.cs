@@ -39,9 +39,12 @@ namespace osu.Game.Graphics.Cursor
             }
         }
 
+        public readonly BindableBool ForceLazerCursor = new BindableBool();
+
         protected override Drawable CreateCursor()
         {
             activeCursor = new Cursor();
+            activeCursor.ForceLazerCursor.BindTo(ForceLazerCursor);
             activeCursor.StableTrailChanged += (texture, disjoint, centre, rotate) =>
             {
                 pendingTrail = (texture, disjoint, centre, rotate);
@@ -307,6 +310,7 @@ namespace osu.Game.Graphics.Cursor
             private Sprite stableCursorMiddleSprite = null!;
             private Bindable<InterfaceTheme> interfaceTheme = null!;
             private IBindable<Skin>? currentSkin;
+            public readonly BindableBool ForceLazerCursor = new BindableBool();
 
             // the gameplay cursor's spin (LegacyCursor.REVOLUTION_DURATION)
             private const double stable_revolution_duration = 10000;
@@ -371,6 +375,7 @@ namespace osu.Game.Graphics.Cursor
                     currentSkin.BindValueChanged(_ => updateStableCursor());
                 }
 
+                ForceLazerCursor.BindValueChanged(_ => updateStableCursor());
                 interfaceTheme.BindValueChanged(_ => updateStableCursor(), true);
             }
 
@@ -406,7 +411,7 @@ namespace osu.Game.Graphics.Cursor
 
             private void updateStableCursor()
             {
-                if (!interfaceTheme.Value.IsThemed() || skinManager == null)
+                if (ForceLazerCursor.Value || !interfaceTheme.Value.IsThemed() || skinManager == null)
                 {
                     stableCursor.Alpha = 0;
                     cursorContainer.Alpha = 1;

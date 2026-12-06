@@ -85,7 +85,7 @@ namespace osu.Game.Screens.Menu
         private OsuSpriteText clockText = null!;
         private OsuSpriteText nowPlayingText = null!;
         private Box musicProgressFill = null!;
-        private Sprite? npSprite;
+        private Sprite npSprite = null!;
         private FillFlowContainer statsTextFlow = null!;
         private OsuDirectTab osuDirectTab = null!;
         private StableBottomTabButton notificationsTab = null!;
@@ -120,8 +120,6 @@ namespace osu.Game.Screens.Menu
         private void load(OsuConfigManager config)
         {
             var npTex = skinManager.GetClassicTexture(@"menu-np");
-            var osuDirectTex = skinManager.GetClassicTexture(@"menu-osudirect");
-            var osuDirectOverTex = skinManager.GetClassicTexture(@"menu-osudirect-over");
 
             buttonsRootContainer.Children = new Drawable[]
             {
@@ -243,14 +241,13 @@ namespace osu.Game.Screens.Menu
                                     Height = 28,
                                     Children = new Drawable[]
                                     {
-                                        npTex != null
-                                            ? (npSprite = new Sprite
-                                            {
-                                                Anchor = Anchor.TopRight,
-                                                Origin = Anchor.TopLeft,
-                                                Texture = npTex,
-                                            })
-                                            : Empty(),
+                                        npSprite = new Sprite
+                                        {
+                                            Anchor = Anchor.TopRight,
+                                            Origin = Anchor.TopLeft,
+                                            Texture = npTex,
+                                            Alpha = npTex != null ? 1 : 0,
+                                        },
                                         nowPlayingText = new OsuSpriteText
                                         {
                                             Anchor = Anchor.CentreRight,
@@ -326,7 +323,7 @@ namespace osu.Game.Screens.Menu
                     },
                 },
                 // Right-edge osu!direct tab using genuine menu-osudirect & menu-osudirect-over sprites
-                osuDirectTab = new OsuDirectTab(osuDirectTex, osuDirectOverTex, () => beatmapListing?.ToggleVisibility())
+                osuDirectTab = new OsuDirectTab(() => beatmapListing?.ToggleVisibility())
                 {
                     Anchor = Anchor.CentreRight,
                     Origin = Anchor.CentreRight,
@@ -354,8 +351,9 @@ namespace osu.Game.Screens.Menu
             currentSkin = skinManager.CurrentSkin.GetBoundCopy();
             currentSkin.BindValueChanged(_ =>
             {
-                if (npSprite != null)
-                    npSprite.Texture = skinManager.GetClassicTexture(@"menu-np");
+                var npTex = skinManager.GetClassicTexture(@"menu-np");
+                npSprite.Texture = npTex;
+                npSprite.Alpha = npTex != null ? 1 : 0;
 
                 osuDirectTab.UpdateSkin(skinManager);
 
@@ -364,7 +362,7 @@ namespace osu.Game.Screens.Menu
                     foreach (var btn in stack.Children.OfType<StableMenuPillButton>())
                         btn.UpdateSkin(skinManager);
                 }
-            });
+            }, true);
         }
 
         private void updateMenuState(ButtonSystemState state)
@@ -416,11 +414,8 @@ namespace osu.Game.Screens.Menu
                 clockText.Text = $"It is currently {DateTime.Now:h:mm tt}.";
             }
 
-            if (npSprite != null)
-            {
-                // MusicControl.cs line 526: position menu-np so its "Now Playing" graphic sits immediately left of nowPlayingText
-                npSprite.X = -(nowPlayingText.DrawWidth + 128);
-            }
+            // MusicControl.cs line 526: position menu-np so its "Now Playing" graphic sits immediately left of nowPlayingText
+            npSprite.X = -(nowPlayingText.DrawWidth + 128);
 
             var track = musicController.CurrentTrack;
             if (track.Length > 0)
@@ -566,9 +561,11 @@ namespace osu.Game.Screens.Menu
 
             private AudioManager audio = null!;
             private Container body = null!;
-            private Sprite? normalSprite;
-            private Sprite? overSprite;
-            private Box? flashBox;
+            private Container skinContainer = null!;
+            private Container fallbackContainer = null!;
+            private Sprite normalSprite = null!;
+            private Sprite overSprite = null!;
+            private Box flashBox = null!;
             private ISample? hoverSample;
             private SampleChannel? hoverChannel;
             private double lastHoverSampleTime = double.NegativeInfinity;
@@ -592,73 +589,65 @@ namespace osu.Game.Screens.Menu
             {
                 this.audio = audio;
 
-                hoverSample = skinManager.GetClassicSample(@"menuclick") ?? audio.Samples.Get(@"UI/generic-hover");
-                clickSample = skinManager.GetClassicSample(sampleName, @"menuhit") ?? audio.Samples.Get(@"UI/generic-select");
-
-                var normalTex = skinManager.GetClassicTexture(spriteName);
-                var overTex = skinManager.GetClassicTexture($"{spriteName}-over");
-
-                Size = normalTex?.DisplaySize ?? new Vector2(360, 66);
-
-                if (normalTex != null)
+                body = new Container
                 {
-                    body = new Container
+                    AutoSizeAxes = Axes.Both,
+                    Children = new Drawable[]
                     {
-                        AutoSizeAxes = Axes.Both,
-                        Children = new Drawable[]
+                        fallbackContainer = new Container
                         {
-                            normalSprite = new Sprite
+                            Size = new Vector2(360, 66),
+                            Masking = true,
+                            CornerRadius = 10,
+                            BorderThickness = 2.5f,
+                            BorderColour = Color4.White.Opacity(0.9f),
+                            Children = new Drawable[]
                             {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                Texture = normalTex,
-                            },
-                            overSprite = new Sprite
-                            {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                Texture = overTex ?? normalTex,
-                                Alpha = 0,
+                                new Box
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    Colour = ColourInfo.GradientVertical(baseColour.Lighten(0.2f), baseColour.Darken(0.2f)),
+                                },
+                                flashBox = new Box
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    Colour = Color4.White,
+                                    Blending = BlendingParameters.Additive,
+                                    Alpha = 0,
+                                },
+                                new OsuSpriteText
+                                {
+                                    Anchor = Anchor.Centre,
+                                    Origin = Anchor.Centre,
+                                    X = 18,
+                                    Text = label.ToUpperInvariant(),
+                                    Font = OsuFont.GetFont(size: 28, weight: FontWeight.Bold),
+                                    Colour = Color4.White,
+                                    Shadow = true,
+                                },
                             },
                         },
-                    };
-                }
-                else
-                {
-                    body = new Container
-                    {
-                        Size = new Vector2(360, 66),
-                        Masking = true,
-                        CornerRadius = 10,
-                        BorderThickness = 2.5f,
-                        BorderColour = Color4.White.Opacity(0.9f),
-                        Children = new Drawable[]
+                        skinContainer = new Container
                         {
-                            new Box
+                            AutoSizeAxes = Axes.Both,
+                            Alpha = 0,
+                            Children = new Drawable[]
                             {
-                                RelativeSizeAxes = Axes.Both,
-                                Colour = ColourInfo.GradientVertical(baseColour.Lighten(0.2f), baseColour.Darken(0.2f)),
-                            },
-                            flashBox = new Box
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Colour = Color4.White,
-                                Blending = BlendingParameters.Additive,
-                                Alpha = 0,
-                            },
-                            new OsuSpriteText
-                            {
-                                Anchor = Anchor.Centre,
-                                Origin = Anchor.Centre,
-                                X = 18,
-                                Text = label.ToUpperInvariant(),
-                                Font = OsuFont.GetFont(size: 28, weight: FontWeight.Bold),
-                                Colour = Color4.White,
-                                Shadow = true,
+                                normalSprite = new Sprite
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                },
+                                overSprite = new Sprite
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Alpha = 0,
+                                },
                             },
                         },
-                    };
-                }
+                    },
+                };
 
                 Children = new Drawable[]
                 {
@@ -670,6 +659,8 @@ namespace osu.Game.Screens.Menu
                     },
                     body,
                 };
+
+                UpdateSkin(skinManager);
             }
 
             public void UpdateSkin(SkinManager skinManager)
@@ -679,12 +670,13 @@ namespace osu.Game.Screens.Menu
 
                 var normalTex = skinManager.GetClassicTexture(spriteName);
                 var overTex = skinManager.GetClassicTexture($"{spriteName}-over");
-                if (normalTex != null)
-                    Size = normalTex.DisplaySize;
-                if (normalSprite != null && normalTex != null)
-                    normalSprite.Texture = normalTex;
-                if (overSprite != null && (overTex ?? normalTex) != null)
-                    overSprite.Texture = overTex ?? normalTex;
+                bool hasSkin = normalTex != null;
+
+                Size = normalTex?.DisplaySize ?? new Vector2(360, 66);
+                normalSprite.Texture = normalTex;
+                overSprite.Texture = overTex ?? normalTex;
+                skinContainer.Alpha = hasSkin ? 1 : 0;
+                fallbackContainer.Alpha = hasSkin ? 0 : 1;
             }
 
             protected override bool OnHover(HoverEvent e)
@@ -699,14 +691,14 @@ namespace osu.Game.Screens.Menu
 
                 if (PotatoMode.UltraActive)
                 {
-                    overSprite?.FadeIn();
-                    flashBox?.FadeTo(0.18f);
+                    overSprite.FadeIn();
+                    flashBox.FadeTo(0.18f);
                 }
                 else
                 {
                     body.MoveToX(35.2f, 350, Easing.OutElastic);
-                    overSprite?.FadeIn(80, Easing.OutQuint);
-                    flashBox?.FadeTo(0.18f, 120, Easing.OutQuint);
+                    overSprite.FadeIn(80, Easing.OutQuint);
+                    flashBox.FadeTo(0.18f, 120, Easing.OutQuint);
                 }
 
                 return base.OnHover(e);
@@ -717,14 +709,14 @@ namespace osu.Game.Screens.Menu
                 if (PotatoMode.UltraActive)
                 {
                     body.X = 0;
-                    overSprite?.FadeOut();
-                    flashBox?.FadeOut();
+                    overSprite.FadeOut();
+                    flashBox.FadeOut();
                 }
                 else
                 {
                     body.MoveToX(0, 300, Easing.OutElastic);
-                    overSprite?.FadeOut(300, Easing.OutQuint);
-                    flashBox?.FadeOut(200, Easing.OutQuint);
+                    overSprite.FadeOut(300, Easing.OutQuint);
+                    flashBox.FadeOut(200, Easing.OutQuint);
                 }
 
                 base.OnHoverLost(e);
@@ -793,13 +785,13 @@ namespace osu.Game.Screens.Menu
         {
             private const double hover_sample_cooldown = 60;
 
-            private readonly Texture? normalTex;
-            private readonly Texture? overTex;
-            private readonly float idleOffsetX;
+            private float idleOffsetX = 12f;
             private AudioManager audio = null!;
             private Container tabBody = null!;
-            private Sprite? normalSprite;
-            private Sprite? overSprite;
+            private Container fallbackLayer = null!;
+            private Container skinLayer = null!;
+            private Sprite normalSprite = null!;
+            private Sprite overSprite = null!;
             private ISample? hoverSample;
             private SampleChannel? hoverChannel;
             private double lastHoverSampleTime = double.NegativeInfinity;
@@ -807,13 +799,10 @@ namespace osu.Game.Screens.Menu
 
             protected override HoverSounds CreateHoverSounds(HoverSampleSet sampleSet) => new HoverSounds(HoverSampleSet.Default) { Enabled = { Value = false } };
 
-            public OsuDirectTab(Texture? normalTex, Texture? overTex, Action action)
+            public OsuDirectTab(Action action)
             {
-                this.normalTex = normalTex;
-                this.overTex = overTex;
-                idleOffsetX = normalTex != null ? 8f : 12f;
                 Action = action;
-                Size = normalTex?.DisplaySize ?? new Vector2(115, 96);
+                Size = new Vector2(115, 96);
             }
 
             [BackgroundDependencyLoader]
@@ -821,50 +810,46 @@ namespace osu.Game.Screens.Menu
             {
                 this.audio = audio;
 
-                hoverSample = skinManager.GetClassicSample(@"menuclick") ?? audio.Samples.Get(@"UI/generic-hover");
-                clickSample = skinManager.GetClassicSample(@"click-short-confirm", @"menuhit") ?? audio.Samples.Get(@"UI/generic-select");
-
-                if (normalTex != null)
+                tabBody = new Container
                 {
-                    tabBody = new Container
+                    RelativeSizeAxes = Axes.Both,
+                    X = idleOffsetX,
+                    Children = new Drawable[]
                     {
-                        RelativeSizeAxes = Axes.Both,
-                        X = idleOffsetX,
-                        Children = new Drawable[]
+                        fallbackLayer = new Container
                         {
-                            normalSprite = new Sprite
+                            Size = new Vector2(115, 96),
+                            Masking = true,
+                            CornerRadius = 8,
+                            BorderThickness = 2,
+                            BorderColour = Color4Extensions.FromHex(@"A3F02C"),
+                            Child = new Box
                             {
-                                Anchor = Anchor.CentreRight,
-                                Origin = Anchor.CentreRight,
-                                Texture = normalTex,
-                            },
-                            overSprite = new Sprite
-                            {
-                                Anchor = Anchor.CentreRight,
-                                Origin = Anchor.CentreRight,
-                                Texture = overTex ?? normalTex,
-                                Alpha = 0,
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = Color4Extensions.FromHex(@"3E6B12").Opacity(0.92f),
                             },
                         },
-                    };
-                }
-                else
-                {
-                    tabBody = new Container
-                    {
-                        Size = new Vector2(115, 96),
-                        X = idleOffsetX,
-                        Masking = true,
-                        CornerRadius = 8,
-                        BorderThickness = 2,
-                        BorderColour = Color4Extensions.FromHex(@"A3F02C"),
-                        Child = new Box
+                        skinLayer = new Container
                         {
                             RelativeSizeAxes = Axes.Both,
-                            Colour = Color4Extensions.FromHex(@"3E6B12").Opacity(0.92f),
+                            Alpha = 0,
+                            Children = new Drawable[]
+                            {
+                                normalSprite = new Sprite
+                                {
+                                    Anchor = Anchor.CentreRight,
+                                    Origin = Anchor.CentreRight,
+                                },
+                                overSprite = new Sprite
+                                {
+                                    Anchor = Anchor.CentreRight,
+                                    Origin = Anchor.CentreRight,
+                                    Alpha = 0,
+                                },
+                            },
                         },
-                    };
-                }
+                    },
+                };
 
                 Children = new Drawable[]
                 {
@@ -876,6 +861,8 @@ namespace osu.Game.Screens.Menu
                     },
                     tabBody,
                 };
+
+                UpdateSkin(skinManager);
             }
 
             public void UpdateSkin(SkinManager skinManager)
@@ -885,12 +872,20 @@ namespace osu.Game.Screens.Menu
 
                 var nTex = skinManager.GetClassicTexture(@"menu-osudirect");
                 var oTex = skinManager.GetClassicTexture(@"menu-osudirect-over");
-                if (nTex != null)
-                    Size = nTex.DisplaySize;
-                if (normalSprite != null && nTex != null)
-                    normalSprite.Texture = nTex;
-                if (overSprite != null && (oTex ?? nTex) != null)
-                    overSprite.Texture = oTex ?? nTex;
+                bool hasSkin = nTex != null;
+
+                idleOffsetX = hasSkin ? 8f : 12f;
+                Size = nTex?.DisplaySize ?? new Vector2(115, 96);
+                normalSprite.Texture = nTex;
+                overSprite.Texture = oTex ?? nTex;
+                skinLayer.Alpha = hasSkin ? 1 : 0;
+                fallbackLayer.Alpha = hasSkin ? 0 : 1;
+
+                if (!IsHovered)
+                {
+                    tabBody.ClearTransforms();
+                    tabBody.X = idleOffsetX;
+                }
             }
 
             protected override bool OnHover(HoverEvent e)
@@ -906,12 +901,12 @@ namespace osu.Game.Screens.Menu
                 if (PotatoMode.UltraActive)
                 {
                     tabBody.X = 0;
-                    overSprite?.FadeIn();
+                    overSprite.FadeIn();
                 }
                 else
                 {
                     tabBody.MoveToX(0, 200, Easing.OutElastic);
-                    overSprite?.FadeIn(120, Easing.OutQuint);
+                    overSprite.FadeIn(120, Easing.OutQuint);
                 }
 
                 return base.OnHover(e);
@@ -922,12 +917,12 @@ namespace osu.Game.Screens.Menu
                 if (PotatoMode.UltraActive)
                 {
                     tabBody.X = idleOffsetX;
-                    overSprite?.FadeOut();
+                    overSprite.FadeOut();
                 }
                 else
                 {
                     tabBody.MoveToX(idleOffsetX, 200, Easing.OutQuint);
-                    overSprite?.FadeOut(150, Easing.OutQuint);
+                    overSprite.FadeOut(150, Easing.OutQuint);
                 }
 
                 base.OnHoverLost(e);

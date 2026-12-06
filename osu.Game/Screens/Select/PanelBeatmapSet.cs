@@ -44,7 +44,8 @@ namespace osu.Game.Screens.Select
         public Bindable<HashSet<BeatmapInfo>?> VisibleBeatmaps { get; } = new Bindable<HashSet<BeatmapInfo>?>();
 
         private Box chevronBackground = null!;
-        private Drawable themeTintBox = null!;
+        private Box themeFallbackBox = null!;
+        private Sprite themeSkinSprite = null!;
         private PanelSetBackground setBackground = null!;
         private Container stableThumbContainer = null!;
         private PanelSetBackground stableThumbBackground = null!;
@@ -127,24 +128,23 @@ namespace osu.Game.Screens.Select
                 // osu!stable draws no full-width set background, only the thumbnail (stableThumbContainer);
                 // a skin's semi-transparent menu-button-background would otherwise show lazer's one through it.
                 setBackground = new PanelSetBackground { Alpha = CurrentInterfaceTheme.IsThemed() ? 0 : 1 },
-                themeTintBox = menuButtonBgTex != null
-                    ? new Sprite
-                    {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        RelativeSizeAxes = Axes.Both,
-                        Size = new Vector2(1.02f, 1.22f),
-                        FillMode = FillMode.Stretch,
-                        Texture = menuButtonBgTex,
-                        Colour = CurrentInterfaceTheme.SetCardTint(),
-                        Alpha = CurrentInterfaceTheme.IsThemed() ? 0.94f : 0,
-                    }
-                    : new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = CurrentInterfaceTheme.SetCardTint(),
-                        Alpha = CurrentInterfaceTheme.IsThemed() ? 0.88f : 0,
-                    },
+                themeFallbackBox = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = CurrentInterfaceTheme.SetCardTint(),
+                    Alpha = CurrentInterfaceTheme.IsThemed() && menuButtonBgTex == null ? 0.88f : 0,
+                },
+                themeSkinSprite = new Sprite
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    RelativeSizeAxes = Axes.Both,
+                    Size = new Vector2(1.02f, 1.22f),
+                    FillMode = FillMode.Stretch,
+                    Texture = menuButtonBgTex,
+                    Colour = CurrentInterfaceTheme.SetCardTint(),
+                    Alpha = CurrentInterfaceTheme.IsThemed() && menuButtonBgTex != null ? 0.94f : 0,
+                },
                 stableThumbContainer = new Container
                 {
                     Anchor = Anchor.CentreLeft,
@@ -214,6 +214,19 @@ namespace osu.Game.Screens.Select
 
             Expanded.BindValueChanged(_ => onExpanded(), true);
             KeyboardSelected.BindValueChanged(k => KeyboardSelected.Value = k.NewValue, true);
+
+            if (SkinManager != null)
+                SkinManager.SourceChanged += onSkinSourceChanged;
+        }
+
+        private void onSkinSourceChanged() => Scheduler.AddOnce(ApplyInterfaceTheme);
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (SkinManager != null)
+                SkinManager.SourceChanged -= onSkinSourceChanged;
+
+            base.Dispose(isDisposing);
         }
 
         protected override void ApplyInterfaceTheme()
@@ -222,21 +235,27 @@ namespace osu.Game.Screens.Select
 
             bool themed = CurrentInterfaceTheme.IsThemed();
             Height = themed ? STABLE_ROW_HEIGHT : HEIGHT;
-            if (themeTintBox is Sprite s && SkinManager != null)
-                s.Texture = SkinManager.GetClassicTexture(@"menu-button-background");
 
+            var menuButtonBgTex = SkinManager?.GetClassicTexture(@"menu-button-background");
+            themeSkinSprite.Texture = menuButtonBgTex;
+            bool hasSkinBg = menuButtonBgTex != null;
+
+            Color4 tintColour;
             if (themed && CurrentInterfaceTheme == InterfaceTheme.OsuStable && Item != null)
             {
-                themeTintBox.Colour = hasBeenPlayed
+                tintColour = hasBeenPlayed
                     ? osu.Framework.Extensions.Color4Extensions.Color4Extensions.FromHex(@"E96800")
                     : osu.Framework.Extensions.Color4Extensions.Color4Extensions.FromHex(@"EB4999");
             }
             else
             {
-                themeTintBox.Colour = CurrentInterfaceTheme.SetCardTint();
+                tintColour = CurrentInterfaceTheme.SetCardTint();
             }
 
-            themeTintBox.Alpha = themed ? 0.94f : 0;
+            themeSkinSprite.Colour = tintColour;
+            themeFallbackBox.Colour = tintColour;
+            themeSkinSprite.Alpha = themed && hasSkinBg ? 0.94f : 0;
+            themeFallbackBox.Alpha = themed && !hasSkinBg ? 0.88f : 0;
             setBackground.Alpha = themed ? 0 : 1;
             // osu!stable fades a collapsed set's thumbnail into its row; only the open set's difficulties show it at full
             stableThumbContainer.Alpha = themed ? (CurrentInterfaceTheme == InterfaceTheme.OsuStable ? 0.3f : 1) : 0;
@@ -249,7 +268,7 @@ namespace osu.Game.Screens.Select
             mainTextFlow.Padding = new MarginPadding
             {
                 Top = themed ? 6f : 7.5f,
-                Left = themed ? StableRowOffset(themeTintBox, 75f, 88f) : 15f,
+                Left = themed ? StableRowOffset(themeSkinSprite, 75f, 88f) : 15f,
                 Bottom = themed ? 6f : 13f,
             };
 
@@ -271,8 +290,8 @@ namespace osu.Game.Screens.Select
             FitStableTextBlock(mainTextFlow, 0.9f);
 
             // osu!stable's offsets on menu-button-background, following the image's drawn width (see StableRowOffset)
-            float textLeft = StableRowOffset(themeTintBox, 75f, 88f);
-            float thumbLeft = StableRowOffset(themeTintBox, 5.2f, 8f);
+            float textLeft = StableRowOffset(themeSkinSprite, 75f, 88f);
+            float thumbLeft = StableRowOffset(themeSkinSprite, 5.2f, 8f);
 
             if (Math.Abs(mainTextFlow.Padding.Left - textLeft) > 0.5f)
                 mainTextFlow.Padding = mainTextFlow.Padding with { Left = textLeft };

@@ -3,12 +3,15 @@
 
 #nullable disable
 
+using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Testing;
+using osu.Framework.Utils;
 using osu.Game.Configuration;
 using osu.Game.Graphics.Containers;
 using osuTK;
@@ -84,6 +87,65 @@ namespace osu.Game.Tests.Visual.UserInterface
             AddStep("adjust scale", () => osuConfigManager.SetValue(OsuSetting.UIScale, 0.5f));
 
             checkForCorrectness();
+        }
+
+        private Container themedHost;
+
+        [TestCase(1280, 800)]
+        [TestCase(2048, 1332)]
+        public void TestThemeScaleLock16By10(float width, float height)
+        {
+            ScalingContainer themedScaling = null;
+            ScalingContainer.ScalingDrawSizePreservingFillContainer fillContainer = null;
+            Box innerBox = null;
+
+            AddStep($"create {width}x{height} themed scaling container", () =>
+            {
+                if (themedHost != null)
+                    Remove(themedHost, true);
+
+                osuConfigManager.SetValue(OsuSetting.InterfaceTheme, InterfaceTheme.OsuStable);
+                osuConfigManager.SetValue(OsuSetting.UIScale, 0.85f);
+
+                Add(themedHost = new Container
+                {
+                    Size = new Vector2(width, height),
+                    Child = themedScaling = new ScalingContainer(ScalingMode.Everything)
+                    {
+                        Child = innerBox = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Alpha = 0,
+                        }
+                    }
+                });
+
+                fillContainer = themedScaling.ChildrenOfType<ScalingContainer.ScalingDrawSizePreservingFillContainer>().Single();
+            });
+
+            AddUntilStep("wait for themed scaling container load", () => themedScaling.IsLoaded);
+
+            AddUntilStep("strategy Minimum, UIScale ignored, inner DrawHeight == 768", () =>
+                fillContainer.Strategy == DrawSizePreservationStrategy.Minimum
+                && Precision.AlmostEquals(fillContainer.Scale.X, 1f, 0.001f)
+                && Precision.AlmostEquals(innerBox.DrawHeight, 768f, 0.1f));
+
+            AddStep("change UIScale while themed", () => osuConfigManager.SetValue(OsuSetting.UIScale, 0.7f));
+            AddAssert("UIScale still ignored while themed", () => Precision.AlmostEquals(fillContainer.Scale.X, 1f, 0.001f));
+            AddStep("restore UIScale 0.85 while themed", () => osuConfigManager.SetValue(OsuSetting.UIScale, 0.85f));
+
+            AddStep("switch back to TumThai theme", () => osuConfigManager.SetValue(OsuSetting.InterfaceTheme, InterfaceTheme.TumThai));
+
+            AddUntilStep("UIScale 0.85 applied", () =>
+                Precision.AlmostEquals(fillContainer.Scale.X, 0.85f, 0.001f)
+                && Precision.AlmostEquals(innerBox.DrawHeight, 768f / 0.85f, 0.5f));
+
+            AddStep("cleanup themed scaling container", () =>
+            {
+                osuConfigManager.SetValue(OsuSetting.UIScale, 1f);
+                Remove(themedHost, true);
+                themedHost = null;
+            });
         }
 
         private void checkForCorrectness()
