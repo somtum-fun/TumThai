@@ -17,6 +17,7 @@ using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Testing;
 using osu.Framework.Testing.Input;
+using osu.Framework.Utils;
 using osu.Game.Audio;
 using osu.Game.Rulesets.Osu.Skinning;
 using osu.Game.Rulesets.Osu.Skinning.Legacy;
@@ -122,6 +123,37 @@ namespace osu.Game.Rulesets.Osu.Tests
             });
         }
 
+        [Test]
+        public void TestLegacyCursorTrailDoesNotMutateSharedTextureScaleAdjust()
+        {
+            Texture sharedTrailTexture = null!;
+
+            AddStep("create shared cursortrail texture", () =>
+            {
+                sharedTrailTexture = renderer.CreateTexture(32, 32);
+                sharedTrailTexture.ScaleAdjust = 2f;
+            });
+
+            for (int loadIndex = 1; loadIndex <= 3; loadIndex++)
+            {
+                int currentLoad = loadIndex;
+                createTest(() =>
+                {
+                    var skinContainer = new LegacySkinContainer(renderer, provideMiddle: false, sharedTrailTexture: sharedTrailTexture);
+                    skinContainer.Child = new LegacyCursorTrail(skinContainer);
+                    return skinContainer;
+                });
+
+                AddAssert($"load {currentLoad}: shared texture ScaleAdjust untouched and trail uses scaled copy", () =>
+                {
+                    var trail = this.ChildrenOfType<LegacyCursorTrail>().Single();
+                    return Precision.AlmostEquals(sharedTrailTexture.ScaleAdjust, 2f)
+                           && !ReferenceEquals(trail.Texture, sharedTrailTexture)
+                           && Precision.AlmostEquals(trail.Texture.ScaleAdjust, 2f * LegacySkin.STABLE_MAGIC_SCALE_FACTOR);
+                });
+            }
+        }
+
         private void createTest(Func<Drawable> createContent) => AddStep("create trail", () =>
         {
             Clear();
@@ -141,13 +173,15 @@ namespace osu.Game.Rulesets.Osu.Tests
             private readonly bool provideMiddle;
             private readonly bool provideCursor;
             private readonly bool enableRotation;
+            private readonly Texture sharedTrailTexture;
 
-            public LegacySkinContainer(IRenderer renderer, bool provideMiddle, bool provideCursor = true, bool enableRotation = false)
+            public LegacySkinContainer(IRenderer renderer, bool provideMiddle, bool provideCursor = true, bool enableRotation = false, Texture sharedTrailTexture = null)
             {
                 this.renderer = renderer;
                 this.provideMiddle = provideMiddle;
                 this.provideCursor = provideCursor;
                 this.enableRotation = enableRotation;
+                this.sharedTrailTexture = sharedTrailTexture;
 
                 RelativeSizeAxes = Axes.Both;
             }
@@ -162,7 +196,7 @@ namespace osu.Game.Rulesets.Osu.Tests
                         return provideCursor ? new Texture(renderer.WhitePixel) : null;
 
                     case "cursortrail":
-                        return new Texture(renderer.WhitePixel);
+                        return sharedTrailTexture ?? new Texture(renderer.WhitePixel);
 
                     case "cursormiddle":
                         return provideMiddle ? null : renderer.WhitePixel;

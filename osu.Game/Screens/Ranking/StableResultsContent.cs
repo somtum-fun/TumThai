@@ -337,7 +337,9 @@ namespace osu.Game.Screens.Ranking
                 if (titleAnim != null)
                     rankingTitleContainer.Add(titleAnim);
 
-                rankingGraphSprite.Texture = skinManager.GetClassicTexture(@"ranking-graph");
+                var graphTex = skinManager.GetClassicTexture(@"ranking-graph");
+                rankingGraphSprite.Texture = graphTex;
+                rankingGraphSprite.Size = graphTex?.DisplaySize ?? Vector2.Zero;
 
                 perfectBadgeContainer.Clear();
                 var perfectAnim = skinManager.GetClassicAnimation(@"ranking-perfect");
@@ -458,7 +460,9 @@ namespace osu.Game.Screens.Ranking
 
             var rankTex = hudSkin.GetTexture(rankName);
             gradeSprite.Texture = rankTex;
+            gradeSprite.Size = rankTex?.DisplaySize ?? Vector2.Zero;
             gradePulseSprite.Texture = rankTex;
+            gradePulseSprite.Size = rankTex?.DisplaySize ?? Vector2.Zero;
 
             gradeSprite.FinishTransforms();
             gradePulseSprite.FinishTransforms();
@@ -605,7 +609,10 @@ namespace osu.Game.Screens.Ranking
                 clickSample = skinManager.GetClassicSample(@"menuhit");
                 var tex = skinManager.GetClassicTexture(textureName);
                 if (sprite != null && tex != null)
+                {
                     sprite.Texture = tex;
+                    sprite.Size = tex.DisplaySize;
+                }
             }
 
             protected override bool OnHover(HoverEvent e)

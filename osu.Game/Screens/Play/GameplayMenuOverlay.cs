@@ -382,6 +382,7 @@ namespace osu.Game.Screens.Play
                 {
                     currentSkin = skinManager.CurrentSkin.GetBoundCopy();
                     currentSkin.BindValueChanged(_ => updateSkinAndLayout(), true);
+                    skinManager.SourceChanged += onSkinSourceChanged;
                 }
                 else
                 {
@@ -389,6 +390,16 @@ namespace osu.Game.Screens.Play
                 }
 
                 themeBindable?.BindValueChanged(_ => updateSkinAndLayout());
+            }
+
+            private void onSkinSourceChanged() => Scheduler.AddOnce(updateSkinAndLayout);
+
+            protected override void Dispose(bool isDisposing)
+            {
+                base.Dispose(isDisposing);
+
+                if (skinManager != null)
+                    skinManager.SourceChanged -= onSkinSourceChanged;
             }
 
             private void updateSkinAndLayout()
@@ -403,8 +414,11 @@ namespace osu.Game.Screens.Play
                     : null;
 
                 stableSprite.Texture = buttonTex;
+                stableSprite.Size = buttonTex?.DisplaySize ?? Vector2.Zero;
                 leftArrow.Texture = arrowTex;
+                leftArrow.Size = arrowTex?.DisplaySize ?? Vector2.Zero;
                 rightArrow.Texture = arrowTex;
+                rightArrow.Size = arrowTex?.DisplaySize ?? Vector2.Zero;
 
                 bool isStable = (themeBindable?.Value.IsThemed() ?? false) && buttonTex != null;
                 if (isStable)
@@ -508,6 +522,7 @@ namespace osu.Game.Screens.Play
             {
                 currentSkin = skinManager.CurrentSkin.GetBoundCopy();
                 currentSkin.BindValueChanged(_ => updateStableOverlay(), true);
+                skinManager.SourceChanged += onSkinSourceChanged;
             }
             else
             {
@@ -516,6 +531,16 @@ namespace osu.Game.Screens.Play
 
             // Schedule required because host.IsActive doesn't seem to always run on the update thread.
             windowActive.BindValueChanged(_ => Schedule(() => pauseLoop.VolumeTo(targetVolume, 1000, Easing.Out)));
+        }
+
+        private void onSkinSourceChanged() => Scheduler.AddOnce(updateStableOverlay);
+
+        protected override void Dispose(bool isDisposing)
+        {
+            base.Dispose(isDisposing);
+
+            if (skinManager != null)
+                skinManager.SourceChanged -= onSkinSourceChanged;
         }
 
         private void updateStableOverlay()

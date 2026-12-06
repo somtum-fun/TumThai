@@ -82,6 +82,7 @@ namespace osu.Game.Screens.Play
         private Bindable<bool> configLeaderboardVisibility;
         private Bindable<InterfaceTheme> interfaceTheme;
         private IBindable<Skin> currentSkin;
+        private SkinManager skinManager;
         private FillFlowContainer stableModsContainer;
 
         private readonly BindableBool replayLoaded = new BindableBool();
@@ -213,10 +214,12 @@ namespace osu.Game.Screens.Play
             configLeaderboardVisibility = config.GetBindable<bool>(OsuSetting.GameplayLeaderboard);
             interfaceTheme = config.GetBindable<InterfaceTheme>(OsuSetting.InterfaceTheme);
 
+            this.skinManager = skinManager;
             if (skinManager != null)
             {
                 currentSkin = skinManager.CurrentSkin.GetBoundCopy();
                 currentSkin.BindValueChanged(_ => rebuildStableMods(skinManager), true);
+                skinManager.SourceChanged += onSkinSourceChanged;
             }
 
             interfaceTheme.BindValueChanged(t =>
@@ -245,6 +248,16 @@ namespace osu.Game.Screens.Play
 
         public override void Hide() =>
             throw new InvalidOperationException($"{nameof(HUDOverlay)} should not be hidden as it will remove the ability of a user to quit. Use {nameof(ShowHud)} instead.");
+
+        private void onSkinSourceChanged() => Scheduler.AddOnce(() => rebuildStableMods(skinManager));
+
+        protected override void Dispose(bool isDisposing)
+        {
+            base.Dispose(isDisposing);
+
+            if (skinManager != null)
+                skinManager.SourceChanged -= onSkinSourceChanged;
+        }
 
         private void rebuildStableMods(SkinManager skinManager)
         {

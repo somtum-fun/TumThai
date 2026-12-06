@@ -164,6 +164,17 @@ namespace osu.Game.Graphics.UserInterface
 
             currentSkin = skinManager.CurrentSkin.GetBoundCopy();
             currentSkin.BindValueChanged(_ => updateSkin(), true);
+            skinManager.SourceChanged += onSkinSourceChanged;
+        }
+
+        private void onSkinSourceChanged() => Scheduler.AddOnce(updateSkin);
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (skinManager != null)
+                skinManager.SourceChanged -= onSkinSourceChanged;
+
+            base.Dispose(isDisposing);
         }
 
         private void updateSkin()
@@ -206,9 +217,36 @@ namespace osu.Game.Graphics.UserInterface
                 var layerTex = skinManager.GetClassicTexture(@"back-button-layer");
                 if (layerTex != null)
                 {
-                    if (layerLeft is Sprite sLeft) sLeft.Texture = layerTex;
-                    if (layerRight is Sprite sRight) sRight.Texture = layerTex;
+                    if (layerLeft is Sprite sLeft)
+                    {
+                        sLeft.Texture = layerTex;
+                        sLeft.Size = layerTex.DisplaySize;
+                    }
+                    if (layerRight is Sprite sRight)
+                    {
+                        sRight.Texture = layerTex;
+                        sRight.Size = layerTex.DisplaySize;
+                    }
                 }
+            }
+
+            if (!IsHovered)
+            {
+                customMenuBackAdditiveContainer.ClearTransforms();
+                customMenuBackAdditiveContainer.Alpha = 0f;
+
+                layerLeft.ClearTransforms();
+                layerLeft.Colour = idle_colour;
+                layerLeft.X = 35.2f;
+
+                layerRight.ClearTransforms();
+                layerRight.X = 96f;
+
+                arrowIcon.ClearTransforms();
+                arrowIcon.X = 14.67f;
+
+                backText.ClearTransforms();
+                backText.X = 60.5f;
             }
         }
 

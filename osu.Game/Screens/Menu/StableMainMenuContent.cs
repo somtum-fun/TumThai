@@ -349,20 +349,26 @@ namespace osu.Game.Screens.Menu
             updateMenuState(buttonSystem.State);
 
             currentSkin = skinManager.CurrentSkin.GetBoundCopy();
-            currentSkin.BindValueChanged(_ =>
+            currentSkin.BindValueChanged(_ => updateSkin(), true);
+            skinManager.SourceChanged += onSkinSourceChanged;
+        }
+
+        private void onSkinSourceChanged() => Scheduler.AddOnce(updateSkin);
+
+        private void updateSkin()
+        {
+            var npTex = skinManager.GetClassicTexture(@"menu-np");
+            npSprite.Texture = npTex;
+            npSprite.Size = npTex?.DisplaySize ?? Vector2.Zero;
+            npSprite.Alpha = npTex != null ? 1 : 0;
+
+            osuDirectTab.UpdateSkin(skinManager);
+
+            foreach (var stack in new[] { topLevelStack, playLevelStack, editLevelStack })
             {
-                var npTex = skinManager.GetClassicTexture(@"menu-np");
-                npSprite.Texture = npTex;
-                npSprite.Alpha = npTex != null ? 1 : 0;
-
-                osuDirectTab.UpdateSkin(skinManager);
-
-                foreach (var stack in new[] { topLevelStack, playLevelStack, editLevelStack })
-                {
-                    foreach (var btn in stack.Children.OfType<StableMenuPillButton>())
-                        btn.UpdateSkin(skinManager);
-                }
-            }, true);
+                foreach (var btn in stack.Children.OfType<StableMenuPillButton>())
+                    btn.UpdateSkin(skinManager);
+            }
         }
 
         private void updateMenuState(ButtonSystemState state)
@@ -426,6 +432,9 @@ namespace osu.Game.Screens.Menu
 
         protected override void Dispose(bool isDisposing)
         {
+            if (skinManager != null)
+                skinManager.SourceChanged -= onSkinSourceChanged;
+
             base.Dispose(isDisposing);
             buttonSystem.StateChanged -= updateMenuState;
         }
@@ -674,7 +683,10 @@ namespace osu.Game.Screens.Menu
 
                 Size = normalTex?.DisplaySize ?? new Vector2(360, 66);
                 normalSprite.Texture = normalTex;
-                overSprite.Texture = overTex ?? normalTex;
+                normalSprite.Size = normalTex?.DisplaySize ?? Vector2.Zero;
+                var activeOverTex = overTex ?? normalTex;
+                overSprite.Texture = activeOverTex;
+                overSprite.Size = activeOverTex?.DisplaySize ?? Vector2.Zero;
                 skinContainer.Alpha = hasSkin ? 1 : 0;
                 fallbackContainer.Alpha = hasSkin ? 0 : 1;
             }
@@ -877,7 +889,10 @@ namespace osu.Game.Screens.Menu
                 idleOffsetX = hasSkin ? 8f : 12f;
                 Size = nTex?.DisplaySize ?? new Vector2(115, 96);
                 normalSprite.Texture = nTex;
-                overSprite.Texture = oTex ?? nTex;
+                normalSprite.Size = nTex?.DisplaySize ?? Vector2.Zero;
+                var activeOverTex = oTex ?? nTex;
+                overSprite.Texture = activeOverTex;
+                overSprite.Size = activeOverTex?.DisplaySize ?? Vector2.Zero;
                 skinLayer.Alpha = hasSkin ? 1 : 0;
                 fallbackLayer.Alpha = hasSkin ? 0 : 1;
 

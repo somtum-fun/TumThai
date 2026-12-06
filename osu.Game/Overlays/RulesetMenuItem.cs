@@ -12,11 +12,12 @@ namespace osu.Game.Overlays
         public RulesetMenuItem(OverlayRulesetSelector overlayRulesetSelector, RulesetInfo rulesetInfo, Action action)
             : base(rulesetInfo.Name, MenuItemType.Standard, state =>
             {
-                overlayRulesetSelector.Current.Value = state ? rulesetInfo : rulesetInfo.CreateNormalRuleset();
+                if (!overlayRulesetSelector.Current.Disabled)
+                    overlayRulesetSelector.Current.Value = state ? rulesetInfo : rulesetInfo.CreateNormalRuleset();
                 action?.Invoke();
             })
         {
-            State.Value = overlayRulesetSelector.Current.Value.Equals(rulesetInfo);
+            State.Value = overlayRulesetSelector.Current.Value?.Equals(rulesetInfo) == true;
         }
     }
 }

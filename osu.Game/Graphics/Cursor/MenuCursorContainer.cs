@@ -53,6 +53,7 @@ namespace osu.Game.Graphics.Cursor
                 if (stableTrail != null)
                     stableTrail.Apply(texture, disjoint, centre, rotate);
             };
+            activeCursor.StableTrailCleared += () => stableTrail?.ClearTrail();
             return activeCursor;
         }
 
@@ -348,7 +349,10 @@ namespace osu.Game.Graphics.Cursor
                     },
                     stableCursor = new Container
                     {
-                        AutoSizeAxes = Axes.Both,
+                        Size = Vector2.Zero,
+                        Anchor = Anchor.TopLeft,
+                        Origin = Anchor.TopLeft,
+                        BypassAutoSizeAxes = Axes.Both,
                         Alpha = 0,
                         Children = new Drawable[]
                         {
@@ -373,10 +377,21 @@ namespace osu.Game.Graphics.Cursor
                 {
                     currentSkin = skinManager.CurrentSkin.GetBoundCopy();
                     currentSkin.BindValueChanged(_ => updateStableCursor());
+                    skinManager.SourceChanged += onSkinSourceChanged;
                 }
 
                 ForceLazerCursor.BindValueChanged(_ => updateStableCursor());
                 interfaceTheme.BindValueChanged(_ => updateStableCursor(), true);
+            }
+
+            private void onSkinSourceChanged() => Scheduler.AddOnce(updateStableCursor);
+
+            protected override void Dispose(bool isDisposing)
+            {
+                base.Dispose(isDisposing);
+
+                if (skinManager != null)
+                    skinManager.SourceChanged -= onSkinSourceChanged;
             }
 
             /// <summary>
@@ -399,6 +414,11 @@ namespace osu.Game.Graphics.Cursor
             /// </summary>
             public event Action<Texture?, bool, bool, bool>? StableTrailChanged;
 
+            /// <summary>
+            /// Raised whenever the stable cursor exits into the lazer cursor so any lingering trail parts can be cleared.
+            /// </summary>
+            public event Action? StableTrailCleared;
+
             private bool expand = true;
 
             private static bool skinFlag(Skin? skin, string key, bool fallback)
@@ -415,28 +435,32 @@ namespace osu.Game.Graphics.Cursor
                 {
                     stableCursor.Alpha = 0;
                     cursorContainer.Alpha = 1;
+                    StableTrailCleared?.Invoke();
                     return;
                 }
 
                 // As gameplay: the cursor and its middle come from the same skin, the first that has a cursor (the player's,
                 // else osu!stable's default). A skin with a cursor but no cursormiddle shows none (and a disjoint trail).
                 Skin? userSkin = skinManager.CurrentSkin.Value;
-                ISkin provider = userSkin is LegacySkin && userSkin != skinManager.DefaultClassicSkin && userSkin.GetTexture(@"cursor") != null
+                ISkin provider = userSkin is LegacySkin && userSkin != skinManager.DefaultClassicSkin && userSkin.GetTexture(@"cursor", WrapMode.ClampToEdge, WrapMode.ClampToEdge) != null
                     ? userSkin
                     : skinManager.DefaultClassicSkin;
 
-                var cursorTexture = provider.GetTexture(@"cursor");
+                var cursorTexture = provider.GetTexture(@"cursor", WrapMode.ClampToEdge, WrapMode.ClampToEdge);
 
                 if (cursorTexture == null)
                 {
                     stableCursor.Alpha = 0;
                     cursorContainer.Alpha = 1;
+                    StableTrailCleared?.Invoke();
                     return;
                 }
 
-                var middleTexture = provider.GetTexture(@"cursormiddle");
+                var middleTexture = provider.GetTexture(@"cursormiddle", WrapMode.ClampToEdge, WrapMode.ClampToEdge);
                 stableCursorSprite.Texture = cursorTexture;
+                stableCursorSprite.Size = cursorTexture.DisplaySize;
                 stableCursorMiddleSprite.Texture = middleTexture;
+                stableCursorMiddleSprite.Size = middleTexture?.DisplaySize ?? Vector2.Zero;
                 stableCursorMiddleSprite.Alpha = middleTexture != null ? 1 : 0;
 
                 Skin? configSkin = provider as Skin;

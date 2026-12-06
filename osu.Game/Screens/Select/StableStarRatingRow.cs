@@ -105,6 +105,9 @@ namespace osu.Game.Screens.Select
                 fgStars[i].Position = pos;
                 bgStars[i].Texture = starTex;
                 fgStars[i].Texture = starTex;
+                Vector2 starSize = starTex?.DisplaySize ?? Vector2.Zero;
+                bgStars[i].Size = starSize;
+                fgStars[i].Size = starSize;
             }
         }
 
@@ -113,11 +116,27 @@ namespace osu.Game.Screens.Select
             base.LoadComplete();
 
             currentSkin = skinManager.CurrentSkin.GetBoundCopy();
-            currentSkin.BindValueChanged(_ =>
-            {
-                applyTexture(skinManager.GetClassicTexture(@"star"));
-                updateStars();
-            });
+            currentSkin.BindValueChanged(_ => RefreshSkin(), true);
+            skinManager.SourceChanged += onSkinSourceChanged;
+        }
+
+        private void onSkinSourceChanged() => Scheduler.AddOnce(RefreshSkin);
+
+        public void RefreshSkin()
+        {
+            if (bgStars[0] == null)
+                return;
+
+            applyTexture(skinManager.GetClassicTexture(@"star"));
+            updateStars();
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (skinManager != null)
+                skinManager.SourceChanged -= onSkinSourceChanged;
+
+            base.Dispose(isDisposing);
         }
 
         private void updateStars()
