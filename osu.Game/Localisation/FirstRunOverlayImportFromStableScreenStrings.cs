@@ -15,24 +15,24 @@ namespace osu.Game.Localisation
         public static LocalisableString Header => new TranslatableString(getKey(@"header"), @"Import");
 
         /// <summary>
-        /// "If you have an installation of a previous TumThai version, you can choose to migrate your existing content. Note that this will not affect your existing installation&#39;s files in any way."
+        /// "If you have an osu!(stable) or Somtum Client installation, you can choose to migrate your existing content. Note that this will not affect your existing installation&#39;s files in any way."
         /// </summary>
-        public static LocalisableString Description => new TranslatableString(getKey(@"tumthai_description"), @"If you have an installation of a previous TumThai version, you can choose to migrate your existing content. Note that this will not affect your existing installation's files in any way.");
+        public static LocalisableString Description => new TranslatableString(getKey(@"tumthai_description"), @"If you have an osu!(stable) or Somtum Client installation, you can choose to migrate your existing content. Note that this will not affect your existing installation's files in any way.");
 
         /// <summary>
-        /// "previous TumThai install"
+        /// "osu!(stable) or Somtum Client install"
         /// </summary>
-        public static LocalisableString LocateDirectoryLabel => new TranslatableString(getKey(@"tumthai_locate_directory_label"), @"previous TumThai install");
+        public static LocalisableString LocateDirectoryLabel => new TranslatableString(getKey(@"tumthai_locate_directory_label"), @"osu!(stable) or Somtum Client install");
 
         /// <summary>
-        /// "Click to locate a previous TumThai install"
+        /// "Click to locate your osu!(stable) or Somtum Client install"
         /// </summary>
-        public static LocalisableString LocateDirectoryPlaceholder => new TranslatableString(getKey(@"tumthai_locate_directory_placeholder"), @"Click to locate a previous TumThai install");
+        public static LocalisableString LocateDirectoryPlaceholder => new TranslatableString(getKey(@"tumthai_locate_directory_placeholder"), @"Click to locate your osu!(stable) or Somtum Client install");
 
         /// <summary>
-        /// "Import content from previous version"
+        /// "Import content from osu!(stable) / Somtum Client"
         /// </summary>
-        public static LocalisableString ImportButton => new TranslatableString(getKey(@"import_button"), @"Import content from previous version");
+        public static LocalisableString ImportButton => new TranslatableString(getKey(@"tumthai_import_button"), @"Import content from osu!(stable) / Somtum Client");
 
         /// <summary>
         /// "Your import will continue in the background. Check on its progress in the notifications sidebar!"
@@ -60,14 +60,14 @@ namespace osu.Game.Localisation
         public static LocalisableString LightweightLinkingNotSupported => new TranslatableString(getKey(@"lightweight_linking_not_supported"), @"Lightweight linking of files is not supported on your operating system yet, so a copy of all files will be made during import.");
 
         /// <summary>
-        /// "A second copy of all files will be made during import. To avoid this, please make sure the TumThai data folder is on the same drive as your previous TumThai install (and the file system is NTFS)."
+        /// "A second copy of all files will be made during import. To avoid this, please make sure the TumThai data folder is on the same drive as your osu!(stable) or Somtum Client install (and the file system is NTFS)."
         /// </summary>
-        public static LocalisableString SecondCopyWillBeMadeWindows => new TranslatableString(getKey(@"tumthai_second_copy_will_be_made_windows"), @"A second copy of all files will be made during import. To avoid this, please make sure the TumThai data folder is on the same drive as your previous TumThai install (and the file system is NTFS).");
+        public static LocalisableString SecondCopyWillBeMadeWindows => new TranslatableString(getKey(@"tumthai_second_copy_will_be_made_windows"), @"A second copy of all files will be made during import. To avoid this, please make sure the TumThai data folder is on the same drive as your osu!(stable) or Somtum Client install (and the file system is NTFS).");
 
         /// <summary>
-        /// "A second copy of all files will be made during import. To avoid this, please make sure the TumThai data folder is on the same drive as your previous TumThai install (and the file system supports hard links)."
+        /// "A second copy of all files will be made during import. To avoid this, please make sure the TumThai data folder is on the same drive as your osu!(stable) or Somtum Client install (and the file system supports hard links)."
         /// </summary>
-        public static LocalisableString SecondCopyWillBeMadeOtherPlatforms => new TranslatableString(getKey(@"tumthai_second_copy_will_be_made_other_platforms"), @"A second copy of all files will be made during import. To avoid this, please make sure the TumThai data folder is on the same drive as your previous TumThai install (and the file system supports hard links).");
+        public static LocalisableString SecondCopyWillBeMadeOtherPlatforms => new TranslatableString(getKey(@"tumthai_second_copy_will_be_made_other_platforms"), @"A second copy of all files will be made during import. To avoid this, please make sure the TumThai data folder is on the same drive as your osu!(stable) or Somtum Client install (and the file system supports hard links).");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

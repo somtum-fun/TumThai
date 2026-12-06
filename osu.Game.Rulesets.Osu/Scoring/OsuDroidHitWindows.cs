@@ -35,15 +35,15 @@ namespace osu.Game.Rulesets.Osu.Scoring
         {
             if (precise)
             {
-                great = 55 + 6 * (5 - difficulty);
-                ok = 120 + 8 * (5 - difficulty);
-                meh = 180 + 10 * (5 - difficulty);
+                great = Math.Max(1.0, 55 + 6 * (5 - difficulty));
+                ok = Math.Max(1.0, 120 + 8 * (5 - difficulty));
+                meh = Math.Max(1.0, 180 + 10 * (5 - difficulty));
             }
             else
             {
-                great = 75 + 5 * (5 - difficulty);
-                ok = 150 + 10 * (5 - difficulty);
-                meh = 250 + 10 * (5 - difficulty);
+                great = Math.Max(1.0, 75 + 5 * (5 - difficulty));
+                ok = Math.Max(1.0, 150 + 10 * (5 - difficulty));
+                meh = Math.Max(1.0, 250 + 10 * (5 - difficulty));
             }
         }
 
