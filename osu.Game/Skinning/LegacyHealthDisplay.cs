@@ -124,12 +124,17 @@ namespace osu.Game.Skinning
             {
                 base.Update();
 
-                if (Current.Value < 0.2f)
-                    Main.Texture = superDangerTexture;
-                else if (Current.Value < epic_cutoff)
-                    Main.Texture = dangerTexture;
-                else
-                    Main.Texture = normalTexture;
+                var targetTexture = Current.Value < 0.2f
+                    ? superDangerTexture
+                    : Current.Value < epic_cutoff
+                        ? dangerTexture
+                        : normalTexture;
+
+                if (Main.Texture != targetTexture)
+                {
+                    Main.Texture = targetTexture;
+                    Main.Size = targetTexture?.DisplaySize ?? Vector2.Zero;
+                }
             }
         }
 

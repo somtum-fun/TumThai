@@ -355,6 +355,7 @@ namespace osu.Game.Screens.Select
             starCounter.Alpha = isStable ? 0 : 1;
             stableStars.Alpha = isStable ? 1 : 0;
             stableStars.ActiveWhiteCard = isSelectedStable;
+            stableStars.RefreshSkin();
         }
 
         protected override void PrepareForUse()

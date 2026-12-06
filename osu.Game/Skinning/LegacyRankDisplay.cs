@@ -92,6 +92,7 @@ namespace osu.Game.Skinning
             var texture = source.GetTexture($"ranking-{rank}-small");
 
             rankDisplay.Texture = texture;
+            rankDisplay.Size = texture?.DisplaySize ?? Vector2.Zero;
 
             if (texture != null && displayedRank != null)
             {

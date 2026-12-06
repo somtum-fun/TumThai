@@ -18,17 +18,19 @@ using osuTK;
 namespace osu.Game.Skinning
 {
     /// <summary>
-    /// TumThai: osu!stable-style combo burst sprites sliding in from alternating edges at combo milestones.
+    /// TumThai: osu!stable-style combo burst sprites sliding in from screen edges at combo milestones.
     /// </summary>
     public partial class LegacyComboBurst : SkinReloadableDrawable
     {
-        private readonly List<(Texture Texture, ISample? Sample)> frames = new List<(Texture, ISample?)>();
+        private readonly List<Texture> frames = new List<Texture>();
+        private readonly List<int> customSoundMilestones = new List<int>();
 
         private readonly IBindable<int> combo = new BindableInt();
 
+        private ISample? defaultSample;
         private bool comboBurstRandom;
         private int nextFrameIndex;
-        private bool nextRightSide;
+        private int burstSampleNumber;
 
         [Resolved]
         private ScoreProcessor scoreProcessor { get; set; } = null!;
@@ -67,13 +69,24 @@ namespace osu.Game.Skinning
             base.SkinChanged(skin);
 
             frames.Clear();
+            customSoundMilestones.Clear();
             ClearInternal();
             nextFrameIndex = 0;
+            burstSampleNumber = 0;
 
-            comboBurstRandom = skin.GetConfig<string, bool>(@"ComboBurstRandom")?.Value == true;
-            bool customSounds = skin.GetConfig<string, bool>(@"CustomComboBurstSounds")?.Value == true;
+            comboBurstRandom = skin.GetConfig<SkinConfiguration.LegacySetting, bool>(SkinConfiguration.LegacySetting.ComboBurstRandom)?.Value == true;
 
-            ISample? defaultSample = skin.GetSample(new SampleInfo(@"Gameplay/comboburst"));
+            string? customSoundsRaw = skin.GetConfig<SkinConfiguration.LegacySetting, string>(SkinConfiguration.LegacySetting.CustomComboBurstSounds)?.Value;
+            if (!string.IsNullOrWhiteSpace(customSoundsRaw))
+            {
+                foreach (string part in customSoundsRaw.Split(','))
+                {
+                    if (int.TryParse(part.Trim(), out int milestone) && milestone > 0)
+                        customSoundMilestones.Add(milestone);
+                }
+            }
+
+            defaultSample = skin.GetSample(new SampleInfo(@"Gameplay/comboburst"));
 
             string? rulesetPrefix = ruleset.Value.ShortName switch
             {
@@ -82,12 +95,12 @@ namespace osu.Game.Skinning
                 _ => null,
             };
 
-            bool provided = rulesetPrefix != null && tryLoadFrames(skin, rulesetPrefix, customSounds, defaultSample);
+            bool provided = rulesetPrefix != null && tryLoadFrames(skin, rulesetPrefix);
             if (!provided)
-                tryLoadFrames(skin, @"comboburst", customSounds, defaultSample);
+                tryLoadFrames(skin, @"comboburst");
         }
 
-        private bool tryLoadFrames(ISkinSource skin, string prefix, bool customSounds, ISample? defaultSample)
+        private bool tryLoadFrames(ISkinSource skin, string prefix)
         {
             var numberedZero = skin.GetTexture($"{prefix}-0");
             if (numberedZero != null)
@@ -98,13 +111,7 @@ namespace osu.Game.Skinning
                 while (tex != null)
                 {
                     if (!isBlankTexture(tex))
-                    {
-                        ISample? sample = customSounds
-                            ? (skin.GetSample(new SampleInfo($"Gameplay/comboburst-{index}")) ?? defaultSample)
-                            : defaultSample;
-
-                        frames.Add((tex, sample));
-                    }
+                        frames.Add(tex);
 
                     index++;
                     tex = skin.GetTexture($"{prefix}-{index}");
@@ -117,13 +124,7 @@ namespace osu.Game.Skinning
             if (unnumbered != null)
             {
                 if (!isBlankTexture(unnumbered))
-                {
-                    ISample? sample = customSounds
-                        ? (skin.GetSample(new SampleInfo(@"Gameplay/comboburst-0")) ?? defaultSample)
-                        : defaultSample;
-
-                    frames.Add((unnumbered, sample));
-                }
+                    frames.Add(unnumbered);
 
                 return true;
             }
@@ -138,20 +139,47 @@ namespace osu.Game.Skinning
             if (gameplayClock.IsRewinding || change.NewValue == 0)
             {
                 nextFrameIndex = 0;
-                nextRightSide = false;
+                burstSampleNumber = 0;
                 return;
             }
 
             if (change.NewValue <= change.OldValue)
                 return;
 
-            int value = change.NewValue;
-            if (value != 30 && value != 60 && (value < 100 || value % 50 != 0))
-                return;
-
             FlushPendingSkinChanges();
 
-            if (frames.Count == 0)
+            int value = change.NewValue;
+            bool isStandardMilestone = value == 30 || value == 60 || (value >= 100 && value % 50 == 0);
+
+            if (samplePlaybackDisabler?.SamplePlaybackDisabled.Value != true)
+            {
+                if (customSoundMilestones.Count > 0)
+                {
+                    int idx = customSoundMilestones.IndexOf(value);
+                    if (idx >= 0)
+                        (CurrentSkin.GetSample(new SampleInfo($"Gameplay/comboburst-{idx}")) ?? defaultSample)?.Play();
+                }
+                else if (isStandardMilestone)
+                {
+                    ISample? sample = CurrentSkin.GetSample(new SampleInfo($"Gameplay/comboburst-{burstSampleNumber}"));
+                    if (sample != null)
+                    {
+                        burstSampleNumber++;
+                        sample.Play();
+                    }
+                    else if (burstSampleNumber > 0)
+                    {
+                        (CurrentSkin.GetSample(new SampleInfo(@"Gameplay/comboburst-0")) ?? defaultSample)?.Play();
+                        burstSampleNumber = 1;
+                    }
+                    else
+                    {
+                        defaultSample?.Play();
+                    }
+                }
+            }
+
+            if (!isStandardMilestone || frames.Count == 0)
                 return;
 
             int index;
@@ -163,10 +191,8 @@ namespace osu.Game.Skinning
                 nextFrameIndex = (nextFrameIndex + 1) % frames.Count;
             }
 
-            var (texture, sample) = frames[index];
-
-            bool rightSide = nextRightSide;
-            nextRightSide = !nextRightSide;
+            var texture = frames[index];
+            bool rightSide = RNG.NextDouble() > 0.5;
 
             var sprite = new Sprite
             {
@@ -174,20 +200,14 @@ namespace osu.Game.Skinning
                 Anchor = rightSide ? Anchor.BottomRight : Anchor.BottomLeft,
                 Origin = Anchor.BottomLeft,
                 Scale = rightSide ? new Vector2(-1, 1) : Vector2.One,
+                X = rightSide ? texture.DisplayWidth : -texture.DisplayWidth,
                 Alpha = 1,
             };
 
-            sprite.X = rightSide ? sprite.DrawWidth : -sprite.DrawWidth;
-
             AddInternal(sprite);
 
-            sprite.MoveToX(0, 700, Easing.OutQuint)
-                  .Then()
-                  .FadeOut(400)
-                  .Expire();
-
-            if (samplePlaybackDisabler?.SamplePlaybackDisabled.Value != true)
-                sample?.Play();
+            sprite.MoveToX(0, 700, Easing.Out);
+            sprite.Delay(200).FadeOut(1000, Easing.In).Expire();
         }
     }
 }

@@ -158,6 +158,11 @@ namespace osu.Game.Screens.Play
         /// </summary>
         public readonly IBindable<bool> IsBreakTime = new BindableBool();
 
+        /// <summary>
+        /// Whether a replay (or autoplay) is currently driving this player.
+        /// </summary>
+        public readonly IBindable<bool> HasReplayLoaded = new BindableBool();
+
         private BreakTracker breakTracker;
 
         protected SkipOverlay SkipIntroOverlay { get; private set; }
@@ -274,6 +279,7 @@ namespace osu.Game.Screens.Play
                 gameActive.BindTo(game.IsActive);
 
             DrawableRuleset = ruleset.CreateDrawableRulesetWith(playableBeatmap, gameplayMods);
+            ((BindableBool)HasReplayLoaded).BindTo(DrawableRuleset.HasReplayLoaded);
             dependencies.CacheAs(DrawableRuleset);
 
             if (DrawableRuleset is IDrawableScrollingRuleset scrollingRuleset)

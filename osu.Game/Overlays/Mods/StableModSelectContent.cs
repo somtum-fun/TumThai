@@ -539,11 +539,14 @@ namespace osu.Game.Overlays.Mods
 
                 string? texName = GetStableModTextureName(displayedMod.Acronym);
                 var tex = texName != null ? skinManager.GetClassicTexture(texName) : null;
-                lightingGlow.Texture = skinManager.GetClassicTexture(@"lighting");
+                var lightingTex = skinManager.GetClassicTexture(@"lighting");
+                lightingGlow.Texture = lightingTex;
+                lightingGlow.Size = lightingTex?.DisplaySize ?? Vector2.Zero;
 
                 if (tex != null)
                 {
                     stableModSprite.Texture = tex;
+                    stableModSprite.Size = tex.DisplaySize;
                     stableModSprite.Alpha = 1f;
                     if (fallbackModIcon != null)
                         fallbackModIcon.Alpha = 0f;
