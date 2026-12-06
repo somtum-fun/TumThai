@@ -34,7 +34,7 @@ Switch any time in **Settings → General → Updates** or on the TumThai page o
 - **Relax and Autopilot**: pp worked out like osu!(stable)'s and Akatsuki's, their own leaderboards (ordered by pp), profiles and rankings, and spectating.
 - **Custom rulesets** from [rulesets.info](https://rulesets.info), installed from Settings, with somtum.fun's leaderboards and rankings.
 - **osu!droid**: a ranked touch mode for phones and tablets.
-- **Spectating across clients**: watch osu!(stable) players from TumThai and the other way round.
+- **Spectating across clients**: watch osu!(stable) players from TumThai and the other way round *(spectating osu!(stable) players requires a TomYum-based server such as somtum.fun)*.
 - **Crash reports** go to somtum.fun on their own, so bugs get fixed without you writing anything.
 - **Discord presence** for somtum.fun.
 - **New results screens**: Spotlight and Rev 11 (from community designs) and a Torii-style score ring.
@@ -57,7 +57,7 @@ Get TumThai from [somtum.fun's download page](https://osu.somtum.fun/home/downlo
 | macOS | app zip (`…-osx-arm64.zip` or `…-osx-x64.zip`) |
 | Android | APK (`….apk`) |
 
-On NixOS, the Somtum Launcher starts TumThai inside `steam-run` for you.
+On NixOS, the Somtum Launcher starts TumThai inside `steam-run` for you. On macOS, run `xattr -cr /Applications/TumThai.app` once in Terminal before opening an unsigned zip build; iPhone/iPad builds require sideloading, and Apple platform fixes rely on community bug reports since our dev team doesn't currently have Apple devices on hand.
 
 ## Building from source
 
@@ -77,7 +77,7 @@ git clone -b tumthai-next https://github.com/somtum-fun/tumthai-framework osu-fr
 cd TumThai && dotnet run --project osu.Desktop
 ```
 
-A build from source can point at another compatible server: **Settings → Server → Connection**. Release builds always connect to somtum.fun.
+You can point TumThai at your own TomYum server or another osu!lazer private server in **Settings → Server → Connection → Enable connecting external server (non-somtum.fun)** (`osu.ppy.sh` and `dev.ppy.sh` are always blocked). Note that logging in to other private servers (such as g0v0 or Torii) via TumThai may disable score submission because each private server enforces its own client requirements — check that private server's website for its dedicated client.
 
 **Linux AppImage:** `./build-osu-appimage.sh -o dist` (bundles the .NET runtime, packs with [appimagetool](https://github.com/AppImage/appimagetool)).
 
@@ -108,7 +108,7 @@ Where a change goes:
 - [Velopack](https://github.com/velopack/velopack) (installs and updates) and [discord-rpc-csharp](https://github.com/Lachee/discord-rpc-csharp) (Discord presence).
 
 **somtum.fun**
-- blueskychan, sundeiii and mrrpmeowfurry, and everyone who plays, tests and reports bugs.
+- blueskychan_, sundeiii and lily, and everyone who plays, tests and reports bugs.
 
 ## Licence
 
