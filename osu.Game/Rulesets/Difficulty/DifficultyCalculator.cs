@@ -289,7 +289,14 @@ namespace osu.Game.Rulesets.Difficulty
         /// <param name="beatmap">The <see cref="IBeatmap"/> providing the <see cref="HitObject"/>s to enumerate.</param>
         /// <param name="mods">Mods to create difficulty objects with.</param>
         /// <returns>The enumerated <see cref="DifficultyHitObject"/>s.</returns>
-        protected abstract IEnumerable<DifficultyHitObject> CreateDifficultyHitObjects(IBeatmap beatmap, Mod[] mods);
+        protected virtual IEnumerable<DifficultyHitObject> CreateDifficultyHitObjects(IBeatmap beatmap, Mod[] mods)
+            => CreateDifficultyHitObjects(beatmap, ModUtils.CalculateRateWithMods(mods));
+
+        /// <summary>
+        /// Backwards-compatibility shim for custom rulesets compiled against the 2-parameter <c>(IBeatmap, double)</c> signature.
+        /// </summary>
+        protected virtual IEnumerable<DifficultyHitObject> CreateDifficultyHitObjects(IBeatmap beatmap, double clockRate)
+            => Enumerable.Empty<DifficultyHitObject>();
 
         /// <summary>
         /// Creates the <see cref="Skill"/>s to calculate the difficulty of an <see cref="IBeatmap"/>.
@@ -298,7 +305,14 @@ namespace osu.Game.Rulesets.Difficulty
         /// This may differ from <see cref="Beatmap"/> in the case of timed calculation.</param>
         /// <param name="mods">Mods to calculate difficulty with.</param>
         /// <returns>The <see cref="Skill"/>s.</returns>
-        protected abstract Skill[] CreateSkills(IBeatmap beatmap, Mod[] mods);
+        protected virtual Skill[] CreateSkills(IBeatmap beatmap, Mod[] mods)
+            => CreateSkills(beatmap, mods, ModUtils.CalculateRateWithMods(mods));
+
+        /// <summary>
+        /// Backwards-compatibility shim for custom rulesets compiled against the 3-parameter <c>(IBeatmap, Mod[], double)</c> signature.
+        /// </summary>
+        protected virtual Skill[] CreateSkills(IBeatmap beatmap, Mod[] mods, double clockRate)
+            => Array.Empty<Skill>();
 
         /// <summary>
         /// Used to calculate timed difficulty attributes, where only a subset of hitobjects should be visible at any point in time.

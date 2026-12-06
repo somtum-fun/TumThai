@@ -72,7 +72,7 @@ namespace osu.Game.Rulesets.Scoring
         /// Sets hit windows with values that correspond to a difficulty parameter.
         /// </summary>
         /// <param name="difficulty">The parameter.</param>
-        public abstract void SetDifficulty(double difficulty);
+        public virtual void SetDifficulty(double difficulty) { }
 
         /// <summary>
         /// Retrieves the <see cref="HitResult"/> for a time offset.

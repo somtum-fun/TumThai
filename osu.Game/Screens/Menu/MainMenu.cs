@@ -111,6 +111,7 @@ namespace osu.Game.Screens.Menu
         private FillFlowContainer bottomElementsFlow;
         private SupporterDisplay supporterDisplay;
         private StableMainMenuContent stableMenuContent;
+        private Drawable stableButtonsProxy;
         private Bindable<InterfaceTheme> interfaceTheme;
 
         private Sample reappearSampleSwoosh;
@@ -181,7 +182,7 @@ namespace osu.Game.Screens.Menu
                         }
                     }
                 },
-                (stableMenuContent = new StableMainMenuContent(Buttons)
+                stableButtonsProxy = (stableMenuContent = new StableMainMenuContent(Buttons)
                 {
                     Alpha = 0,
                 }).CreateButtonsProxy(),
@@ -464,6 +465,12 @@ namespace osu.Game.Screens.Menu
                 .FadeOut(500, Easing.OutQuint);
 
             supporterDisplay
+                .FadeOut(500, Easing.OutQuint);
+
+            stableMenuContent
+                .FadeOut(500, Easing.OutQuint);
+
+            stableButtonsProxy
                 .FadeOut(500, Easing.OutQuint);
 
             return base.OnExiting(e);
