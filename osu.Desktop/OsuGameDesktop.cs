@@ -93,6 +93,35 @@ namespace osu.Desktop
             if (checkExists(stableInstallPath))
                 return stableInstallPath;
 
+            // TumThai: also check Somtum Client standalone / launcher installs (following somtum-stable.json osu_dir if set).
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            foreach (string candidate in new[]
+                     {
+                         Path.Combine(localAppData, @"somtum", @"stable40"),
+                         Path.Combine(localAppData, @"somtum", @"cuttingedge"),
+                         Path.Combine(localAppData, @"somtum", @"instances", @"stable"),
+                     })
+            {
+                try
+                {
+                    string resolved = candidate;
+                    string somtumJson = Path.Combine(candidate, @"somtum-stable.json");
+                    if (File.Exists(somtumJson))
+                    {
+                        var doc = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(somtumJson));
+                        string? osuDir = doc[@"osu_dir"]?.ToString();
+                        if (!string.IsNullOrWhiteSpace(osuDir))
+                            resolved = osuDir;
+                    }
+
+                    if (checkExists(resolved))
+                        return resolved;
+                }
+                catch
+                {
+                }
+            }
+
             stableInstallPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".osu");
             if (checkExists(stableInstallPath))
                 return stableInstallPath;

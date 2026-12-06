@@ -72,6 +72,23 @@ namespace osu.Game.Database
                 return false;
             }
 
+            // TumThai: if the user selected a Somtum Client install directory that points osu_dir elsewhere
+            // via somtum-stable.json, follow osu_dir first.
+            try
+            {
+                string somtumJson = Path.Combine(directory.FullName, @"somtum-stable.json");
+                if (File.Exists(somtumJson))
+                {
+                    var doc = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(somtumJson));
+                    string? osuDir = doc[@"osu_dir"]?.ToString();
+                    if (!string.IsNullOrWhiteSpace(osuDir) && Directory.Exists(osuDir))
+                        directory = new DirectoryInfo(osuDir);
+                }
+            }
+            catch
+            {
+            }
+
             // A full stable installation will have a configuration file present.
             // This is the best case scenario, as it may contain a custom beatmap directory we need to traverse to.
             if (directory.GetFiles(@"osu!.*.cfg").Any())
