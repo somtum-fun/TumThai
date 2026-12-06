@@ -44,7 +44,7 @@ namespace osu.Game.Overlays
 
         private readonly Drawable icon;
 
-        public LocalisableString TooltipText => !Value.HasSpecialRuleset() ? Value.Name : string.Empty;
+        public LocalisableString TooltipText => Value != null && !Value.HasSpecialRuleset() ? Value.Name : string.Empty;
 
         private Sample selectSample = null!;
 
@@ -127,11 +127,14 @@ namespace osu.Game.Overlays
 
         public virtual Popover? GetPopover()
         {
-            return Value.HasSpecialRuleset() ? new RulesetsPopover(Value, overlayRulesetSelector) : null;
+            return Value?.HasSpecialRuleset() == true ? new RulesetsPopover(Value, overlayRulesetSelector) : null;
         }
 
-        private static Drawable createSafeIcon(RulesetInfo value)
+        private static Drawable createSafeIcon(RulesetInfo? value)
         {
+            if (value == null)
+                return new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle };
+
             try
             {
                 return value.CreateInstance().CreateIcon();

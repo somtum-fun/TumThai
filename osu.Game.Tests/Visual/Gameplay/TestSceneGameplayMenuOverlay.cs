@@ -443,13 +443,78 @@ namespace osu.Game.Tests.Visual.Gameplay
             });
         }
 
+        [Test]
+        public void TestStableButtonAndArrowDrawSizeUpdatesAcrossSkins()
+        {
+            Live<SkinInfo> skinLarge = null!;
+            Live<SkinInfo> skinSmall = null!;
+
+            AddStep("import differently sized button/arrow skins", () =>
+            {
+                skinLarge = importTestSkin("overlay-size-large", 200, 120, 300, 90, 48, new Rgba32(220, 40, 40, 217));
+                skinSmall = importTestSkin("overlay-size-small", 160, 90, 120, 36, 16, new Rgba32(40, 200, 80, 230));
+            });
+
+            AddStep("set stable theme and large skin", () =>
+            {
+                config.SetValue(OsuSetting.InterfaceTheme, InterfaceTheme.OsuStable);
+                skinManager.CurrentSkinInfo.Value = skinLarge;
+            });
+
+            showOverlay();
+            AddStep("select first button", () => InputManager.Key(Key.Down));
+
+            AddUntilStep("large skin button and arrow DrawSize match 300x90 and 48x48", () =>
+            {
+                var btn = getButton(0);
+                var buttonSprite = getButtonStableSprite(btn);
+                var leftArrow = btn.ChildrenOfType<Sprite>().First(s => s is not Box && s.Anchor == Anchor.CentreLeft);
+                var rightArrow = btn.ChildrenOfType<Sprite>().First(s => s is not Box && s.Anchor == Anchor.CentreRight);
+
+                return Precision.AlmostEquals(buttonSprite.DrawSize, new Vector2(300, 90))
+                       && Precision.AlmostEquals(leftArrow.DrawSize, new Vector2(48, 48))
+                       && Precision.AlmostEquals(rightArrow.DrawSize, new Vector2(48, 48));
+            });
+
+            AddStep("switch live to small skin", () => skinManager.CurrentSkinInfo.Value = skinSmall);
+
+            AddUntilStep("small skin button and arrow DrawSize shrink to 120x36 and 16x16", () =>
+            {
+                var btn = getButton(0);
+                var buttonSprite = getButtonStableSprite(btn);
+                var leftArrow = btn.ChildrenOfType<Sprite>().First(s => s is not Box && s.Anchor == Anchor.CentreLeft);
+                var rightArrow = btn.ChildrenOfType<Sprite>().First(s => s is not Box && s.Anchor == Anchor.CentreRight);
+
+                return Precision.AlmostEquals(buttonSprite.DrawSize, new Vector2(120, 36))
+                       && Precision.AlmostEquals(leftArrow.DrawSize, new Vector2(16, 16))
+                       && Precision.AlmostEquals(rightArrow.DrawSize, new Vector2(16, 16));
+            });
+
+            AddStep("switch live back to large skin", () => skinManager.CurrentSkinInfo.Value = skinLarge);
+
+            AddUntilStep("large skin button and arrow DrawSize restore to 300x90 and 48x48", () =>
+            {
+                var btn = getButton(0);
+                var buttonSprite = getButtonStableSprite(btn);
+                var leftArrow = btn.ChildrenOfType<Sprite>().First(s => s is not Box && s.Anchor == Anchor.CentreLeft);
+                var rightArrow = btn.ChildrenOfType<Sprite>().First(s => s is not Box && s.Anchor == Anchor.CentreRight);
+
+                return Precision.AlmostEquals(buttonSprite.DrawSize, new Vector2(300, 90))
+                       && Precision.AlmostEquals(leftArrow.DrawSize, new Vector2(48, 48))
+                       && Precision.AlmostEquals(rightArrow.DrawSize, new Vector2(48, 48));
+            });
+        }
+
         private static Sprite getOverlaySprite(GameplayMenuOverlay overlay) =>
             overlay.ChildrenOfType<Sprite>().First(s => s is not Box && s.FillMode == FillMode.Fill && s.RelativeSizeAxes == Axes.Both);
 
         private static Sprite getButtonStableSprite(DialogButton button) =>
             button.ChildrenOfType<Sprite>().First(s => s is not Box && s.Anchor == Anchor.Centre);
 
-        private Live<SkinInfo> importTestSkin(string name, int bgWidth, int bgHeight, int arrowSize, Rgba32 colour)
+        private Live<SkinInfo> importTestSkin(string name, int bgWidth, int bgHeight, int arrowSize, Rgba32 colour) =>
+            importTestSkin(name, bgWidth, bgHeight, 100, 40, arrowSize, colour);
+
+        private Live<SkinInfo> importTestSkin(string name, int bgWidth, int bgHeight, int buttonWidth, int buttonHeight, int arrowSize, Rgba32 colour)
         {
             using var ms = new MemoryStream();
             using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
@@ -457,9 +522,9 @@ namespace osu.Game.Tests.Visual.Gameplay
                 writeEntry(zip, "skin.ini", $"[General]\nName: {name}\nAuthor: test\nVersion: 2.5\n");
                 writePngEntry(zip, "pause-overlay.png", bgWidth, bgHeight, colour);
                 writePngEntry(zip, "fail-background.png", bgWidth, bgHeight, colour);
-                writePngEntry(zip, "pause-continue.png", 100, 40, colour);
-                writePngEntry(zip, "pause-retry.png", 100, 40, colour);
-                writePngEntry(zip, "pause-back.png", 100, 40, colour);
+                writePngEntry(zip, "pause-continue.png", buttonWidth, buttonHeight, colour);
+                writePngEntry(zip, "pause-retry.png", buttonWidth, buttonHeight, colour);
+                writePngEntry(zip, "pause-back.png", buttonWidth, buttonHeight, colour);
                 writePngEntry(zip, "arrow-pause.png", arrowSize, arrowSize, colour);
             }
 

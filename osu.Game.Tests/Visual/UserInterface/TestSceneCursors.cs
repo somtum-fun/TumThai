@@ -1,23 +1,31 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions;
 using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Testing;
 using osu.Framework.Utils;
 using osu.Game.Configuration;
+using osu.Game.Database;
 using osu.Game.Graphics.Cursor;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Skinning;
 using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace osu.Game.Tests.Visual.UserInterface
 {
@@ -29,6 +37,9 @@ namespace osu.Game.Tests.Visual.UserInterface
 
         [Resolved]
         private OsuConfigManager config { get; set; } = null!;
+
+        [Resolved]
+        private SkinManager skinManager { get; set; } = null!;
 
         public TestSceneCursors()
         {
@@ -263,6 +274,118 @@ namespace osu.Game.Tests.Visual.UserInterface
                 globalCursorDisplay.MenuCursor.ForceLazerCursor.Value = false;
                 config.SetValue(OsuSetting.InterfaceTheme, InterfaceTheme.TumThai);
             });
+        }
+
+        [Test]
+        public void TestStableCursorLiveSkinSwitchingAndTrailClearing()
+        {
+            Live<SkinInfo> skin125 = null!;
+            Live<SkinInfo> skin55 = null!;
+            Live<SkinInfo> skinMiddle = null!;
+
+            AddStep("import cursor skins", () =>
+            {
+                skin125 = importCursorSkin("cursor-125", ("cursor@2x.png", 250, 250), ("cursortrail.png", 20, 20));
+                skin55 = importCursorSkin("cursor-55", ("cursor.png", 55, 55), ("cursortrail.png", 20, 20));
+                skinMiddle = importCursorSkin("cursor-middle", ("cursor.png", 3, 3), ("cursormiddle@2x.png", 256, 256), ("cursortrail.png", 15, 15));
+            });
+
+            AddStep("enable osu!stable theme and select 125x125 cursor skin", () =>
+            {
+                globalCursorDisplay.MenuCursor.HideCursorOnNonMouseInput = false;
+                globalCursorDisplay.MenuCursor.ForceLazerCursor.Value = false;
+                config.SetValue(OsuSetting.InterfaceTheme, InterfaceTheme.OsuStable);
+                skinManager.CurrentSkinInfo.Value = skin125;
+            });
+
+            AddUntilStep("125x125 cursor active and stableCursor.Size is zero", () =>
+            {
+                var (stableCursor, cursorSprite, middleSprite) = getStableCursorParts();
+                return stableCursor.Alpha > 0
+                       && stableCursor.Size == Vector2.Zero
+                       && Precision.AlmostEquals(cursorSprite.DrawSize, new Vector2(125, 125))
+                       && middleSprite.Alpha == 0;
+            });
+
+            AddStep("switch live to 55x55 cursor skin", () => skinManager.CurrentSkinInfo.Value = skin55);
+            AddUntilStep("55x55 cursor DrawSize updates cleanly", () =>
+            {
+                var (stableCursor, cursorSprite, middleSprite) = getStableCursorParts();
+                return stableCursor.Size == Vector2.Zero
+                       && Precision.AlmostEquals(cursorSprite.DrawSize, new Vector2(55, 55))
+                       && middleSprite.Alpha == 0;
+            });
+
+            AddStep("switch live to 3x3 cursor + 128x128 cursormiddle skin", () => skinManager.CurrentSkinInfo.Value = skinMiddle);
+            AddUntilStep("3x3 cursor and 128x128 cursormiddle DrawSize update cleanly", () =>
+            {
+                var (stableCursor, cursorSprite, middleSprite) = getStableCursorParts();
+                return stableCursor.Size == Vector2.Zero
+                       && Precision.AlmostEquals(cursorSprite.DrawSize, new Vector2(3, 3))
+                       && middleSprite.Alpha == 1
+                       && Precision.AlmostEquals(middleSprite.DrawSize, new Vector2(128, 128));
+            });
+
+            AddStep("switch live to default Triangles skin", () => skinManager.CurrentSkinInfo.Value = TrianglesSkin.CreateInfo().ToLiveUnmanaged());
+            AddUntilStep("default classic cursor DrawSize updates cleanly", () =>
+            {
+                var (stableCursor, cursorSprite, _) = getStableCursorParts();
+                var expectedSize = skinManager.DefaultClassicSkin.GetTexture(@"cursor")!.DisplaySize;
+                return stableCursor.Size == Vector2.Zero
+                       && Precision.AlmostEquals(cursorSprite.DrawSize, expectedSize);
+            });
+
+            AddStep("move mouse to populate stable trail", () =>
+                InputManager.MoveMouseTo(InputManager.ScreenSpaceDrawQuad.TopLeft + new Vector2(40, 40)));
+            AddStep("move mouse across screen for trail parts", () =>
+                InputManager.MoveMouseTo(InputManager.ScreenSpaceDrawQuad.TopLeft + new Vector2(300, 260)));
+            AddUntilStep("stable trail has active parts", () =>
+                globalCursorDisplay.MenuCursor.ChildrenOfType<StableMenuCursorTrail>().Single().HasActiveTrailParts);
+
+            AddStep("enable ForceLazerCursor", () => globalCursorDisplay.MenuCursor.ForceLazerCursor.Value = true);
+            AddUntilStep("ForceLazerCursor hides stable cursor and clears stableTrail", () =>
+            {
+                var cursor = (MenuCursorContainer.Cursor)globalCursorDisplay.MenuCursor.ActiveCursor;
+                var trail = globalCursorDisplay.MenuCursor.ChildrenOfType<StableMenuCursorTrail>().Single();
+                return !cursor.UsingStableCursor && trail.Alpha == 0 && !trail.HasActiveTrailParts;
+            });
+
+            AddStep("restore defaults", () =>
+            {
+                globalCursorDisplay.MenuCursor.ForceLazerCursor.Value = false;
+                skinManager.CurrentSkinInfo.SetDefault();
+                config.SetValue(OsuSetting.InterfaceTheme, InterfaceTheme.TumThai);
+            });
+        }
+
+        private (Container stableCursor, Sprite cursorSprite, Sprite middleSprite) getStableCursorParts()
+        {
+            var cursor = (MenuCursorContainer.Cursor)globalCursorDisplay.MenuCursor.ActiveCursor;
+            var stableCursor = cursor.Children.OfType<Container>().Skip(1).First();
+            var sprites = stableCursor.Children.OfType<Sprite>().ToArray();
+            return (stableCursor, sprites[0], sprites[1]);
+        }
+
+        private Live<SkinInfo> importCursorSkin(string name, params (string filename, int width, int height)[] textures)
+        {
+            using var ms = new MemoryStream();
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
+            {
+                var ini = zip.CreateEntry("skin.ini");
+                using (var writer = new StreamWriter(ini.Open()))
+                    writer.Write($"[General]\nName: {name}\nAuthor: test\nVersion: 2.5\n");
+
+                foreach (var (filename, width, height) in textures)
+                {
+                    var entry = zip.CreateEntry(filename);
+                    using var stream = entry.Open();
+                    using var image = new Image<Rgba32>(width, height, new Rgba32(255, 255, 255, 255));
+                    image.SaveAsPng(stream);
+                }
+            }
+
+            ms.Position = 0;
+            return skinManager.Import(new ImportTask(ms, $"{name}.osk")).GetResultSafely()!;
         }
 
         /// <summary>

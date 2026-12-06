@@ -88,6 +88,7 @@ namespace osu.Game.Screens.Select
 
         private Box bottomBarFallbackBox = null!;
         private Sprite bottomBarSprite = null!;
+        private Container modeSmallContainer = null!;
         private Sprite modeSmallSprite = null!;
         private Sprite modeWatermarkSprite = null!;
         private Container modeMenuHost = null!;
@@ -145,7 +146,7 @@ namespace osu.Game.Screens.Select
                     Origin = Anchor.BottomLeft,
                     RelativeSizeAxes = Axes.X,
                     Width = 1f,
-                    Height = HEIGHT,
+                    Height = bottomTex?.DisplayHeight ?? HEIGHT,
                     Texture = bottomTex,
                     Alpha = bottomTex != null ? 1 : 0,
                 },
@@ -183,14 +184,6 @@ namespace osu.Game.Screens.Select
                     toggleModeMenu)
                 {
                     X = 224f,
-                    // osu!stable: the skin's mode-*-small at its own size, centred 28.8 right of the button and 35 up from the
-                    // bottom (640x480 units, x1.6 here); a skin can make it a large decoration on purpose.
-                    ExtraOverlay = modeSmallSprite = new Sprite
-                    {
-                        Anchor = Anchor.BottomLeft,
-                        Origin = Anchor.Centre,
-                        Position = new Vector2(28.8f * 1.6f, -35f * 1.6f),
-                    },
                 },
                 modsButton = new StableSelectionSpriteButton(
                     @"selection-mods",
@@ -218,6 +211,20 @@ namespace osu.Game.Screens.Select
                     realm)
                 {
                     X = 469.76f,
+                },
+                // osu!stable depth 0.97: mode-*-small centered at (224 + 28.8 * 1.6, -35 * 1.6) from BottomLeft, additive and detached from modeButton
+                modeSmallContainer = new Container
+                {
+                    Anchor = Anchor.BottomLeft,
+                    Origin = Anchor.BottomLeft,
+                    Size = Vector2.Zero,
+                    Child = modeSmallSprite = new Sprite
+                    {
+                        Anchor = Anchor.BottomLeft,
+                        Origin = Anchor.Centre,
+                        Position = new Vector2(224f + 28.8f * 1.6f, -35f * 1.6f),
+                        Blending = BlendingParameters.Additive,
+                    },
                 },
                 // User profile panel at X = 623.36f (389.6 * 1.6 in SongSelection.cs lines 1452-1454)
                 new StableUserPanel
@@ -383,12 +390,17 @@ namespace osu.Game.Screens.Select
             modeMenuContent.Scale = new Vector2(scale);
             modeMenuContent.Size = new Vector2(1 / scale);
 
+            if (modeSmallSprite.Alpha > 0 && modeSmallSprite.Texture != null && modeSmallSprite.Texture.DisplayWidth > 1000f && DrawWidth > 0 && DrawWidth < 1360f)
+                modeSmallContainer.Scale = new Vector2(Math.Clamp(DrawWidth / 1366f, 0.5f, 1f), 1f);
+            else
+                modeSmallContainer.Scale = Vector2.One;
+
             foreach (var button in new[] { modeButton, modsButton, randomButton, optionsButton })
             {
                 float normalDisplayWidth = button.NormalDisplayWidth;
-                if (DrawWidth > 0 && normalDisplayWidth > 0 && button.X + normalDisplayWidth > DrawWidth)
+                if (DrawWidth > 0 && DrawWidth < 1360f && normalDisplayWidth > 500f)
                 {
-                    float fitX = Math.Clamp((DrawWidth - button.X) / normalDisplayWidth, 0.5f, 1f);
+                    float fitX = Math.Clamp((DrawWidth - button.X) / (1366f - button.X), 0.5f, 1f);
                     float fitY = DrawHeight > 0 && DrawHeight < 768f ? Math.Clamp(DrawHeight / 768f, 0.5f, 1f) : 1f;
                     button.SetOverlayScale(new Vector2(fitX, fitY));
                 }
@@ -421,14 +433,25 @@ namespace osu.Game.Screens.Select
                 lastUpdatedSkin = skin.NewValue;
                 updateSkin();
             }, true);
-
+            skinManager.SourceChanged += onSkinSourceChanged;
 
             ruleset.BindValueChanged(_ => updateModeSprites(), true);
+        }
+
+        private void onSkinSourceChanged() => Scheduler.AddOnce(updateSkin);
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (skinManager != null)
+                skinManager.SourceChanged -= onSkinSourceChanged;
+
+            base.Dispose(isDisposing);
         }
 
         private void updateSkin()
         {
             var bottomTex = skinManager.GetClassicTexture(@"songselect-bottom");
+            bottomBarSprite.Height = bottomTex?.DisplayHeight ?? HEIGHT;
             bottomBarSprite.Texture = bottomTex;
             bottomBarSprite.Alpha = bottomTex != null ? 1 : 0;
             bottomBarFallbackBox.Alpha = bottomTex == null ? 1 : 0;
@@ -455,13 +478,31 @@ namespace osu.Game.Screens.Select
                 @"mania" => (@"mode-mania-small", @"mode-mania"),
                 _ => (@"mode-osu-small", @"mode-osu"),
             };
+
             // osu!stable's song select loads mode-*-small from the skin (only the player panel's icon is always the default one)
-            modeSmallSprite.Texture = skinManager.GetClassicTexture(smallTex);
-            if (PotatoMode.UltraActive)
-                modeSmallSprite.Scale = Vector2.One;
+            var smallTexture = skinManager.GetClassicTexture(smallTex);
+            modeSmallSprite.ClearTransforms();
+
+            if (smallTexture == null || (smallTexture.Width <= 1 && smallTexture.Height <= 1))
+            {
+                modeSmallSprite.Texture = null;
+                modeSmallSprite.Size = Vector2.Zero;
+                modeSmallSprite.Alpha = 0f;
+            }
             else
-                modeSmallSprite.ScaleTo(0f).ScaleTo(1f, 1000, Easing.OutElastic);
-            modeWatermarkSprite.Texture = skinManager.GetClassicTexture(bigTex);
+            {
+                modeSmallSprite.Texture = smallTexture;
+                modeSmallSprite.Size = smallTexture.DisplaySize;
+                modeSmallSprite.Alpha = 1f;
+                if (PotatoMode.UltraActive)
+                    modeSmallSprite.Scale = Vector2.One;
+                else
+                    modeSmallSprite.ScaleTo(0f).ScaleTo(1f, 1000, Easing.OutElastic);
+            }
+
+            var bigTexture = skinManager.GetClassicTexture(bigTex);
+            modeWatermarkSprite.Texture = bigTexture;
+            modeWatermarkSprite.Size = bigTexture?.DisplaySize ?? Vector2.Zero;
         }
 
         private void toggleModeMenu()
@@ -541,8 +582,6 @@ namespace osu.Game.Screens.Select
             private ISample? hoverSample;
             private ISample? clickSample;
 
-            public Drawable? ExtraOverlay { get; init; }
-
             public float NormalDisplayWidth => activeNormalAnim?.DrawWidth ?? 0f;
 
             public void SetOverlayScale(Vector2 scale)
@@ -592,7 +631,6 @@ namespace osu.Game.Screens.Select
                         Origin = Anchor.BottomLeft,
                         AutoSizeAxes = Axes.Both,
                     },
-                    ExtraOverlay ?? Empty(),
                     hoverContainer = new Container
                     {
                         Anchor = Anchor.BottomLeft,
@@ -618,15 +656,26 @@ namespace osu.Game.Screens.Select
                 hoverContainer.Clear();
 
                 var normalAnim = skinManager.GetClassicAnimation(normalTexName);
-                activeNormalAnim = normalAnim;
-                if (normalAnim != null)
+                bool normalBlank = normalAnim is Sprite ns && (ns.Texture == null || (ns.Texture.Width <= 1 && ns.Texture.Height <= 1));
+
+                if (normalBlank)
                 {
+                    activeNormalAnim = null;
+                    normalAnim!.Alpha = 0f;
+                    normalAnim.Anchor = Anchor.BottomLeft;
+                    normalAnim.Origin = Anchor.BottomLeft;
+                    normalContainer.Add(normalAnim);
+                }
+                else if (normalAnim != null)
+                {
+                    activeNormalAnim = normalAnim;
                     normalAnim.Anchor = Anchor.BottomLeft;
                     normalAnim.Origin = Anchor.BottomLeft;
                     normalContainer.Add(normalAnim);
                 }
                 else
                 {
+                    activeNormalAnim = null;
                     normalContainer.Add(new Box
                     {
                         Size = new Vector2(74, 90),
@@ -644,6 +693,10 @@ namespace osu.Game.Screens.Select
                 var overAnim = skinManager.GetClassicAnimation(overTexName);
                 if (overAnim != null)
                 {
+                    bool overBlank = overAnim is Sprite os && (os.Texture == null || (os.Texture.Width <= 1 && os.Texture.Height <= 1));
+                    if (overBlank)
+                        overAnim.Alpha = 0f;
+
                     overAnim.Anchor = Anchor.BottomLeft;
                     overAnim.Origin = Anchor.BottomLeft;
                     hoverContainer.Add(overAnim);

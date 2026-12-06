@@ -124,6 +124,8 @@ namespace osu.Game.Skinning
 
             CurrentSkinInfo.ValueChanged += skin =>
             {
+                InvalidateStableSkinCache();
+                classicCacheSkin = null;
                 CurrentSkin.Value = skin.NewValue.PerformRead(GetSkin);
             };
 
@@ -350,6 +352,7 @@ namespace osu.Game.Skinning
             classicSampleCache.Clear();
             cachedSongSelectActiveText = null;
             cachedSongSelectInactiveText = null;
+            classicCacheSkin = null;
         }
 
         /// <summary>

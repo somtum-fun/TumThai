@@ -453,7 +453,9 @@ namespace osu.Game.Screens.Ranking
                 @"mania" => @"mode-mania",
                 _ => @"mode-osu",
             };
-            modeWatermarkSprite.Texture = skinManager.GetClassicTexture(modeTexName);
+            var modeTex = skinManager.GetClassicTexture(modeTexName);
+            modeWatermarkSprite.Texture = modeTex;
+            modeWatermarkSprite.Size = modeTex?.DisplaySize ?? Vector2.Zero;
 
             var beatmap = score.BeatmapInfo;
             var meta = beatmap?.Metadata;

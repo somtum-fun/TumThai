@@ -41,6 +41,8 @@ namespace osu.Game.Skinning
             LayeredHitSounds,
             AllowSliderBallTint,
             InputOverlayText,
+            ComboBurstRandom,
+            CustomComboBurstSounds,
         }
 
         public static readonly List<Color4> DEFAULT_COMBO_COLOURS = new List<Color4>

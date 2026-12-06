@@ -12,6 +12,7 @@ using osu.Framework.Extensions;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
@@ -91,13 +92,17 @@ namespace osu.Game.Screens.Select
                 room = width * notificationIndicator.Alpha;
             }
 
-            if (groupSortFlow.Margin.Right != 16 + room)
-                groupSortFlow.Margin = new MarginPadding { Right = 16 + room, Top = 8 };
+            if (groupSortFlow.Margin.Right != 16 + room || groupSortFlow.Margin.Top != 27)
+                groupSortFlow.Margin = new MarginPadding { Right = 16 + room, Top = 27 };
+
+            updateTopExtensionLayout();
         }
 
         private IBindable<Skin> currentSkin = null!;
         private Box topFallbackBox = null!;
         private Sprite topSprite = null!;
+        private Sprite topExtensionSprite = null!;
+        private Texture? currentTopTexture;
         private Container widescreenTopExtension = null!;
         private Container tabsContainer = null!;
         private Sprite statusIcon = null!;
@@ -119,6 +124,11 @@ namespace osu.Game.Screens.Select
         private StableSimpleDropdown<SortMode> sortDropdown = null!;
         private readonly List<StableGroupingTab> groupingTabs = new List<StableGroupingTab>();
 
+        private Container? foregroundProxyContainer;
+        private bool foregroundProxiesRequested;
+        private bool foregroundProxiesCreated;
+        private bool contentLoaded;
+
         private IBindable<StarDifficulty>? starDifficultyBindable;
         private CancellationTokenSource? cancellationSource;
         private ModSettingChangeTracker? settingChangeTracker;
@@ -136,6 +146,32 @@ namespace osu.Game.Screens.Select
             this.filterControl = filterControl;
             RelativeSizeAxes = Axes.X;
             Height = HEIGHT;
+        }
+
+        public Drawable CreateForegroundProxies()
+        {
+            foregroundProxiesRequested = true;
+            foregroundProxyContainer ??= new Container { RelativeSizeAxes = Axes.Both };
+
+            if (contentLoaded && !foregroundProxiesCreated)
+                populateForegroundProxies();
+
+            return foregroundProxyContainer;
+        }
+
+        private void populateForegroundProxies()
+        {
+            if (foregroundProxiesCreated || foregroundProxyContainer == null)
+                return;
+
+            foregroundProxiesCreated = true;
+            foregroundProxyContainer.AddRange(new[]
+            {
+                searchBox.CreateProxy(),
+                searchMatchCountText.CreateProxy(),
+                groupDropdown.CreateMenuProxy(),
+                sortDropdown.CreateMenuProxy(),
+            });
         }
 
         [BackgroundDependencyLoader]
@@ -185,6 +221,7 @@ namespace osu.Game.Screens.Select
                     Origin = Anchor.TopLeft,
                     RelativeSizeAxes = Axes.X,
                     Height = 81f,
+                    Alpha = topTexture == null ? 1 : 0,
                     Children = new Drawable[]
                     {
                         new Box
@@ -212,8 +249,12 @@ namespace osu.Game.Screens.Select
                 {
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.TopLeft,
-                    Texture = topTexture,
-                    Alpha = topTexture != null ? 1 : 0,
+                },
+                topExtensionSprite = new Sprite
+                {
+                    Anchor = Anchor.TopLeft,
+                    Origin = Anchor.TopLeft,
+                    Alpha = 0,
                 },
                 // Beatmap ranked status icon at (12, 12) * 1.6f = (19.2, 19.2)
                 statusIcon = new Sprite
@@ -272,7 +313,7 @@ namespace osu.Game.Screens.Select
                     Origin = Anchor.TopRight,
                     AutoSizeAxes = Axes.Both,
                     Direction = FillDirection.Horizontal,
-                    Margin = new MarginPadding { Right = 16, Top = 8 },
+                    Margin = new MarginPadding { Right = 16, Top = 27 },
                     Spacing = new Vector2(10, 0),
                     Children = new Drawable[]
                     {
@@ -379,6 +420,12 @@ namespace osu.Game.Screens.Select
                 foreach (var tab in groupingTabs)
                     tab.SetActive(tab.Mode == g.NewValue);
             }, true);
+
+            applyTopTexture(topTexture);
+
+            contentLoaded = true;
+            if (foregroundProxiesRequested && !foregroundProxiesCreated)
+                populateForegroundProxies();
         }
 
         protected override void LoadComplete()
@@ -418,15 +465,50 @@ namespace osu.Game.Screens.Select
         private void updateSkin()
         {
             var topTex = skinManager.GetClassicTexture(@"songselect-top");
-            topSprite.Texture = topTex;
-            topSprite.Alpha = topTex != null ? 1 : 0;
-            topFallbackBox.Alpha = topTex == null ? 1 : 0;
+            applyTopTexture(topTex);
 
             var tabTex = skinManager.GetClassicTexture(@"selection-tab");
             foreach (var tab in groupingTabs)
                 tab.UpdateTexture(tabTex);
 
             Scheduler.AddOnce(updateMetadata);
+        }
+
+        private void applyTopTexture(Texture? topTex)
+        {
+            currentTopTexture = topTex;
+            topSprite.Texture = topTex;
+            topSprite.Size = topTex?.DisplaySize ?? Vector2.Zero;
+            topSprite.Alpha = topTex != null ? 1 : 0;
+            topFallbackBox.Alpha = topTex == null ? 1 : 0;
+            widescreenTopExtension.Alpha = topTex == null ? 1 : 0;
+
+            if (topTex != null && topTex.Width > 0 && topTex.Height > 0)
+            {
+                var edgeTex = topTex.Crop(new RectangleF(topTex.Width - 1, 0, 1, topTex.Height), Axes.None, WrapMode.ClampToEdge, WrapMode.ClampToEdge);
+                edgeTex.ScaleAdjust = topTex.ScaleAdjust;
+                topExtensionSprite.Texture = edgeTex;
+            }
+            else
+            {
+                topExtensionSprite.Texture = null;
+            }
+
+            updateTopExtensionLayout();
+        }
+
+        private void updateTopExtensionLayout()
+        {
+            if (currentTopTexture != null && DrawWidth > currentTopTexture.DisplayWidth)
+            {
+                topExtensionSprite.X = currentTopTexture.DisplayWidth;
+                topExtensionSprite.Size = new Vector2(DrawWidth - currentTopTexture.DisplayWidth, currentTopTexture.DisplayHeight);
+                topExtensionSprite.Alpha = 1;
+            }
+            else
+            {
+                topExtensionSprite.Alpha = 0;
+            }
         }
 
         public void SetMatchCountText(LocalisableString text)
@@ -460,8 +542,7 @@ namespace osu.Game.Screens.Select
             };
             var statusTex = skinManager.GetClassicTexture(statusTexName);
             statusIcon.Texture = statusTex;
-            if (statusTex != null)
-                statusIcon.Size = statusTex.DisplaySize;
+            statusIcon.Size = statusTex?.DisplaySize ?? Vector2.Zero;
 
             var artist = new RomanisableString(meta.ArtistUnicode, meta.Artist);
             var title = new RomanisableString(meta.TitleUnicode, meta.Title);
@@ -618,6 +699,8 @@ namespace osu.Game.Screens.Select
         private partial class StableSimpleDropdown<T> : OsuDropdown<T>
             where T : struct, Enum
         {
+            public Drawable CreateMenuProxy() => Menu.CreateProxy();
+
             protected override DropdownHeader CreateHeader() => new StableDropdownHeader();
 
             protected override LocalisableString GenerateItemText(T item) => item.GetLocalisableDescription();
