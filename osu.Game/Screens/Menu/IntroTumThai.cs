@@ -2,8 +2,11 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using osu.Framework.Audio;
 using osu.Framework.Graphics;
 using osu.Framework.Screens;
+using osuTK;
+using osuTK.Graphics;
 
 namespace osu.Game.Screens.Menu
 {
@@ -18,8 +21,10 @@ namespace osu.Game.Screens.Menu
         protected override string BeatmapFile => string.Empty;
 
         protected override bool UsesOsuAudio => false;
+        protected override bool ShouldRunDefaultExitFade => false;
 
         private const float logo_fade_in = 300;
+        private const float exit_fade_out = 850;
 
         public IntroTumThai(Func<MainMenu>? createNextScreen = null)
             : base(createNextScreen)
@@ -42,6 +47,26 @@ namespace osu.Game.Screens.Menu
 
                 Scheduler.AddDelayed(LoadMenu, logo_fade_in);
             }
+            else
+            {
+                logo.ClearTransforms();
+                logo.MoveTo(new Vector2(0.5f), 350, Easing.OutQuint);
+                logo.ScaleTo(0.6f, exit_fade_out, Easing.OutQuint);
+                logo.FadeOut(exit_fade_out, Easing.OutQuint);
+            }
+        }
+
+        public override void OnResuming(ScreenTransitionEvent e)
+        {
+            base.OnResuming(e);
+
+            ApplyToBackground(b => b.FadeColour(Color4.Black, exit_fade_out, Easing.OutQuint));
+            MusicController.CurrentTrack.VolumeTo(0, exit_fade_out, Easing.OutQuint);
+
+            if (Game != null)
+                Game.FadeTo(0.01f, exit_fade_out, Easing.OutQuint).OnComplete(_ => this.Exit());
+            else
+                this.Exit();
         }
 
         public override void OnSuspending(ScreenTransitionEvent e)

@@ -87,6 +87,10 @@ namespace osu.Game.Screens.Menu
         [Resolved]
         private MusicController musicController { get; set; }
 
+        protected MusicController MusicController => musicController;
+
+        protected virtual bool ShouldRunDefaultExitFade => true;
+
         [CanBeNull]
         private readonly Func<OsuScreen> createNextScreen;
 
@@ -251,46 +255,49 @@ namespace osu.Game.Screens.Menu
         {
             this.FadeIn(300);
 
-            ApplyToBackground(b => b.FadeColour(Color4.Black, 100));
-
-            double fadeOutTime = exit_delay;
-
             var track = musicController.CurrentTrack;
 
             // ensure the track doesn't change or loop as we are exiting.
             track.Looping = false;
             Beatmap.Disabled = true;
 
-            // we also handle the exit transition.
-            if (MenuVoice.Value && UsesOsuAudio)
+            if (ShouldRunDefaultExitFade)
             {
-                if (skinnableSeeya != null)
+                ApplyToBackground(b => b.FadeColour(Color4.Black, 100));
+
+                double fadeOutTime = exit_delay;
+
+                // we also handle the exit transition.
+                if (MenuVoice.Value && UsesOsuAudio)
                 {
-                    // resuming a screen (i.e. calling OnResume) happens before the screen itself becomes alive,
-                    // therefore skinnable samples may not be updated yet with the recently selected skin.
-                    // schedule after children to ensure skinnable samples have processed skin changes before playing.
-                    ScheduleAfterChildren(() => skinnableSeeya.Play());
+                    if (skinnableSeeya != null)
+                    {
+                        // resuming a screen (i.e. calling OnResume) happens before the screen itself becomes alive,
+                        // therefore skinnable samples may not be updated yet with the recently selected skin.
+                        // schedule after children to ensure skinnable samples have processed skin changes before playing.
+                        ScheduleAfterChildren(() => skinnableSeeya.Play());
+                    }
+                    else
+                        seeya.Play();
+
+                    // if playing the outro voice, we have more time to have fun with the background track.
+                    // initially fade to almost silent then ramp out over the remaining time.
+                    const double initial_fade = 200;
+                    track
+                        .VolumeTo(0.03f, initial_fade).Then()
+                        .VolumeTo(0, fadeOutTime - initial_fade, Easing.In);
                 }
                 else
-                    seeya.Play();
+                {
+                    fadeOutTime = 500;
 
-                // if playing the outro voice, we have more time to have fun with the background track.
-                // initially fade to almost silent then ramp out over the remaining time.
-                const double initial_fade = 200;
-                track
-                    .VolumeTo(0.03f, initial_fade).Then()
-                    .VolumeTo(0, fadeOutTime - initial_fade, Easing.In);
+                    // if outro voice is turned off, just do a simple fade out.
+                    track.VolumeTo(0, fadeOutTime, Easing.Out);
+                }
+
+                //don't want to fade out completely else we will stop running updates.
+                Game.FadeTo(0.01f, fadeOutTime).OnComplete(_ => this.Exit());
             }
-            else
-            {
-                fadeOutTime = 500;
-
-                // if outro voice is turned off, just do a simple fade out.
-                track.VolumeTo(0, fadeOutTime, Easing.Out);
-            }
-
-            //don't want to fade out completely else we will stop running updates.
-            Game.FadeTo(0.01f, fadeOutTime).OnComplete(_ => this.Exit());
 
             base.OnResuming(e);
         }
