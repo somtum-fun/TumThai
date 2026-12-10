@@ -17,9 +17,11 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Online;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
 using osu.Game.Performance;
 using osu.Game.Rulesets;
+using osu.Game.Screens.Select;
 using osu.Game.Skinning;
 using osu.Game.Users.Drawables;
 using osuTK;
@@ -64,6 +66,11 @@ namespace osu.Game.Users
 
         [Resolved(canBeNull: true)]
         private LocalUserStatisticsProvider? statisticsProvider { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private LeaderboardManager? leaderboardManager { get; set; }
+
+        private readonly IBindable<LeaderboardVariant> activeVariant = new Bindable<LeaderboardVariant>();
 
         [Resolved(canBeNull: true)]
         private UserProfileOverlay? userProfile { get; set; }
@@ -247,6 +254,12 @@ namespace osu.Game.Users
 
             ruleset.BindValueChanged(_ => Schedule(updateDisplay), true);
 
+            if (leaderboardManager != null)
+            {
+                activeVariant.BindTo(leaderboardManager.ActiveVariant);
+                activeVariant.BindValueChanged(_ => Schedule(updateDisplay));
+            }
+
             if (statisticsProvider != null)
                 statisticsProvider.StatisticsUpdated += onStatisticsUpdated;
         }
@@ -314,7 +327,9 @@ namespace osu.Game.Users
 
             usernameText.Text = user.Username;
 
-            var stats = statisticsProvider?.GetStatisticsFor(ruleset.Value) ?? user.Statistics;
+            var effectiveRuleset = ruleset.Value.ApplyVariant(activeVariant.Value);
+            var stats = statisticsProvider?.GetStatisticsFor(effectiveRuleset)
+                        ?? (effectiveRuleset.Equals(ruleset.Value) ? user.Statistics : null);
             if (stats != null)
             {
                 decimal pp = stats.PP ?? 0;

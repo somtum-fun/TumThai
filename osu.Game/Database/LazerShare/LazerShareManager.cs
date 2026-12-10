@@ -314,19 +314,25 @@ namespace osu.Game.Database.LazerShare
         {
             cleanUpWorkFolder();
 
-            string copyName = Path.Combine(work_folder, LazerInstall.DATABASE_FILENAME);
-
-            void copyDatabaseFile()
+            // Use a fresh filename per copy so a still-open Realm native handle from an earlier sync or
+            // failed migration attempt on Windows cannot collide with SafeWriteStream's delete/replace.
+            string copyDatabaseFile()
             {
+                string target = Path.Combine(work_folder, $"client-{Guid.NewGuid():N}.realm");
+
                 // Read with sharing on: the other client may be open. Its file is never opened for writing.
                 using (var source = new FileStream(install.DatabasePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                using (var destination = storage.CreateFileSafely(copyName))
+                using (var destination = storage.CreateFileSafely(target))
                     source.CopyTo(destination);
+
+                return target;
             }
+
+            string copyName;
 
             try
             {
-                copyDatabaseFile();
+                copyName = copyDatabaseFile();
             }
             catch (Exception e)
             {
@@ -352,7 +358,7 @@ namespace osu.Game.Database.LazerShare
                         try
                         {
                             cleanUpWorkFolder();
-                            copyDatabaseFile();
+                            copyName = copyDatabaseFile();
                         }
                         catch (Exception copyEx)
                         {

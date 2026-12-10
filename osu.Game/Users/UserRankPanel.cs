@@ -11,9 +11,11 @@ using osu.Framework.Input.Events;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Online;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays.Profile.Header.Components;
 using osu.Game.Resources.Localisation.Web;
 using osu.Game.Rulesets;
+using osu.Game.Screens.Select;
 using osuTK;
 
 namespace osu.Game.Users
@@ -50,6 +52,13 @@ namespace osu.Game.Users
         [Resolved]
         private IBindable<RulesetInfo> ruleset { get; set; } = null!;
 
+        [Resolved(canBeNull: true)]
+        private LeaderboardManager? leaderboardManager { get; set; }
+
+        private readonly IBindable<LeaderboardVariant> activeVariant = new Bindable<LeaderboardVariant>();
+
+        private RulesetInfo activeRuleset => ruleset.Value.ApplyVariant(activeVariant.Value);
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
@@ -57,18 +66,24 @@ namespace osu.Game.Users
             if (statisticsProvider != null)
                 statisticsProvider.StatisticsUpdated += onStatisticsUpdated;
 
+            if (leaderboardManager != null)
+            {
+                activeVariant.BindTo(leaderboardManager.ActiveVariant);
+                activeVariant.BindValueChanged(_ => updateDisplay());
+            }
+
             ruleset.BindValueChanged(_ => updateDisplay(), true);
         }
 
         private void onStatisticsUpdated(UserStatisticsUpdate update)
         {
-            if (update.Ruleset.Equals(ruleset.Value))
+            if (update.Ruleset.Equals(activeRuleset))
                 updateDisplay();
         }
 
         private void updateDisplay()
         {
-            var statistics = statisticsProvider?.GetStatisticsFor(ruleset.Value);
+            var statistics = statisticsProvider?.GetStatisticsFor(activeRuleset);
 
             loadingLayer.State.Value = statistics == null ? Visibility.Visible : Visibility.Hidden;
 

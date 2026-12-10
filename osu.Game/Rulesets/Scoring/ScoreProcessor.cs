@@ -198,7 +198,10 @@ namespace osu.Game.Rulesets.Scoring
         protected readonly Dictionary<HitResult, int> ScoreResultCounts = new Dictionary<HitResult, int>();
         protected readonly Dictionary<HitResult, int> MaximumResultCounts = new Dictionary<HitResult, int>();
 
+        private const int max_hit_events = 200_000;
+
         private readonly List<HitEvent> hitEvents = new List<HitEvent>();
+        private int droppedHitEvents;
         private HitObject? lastHitObject;
 
         public bool ApplyNewJudgementsWhenFailed { get; set; }
@@ -276,7 +279,12 @@ namespace osu.Game.Rulesets.Scoring
             {
                 if (TrackHitEvents)
                 {
-                    hitEvents.Add(CreateHitEvent(result));
+                    // Cap stored hit events so bullet-hell custom rulesets / pathological maps with millions
+                    // of nested judgements cannot OOM List<HitEvent> during play or ScoreInfo.DeepClone().
+                    if (hitEvents.Count < max_hit_events)
+                        hitEvents.Add(CreateHitEvent(result));
+                    else
+                        droppedHitEvents++;
                     lastHitObject = result.HitObject;
                 }
 
@@ -324,9 +332,15 @@ namespace osu.Game.Rulesets.Scoring
 
             RemoveScoreChange(result);
 
-            Debug.Assert(hitEvents.Count > 0);
-            lastHitObject = hitEvents[^1].LastHitObject;
-            hitEvents.RemoveAt(hitEvents.Count - 1);
+            if (droppedHitEvents > 0)
+            {
+                droppedHitEvents--;
+            }
+            else if (hitEvents.Count > 0)
+            {
+                lastHitObject = hitEvents[^1].LastHitObject;
+                hitEvents.RemoveAt(hitEvents.Count - 1);
+            }
 
             updateScore();
         }
@@ -443,6 +457,7 @@ namespace osu.Game.Rulesets.Scoring
             base.Reset(storeResults);
 
             hitEvents.Clear();
+            droppedHitEvents = 0;
             lastHitObject = null;
 
             if (storeResults)
