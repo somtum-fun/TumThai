@@ -43,6 +43,12 @@ namespace osu.Game.Online.Leaderboards
         /// </summary>
         public LeaderboardSortMode SongSelectSorting { get; set; } = LeaderboardSortMode.Score;
 
+        /// <summary>
+        /// somtum.fun: the play variant (Vanilla / Relax / Autopilot) currently selected on the song select
+        /// leaderboard, so player cards (UserRankPanel, StableUserPanel) can show the matching variant's ranking.
+        /// </summary>
+        public readonly Bindable<LeaderboardVariant> ActiveVariant = new Bindable<LeaderboardVariant>();
+
         private IDisposable? localScoreSubscription;
         private GetScoresRequest? inFlightOnlineRequest;
 

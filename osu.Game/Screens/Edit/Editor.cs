@@ -1533,7 +1533,7 @@ namespace osu.Game.Screens.Edit
         {
             var rulesetItems = new List<MenuItem>();
 
-            foreach (var ruleset in rulesets.AvailableRulesets)
+            foreach (var ruleset in rulesets.AvailableRulesets.Where(r => r.IsLegacyRuleset()))
                 rulesetItems.Add(new EditorMenuItem(ruleset.Name, MenuItemType.Standard, () => CreateNewDifficulty(ruleset)));
 
             saveRelatedMenuItems.AddRange(rulesetItems);
@@ -1543,6 +1543,8 @@ namespace osu.Game.Screens.Edit
 
         protected internal void CreateNewDifficulty(RulesetInfo rulesetInfo)
         {
+            if (!rulesetInfo.IsLegacyRuleset())
+                return;
             if (isNewBeatmap)
             {
                 dialogOverlay.Push(new SaveRequiredPopupDialog(() => attemptMutationOperation(() =>
