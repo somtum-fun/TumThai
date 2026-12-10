@@ -308,6 +308,7 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.ThermalProtection, RuntimeInfo.OS == RuntimeInfo.Platform.Android);
             SetDefault(OsuSetting.ShowLatencyCounter, false);
             SetDefault(OsuSetting.AndroidLowLatencyAudio, true);
+            SetDefault(OsuSetting.LinuxLowLatencyAudio, false);
             SetDefault(OsuSetting.AndroidSustainedPerformance, false);
             SetDefault(OsuSetting.AndroidSustainedPerformanceMigrated, false);
             // TumThai: the default look; the osu!droid theme is Android-only.
@@ -622,9 +623,14 @@ namespace osu.Game.Configuration
         ShowLatencyCounter,
 
         /// <summary>
-        /// Enables BASS native AAudio low-latency output matched to the device's hardware burst size on Android.
+        /// Enables native Oboe / AAudio MMAP Exclusive low-latency output on Android.
         /// </summary>
         AndroidLowLatencyAudio,
+
+        /// <summary>
+        /// Enables low-latency BASS audio buffering (~5 ms, 128-sample period) on Linux (PipeWire / ALSA).
+        /// </summary>
+        LinuxLowLatencyAudio,
 
         /// <summary>
         /// Requests Android's Sustained Performance Mode on supported devices to reduce thermal throttling during long sessions.

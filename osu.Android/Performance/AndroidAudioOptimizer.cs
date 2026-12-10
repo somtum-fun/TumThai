@@ -53,11 +53,11 @@ namespace osu.Android.Performance
         /// </summary>
         public static void ConfigureBeforeStartup(Context context)
         {
-            readPersistedAudioFlags(context, out bool lowLatencyEnabled, out bool potatoMode);
-            ApplyBassConfiguration(context, lowLatencyEnabled && !potatoMode, reinitActiveDevice: false);
+            readPersistedAudioFlags(context, out bool lowLatencyEnabled, out _);
+            ApplyBassConfiguration(context, lowLatencyEnabled, reinitActiveDevice: false);
         }
 
-        private static int getHardwareSampleRate(Context context)
+        public static int GetHardwareSampleRate(Context context)
         {
             try
             {
@@ -72,7 +72,20 @@ namespace osu.Android.Performance
             {
             }
 
-            return 0;
+            return 48000;
+        }
+
+        public static bool IsBluetoothOutputActive(Context context)
+        {
+            try
+            {
+                var audioManager = context.GetSystemService(Context.AudioService) as AudioManager;
+                return isBluetoothOutputConnected(audioManager);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>
@@ -104,7 +117,7 @@ namespace osu.Android.Performance
                 var audioManager = context.GetSystemService(Context.AudioService) as AudioManager;
                 var packageManager = context.PackageManager;
 
-                int sampleRate = getHardwareSampleRate(context);
+                int sampleRate = GetHardwareSampleRate(context);
                 if (sampleRate <= 0)
                     sampleRate = 48000;
 
@@ -166,9 +179,8 @@ namespace osu.Android.Performance
                             ? Math.Clamp(periodMs * 3, 14, 18)
                             : 24;
 
-                    // Keep the AAudio / USB-C DAC output stream continuously active so quiet sections in a map
-                    // don't suspend the audio HAL and clip or delay the next hitsound.
-                    devNonStop = true;
+                    // Keep DevNonStop false so if the native Oboe bridge takes over, BASS's output device stays idle.
+                    devNonStop = false;
                 }
 
                 int previousBufferConfig = Bass.DeviceBufferLength;
@@ -387,13 +399,24 @@ namespace osu.Android.Performance
             public override void OnAudioDevicesAdded(AudioDeviceInfo[]? addedDevices)
             {
                 base.OnAudioDevicesAdded(addedDevices);
-                ScheduleApplyOnAudioThread(context, audioThread, shouldUseLowLatency());
+                applyRouteChange();
             }
 
             public override void OnAudioDevicesRemoved(AudioDeviceInfo[]? removedDevices)
             {
                 base.OnAudioDevicesRemoved(removedDevices);
-                ScheduleApplyOnAudioThread(context, audioThread, shouldUseLowLatency());
+                applyRouteChange();
+            }
+
+            private void applyRouteChange()
+            {
+                bool wantLowLatency = shouldUseLowLatency();
+
+                // When Oboe is handling low-latency non-Bluetooth output, skip re-initializing BASS's own device.
+                if (wantLowLatency && !IsBluetoothOutputActive(context))
+                    return;
+
+                ScheduleApplyOnAudioThread(context, audioThread, wantLowLatency);
             }
         }
     }

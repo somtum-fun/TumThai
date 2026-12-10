@@ -58,33 +58,39 @@ namespace osu.Game.Overlays.Settings.Sections.Audio
 
                 Add(new SettingsItemV2(new FormCheckBox
                 {
-                    Caption = "Low-latency audio (AAudio)",
-                    HintText = "Tunes BASS's native AAudio output to your device's hardware burst size for responsive hitsounds and music, automatically relaxing for Bluetooth audio.",
+                    Caption = "Low-latency audio (Oboe / AAudio)",
+                    HintText = "Uses native Google Oboe (AAudio MMAP Exclusive) for ~4 ms audio latency on speakers and wired/USB-C audio, automatically relaxing for Bluetooth.",
                     Current = androidLowLatency,
                 })
                 {
-                    Keywords = new[] { "aaudio", "oboe", "latency", "android", "low-latency", "bluetooth", "bass" },
+                    Keywords = new[] { "aaudio", "oboe", "mmap", "latency", "android", "low-latency", "bluetooth", "bass" },
                     Note = { BindTarget = androidLowLatencyNote },
                 });
 
                 androidLowLatency.BindValueChanged(v =>
                 {
-                    if (Performance.PotatoMode.Active)
-                    {
-                        androidLowLatencyNote.Value = new SettingsNote.Data(
-                            "Potato mode is active and keeps standard audio buffers enabled to prevent crackles.",
-                            SettingsNote.Type.Informational);
-                        return;
-                    }
-
                     androidLowLatencyNote.Value = v.NewValue
                         ? new SettingsNote.Data(
-                            "Active on speakers and wired/USB-C audio; automatically relaxes when Bluetooth headphones connect. Changes apply on audio route switch or restart.",
+                            "Active on speakers and wired/USB-C audio (AAudio MMAP Exclusive); automatically relaxes when Bluetooth headphones connect.",
                             SettingsNote.Type.Informational)
                         : new SettingsNote.Data(
-                            "Uses standard 40 ms audio buffers. Changes apply on audio route switch or restart.",
+                            "Uses standard 40 ms BASS audio buffers.",
                             SettingsNote.Type.Informational);
                 }, true);
+            }
+            else if (RuntimeInfo.OS == RuntimeInfo.Platform.Linux)
+            {
+                var linuxLowLatency = osuConfig.GetBindable<bool>(OsuSetting.LinuxLowLatencyAudio);
+
+                Add(new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = "Low-latency audio (PipeWire / ALSA)",
+                    HintText = "Reduces BASS's audio buffer to ~5 ms (128-sample period) instead of 15 ms. Best paired with low PipeWire quantum (e.g. 64/48000); turn off if you hear crackles.",
+                    Current = linuxLowLatency,
+                })
+                {
+                    Keywords = new[] { "pipewire", "alsa", "pulse", "latency", "linux", "low-latency", "buffer", "bass" },
+                });
             }
 
             audio.OnNewDevice += onDeviceChanged;

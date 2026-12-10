@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Audio;
@@ -276,7 +277,21 @@ namespace osu.Game.Screens.Ranking
                                if (t.IsCompletedSuccessfully && t.GetResultSafely() is StarDifficulty d)
                                    showStars(d.Stars);
                            }));
+
+            if (!score.PP.HasValue && score.BeatmapInfo != null)
+            {
+                var token = ppCancellation.Token;
+                SoloResultsScreen.EnsureScorePerformanceAsync(score, difficultyCache, token)
+                                 .ContinueWith(_ => Schedule(() =>
+                                 {
+                                     if (!token.IsCancellationRequested && score.PP is double pp)
+                                         ppText.Text = $"{pp:N0}";
+                                 }), token);
+            }
         }
+
+        private readonly CancellationTokenSource ppCancellation = new CancellationTokenSource();
+        private OsuSpriteText ppText = null!;
 
         private OsuSpriteText scoreText = null!;
         private Drawable mods = null!;
@@ -344,7 +359,7 @@ namespace osu.Game.Screens.Ranking
             yield return tile(122, @"ACCURACY", score.DisplayAccuracy.ToString(), 20, null, score.Accuracy);
             int maxCombo = score.GetMaximumAchievableCombo();
             yield return tile(122, @"MAX COMBO", $"{score.MaxCombo}x", 20, null, maxCombo > 0 ? (double)score.MaxCombo / maxCombo : null);
-            yield return tile(118, @"PP", score.PP is double pp ? $"{pp:N0}" : @"-", 20, null);
+            yield return tile(118, @"PP", score.PP is double pp ? $"{pp:N0}" : @"-", 20, null, onValueText: t => ppText = t);
         }
 
         private IEnumerable<Drawable> judgementTiles()
@@ -356,58 +371,64 @@ namespace osu.Game.Screens.Ranking
                 yield return tile(width, s.DisplayName.ToString().ToUpperInvariant(), s.Count.ToString(), 14, colours.ForHitResult(s.Result));
         }
 
-        private static Drawable tile(float width, string header, string value, float valueSize, Color4? accent, double? progress = null) => new Container
+        private static Drawable tile(float width, string header, string value, float valueSize, Color4? accent, double? progress = null, Action<OsuSpriteText>? onValueText = null)
         {
-            Size = new Vector2(width, valueSize > 16 ? 42 : 33),
-            CornerRadius = 5,
-            Masking = true,
-            Children = new Drawable[]
+            var valueText = new OsuSpriteText
             {
-                new Box
+                Anchor = Anchor.BottomLeft,
+                Origin = Anchor.BottomLeft,
+                Position = new Vector2(7, -3),
+                Text = value,
+                Font = OsuFont.Torus.With(size: valueSize, weight: FontWeight.Regular),
+            };
+            onValueText?.Invoke(valueText);
+
+            return new Container
+            {
+                Size = new Vector2(width, valueSize > 16 ? 42 : 33),
+                CornerRadius = 5,
+                Masking = true,
+                Children = new Drawable[]
                 {
-                    RelativeSizeAxes = Axes.Both,
-                    Colour = Color4Extensions.FromHex(@"111a20").Opacity(0.85f),
-                },
-                new OsuSpriteText
-                {
-                    Position = new Vector2(7, 4),
-                    Text = header,
-                    Font = OsuFont.Torus.With(size: 8, weight: FontWeight.Bold),
-                },
-                progress is double fraction
-                    ? new Container
+                    new Box
                     {
-                        Anchor = Anchor.CentreRight,
-                        Origin = Anchor.CentreRight,
-                        X = -9,
-                        Size = new Vector2(15),
-                        Children = new Drawable[]
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = Color4Extensions.FromHex(@"111a20").Opacity(0.85f),
+                    },
+                    new OsuSpriteText
+                    {
+                        Position = new Vector2(7, 4),
+                        Text = header,
+                        Font = OsuFont.Torus.With(size: 8, weight: FontWeight.Bold),
+                    },
+                    progress is double fraction
+                        ? new Container
                         {
-                            new CircularProgress { RelativeSizeAxes = Axes.Both, InnerRadius = 0.22f, Progress = 1, Colour = Color4.White.Opacity(0.15f) },
-                            new CircularProgress { RelativeSizeAxes = Axes.Both, InnerRadius = 0.22f, RoundedCaps = true, Progress = Math.Clamp(fraction, 0, 1), Colour = Color4Extensions.FromHex(@"88ffcc") },
-                        },
-                    }
-                    : Empty(),
-                accent is Color4 a
-                    ? new Box
-                    {
-                        Anchor = Anchor.TopRight,
-                        Origin = Anchor.TopRight,
-                        Position = new Vector2(-7, 7),
-                        Size = new Vector2(12, 2.5f),
-                        Colour = a,
-                    }
-                    : Empty(),
-                new OsuSpriteText
-                {
-                    Anchor = Anchor.BottomLeft,
-                    Origin = Anchor.BottomLeft,
-                    Position = new Vector2(7, -3),
-                    Text = value,
-                    Font = OsuFont.Torus.With(size: valueSize, weight: FontWeight.Regular),
+                            Anchor = Anchor.CentreRight,
+                            Origin = Anchor.CentreRight,
+                            X = -9,
+                            Size = new Vector2(15),
+                            Children = new Drawable[]
+                            {
+                                new CircularProgress { RelativeSizeAxes = Axes.Both, InnerRadius = 0.22f, Progress = 1, Colour = Color4.White.Opacity(0.15f) },
+                                new CircularProgress { RelativeSizeAxes = Axes.Both, InnerRadius = 0.22f, RoundedCaps = true, Progress = Math.Clamp(fraction, 0, 1), Colour = Color4Extensions.FromHex(@"88ffcc") },
+                            },
+                        }
+                        : Empty(),
+                    accent is Color4 a
+                        ? new Box
+                        {
+                            Anchor = Anchor.TopRight,
+                            Origin = Anchor.TopRight,
+                            Position = new Vector2(-7, 7),
+                            Size = new Vector2(12, 2.5f),
+                            Colour = a,
+                        }
+                        : Empty(),
+                    valueText,
                 },
-            },
-        };
+            };
+        }
 
         protected override void Update()
         {
@@ -427,6 +448,16 @@ namespace osu.Game.Screens.Ranking
                 shownLeaderboardCount = scores.Count;
                 rebuildLeaderboard(scores);
             }
+
+            if (score.PP is double updatedPp && ppText.Text == @"-")
+                ppText.Text = $"{updatedPp:N0}";
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            ppCancellation.Cancel();
+            ppCancellation.Dispose();
+            base.Dispose(isDisposing);
         }
 
         private void rebuildLeaderboard(List<ScoreInfo> scores)

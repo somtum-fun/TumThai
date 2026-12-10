@@ -82,18 +82,35 @@ namespace osu.Android
             androidLowLatencyAudio = LocalConfig.GetBindable<bool>(OsuSetting.AndroidLowLatencyAudio);
             androidLowLatencyAudio.BindValueChanged(v =>
             {
-                AndroidAudioOptimizer.ScheduleApplyOnAudioThread(gameActivity, Host?.AudioThread, !PotatoMode.Active && v.NewValue);
+                applyAndroidAudioMode(v.NewValue);
             }, true);
 
             Audio.OnNewDevice += onAudioDeviceChanged;
             Scheduler.AddDelayed(() => onAudioDeviceChanged(string.Empty), 750);
 
-            AndroidAudioOptimizer.RegisterRouteMonitor(gameActivity, Host?.AudioThread, () => !PotatoMode.Active && (androidLowLatencyAudio?.Value ?? true));
+            AndroidAudioOptimizer.RegisterRouteMonitor(gameActivity, Host?.AudioThread, () =>
+            {
+                bool wantLowLatency = androidLowLatencyAudio?.Value ?? true;
+                bool bt = AndroidAudioOptimizer.IsBluetoothOutputActive(gameActivity);
+                Audio.SetAndroidLowLatencyAudio(wantLowLatency && !bt, AndroidAudioOptimizer.GetHardwareSampleRate(gameActivity));
+                return wantLowLatency;
+            });
         }
 
         private void onAudioDeviceChanged(string _)
         {
-            AndroidAudioOptimizer.ScheduleApplyOnAudioThread(gameActivity, Host?.AudioThread, !PotatoMode.Active && (androidLowLatencyAudio?.Value ?? true));
+            applyAndroidAudioMode(androidLowLatencyAudio?.Value ?? true);
+        }
+
+        private void applyAndroidAudioMode(bool wantLowLatency)
+        {
+            bool bt = AndroidAudioOptimizer.IsBluetoothOutputActive(gameActivity);
+            bool useOboe = wantLowLatency && !bt;
+            Audio.SetAndroidLowLatencyAudio(useOboe, AndroidAudioOptimizer.GetHardwareSampleRate(gameActivity));
+
+            // Keep BASS configured for fallback / Bluetooth mode (skip BASS reinit when Oboe is active).
+            if (!useOboe)
+                AndroidAudioOptimizer.ScheduleApplyOnAudioThread(gameActivity, Host?.AudioThread, false);
         }
 
         protected override void Update()

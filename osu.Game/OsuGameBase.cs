@@ -294,6 +294,7 @@ namespace osu.Game
         private Bindable<DisplayRefreshRateMode> displayRefreshRate = null!;
 
         private Bindable<bool> androidSustainedPerformance = null!;
+        private Bindable<bool> linuxLowLatencyAudio = null!;
 
         /// <summary>
         /// Number of unhandled exceptions to allow before aborting execution.
@@ -465,14 +466,21 @@ namespace osu.Game
                     LocalConfig.SetValue(OsuSetting.AndroidSustainedPerformanceMigrated, true);
                 }
 
-                // Keep the framework's managed AAudio callback bridge disabled (its runtime .NET thunk has no ELF CFI shadow
-                // and crashes CFI-enabled libaaudio on One UI 9 / Android 16+); osu.Android configures native BASS AAudio instead.
-                Audio.SetAndroidLowLatencyAudio(false);
+                // Android low-latency audio (Oboe MMAP Exclusive / BASS fallback) is configured by osu.Android
+                // according to OsuSetting.AndroidLowLatencyAudio and the active output route (wired/speaker vs Bluetooth).
 
                 androidSustainedPerformance = LocalConfig.GetBindable<bool>(OsuSetting.AndroidSustainedPerformance);
                 androidSustainedPerformance.BindValueChanged(v =>
                 {
                     Host.SetSustainedPerformanceMode(v.NewValue);
+                }, true);
+            }
+            else if (RuntimeInfo.OS == RuntimeInfo.Platform.Linux)
+            {
+                linuxLowLatencyAudio = LocalConfig.GetBindable<bool>(OsuSetting.LinuxLowLatencyAudio);
+                linuxLowLatencyAudio.BindValueChanged(v =>
+                {
+                    Audio.SetLinuxLowLatencyAudio(v.NewValue);
                 }, true);
             }
 
