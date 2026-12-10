@@ -3,6 +3,8 @@
 
 using System;
 using System.Linq;
+using System.Threading;
+using osu.Game.Beatmaps;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Bindables;
@@ -405,6 +407,11 @@ namespace osu.Game.Screens.Ranking
             };
         }
 
+        [Resolved]
+        private BeatmapDifficultyCache? difficultyCache { get; set; }
+
+        private CancellationTokenSource? localPpCancellation;
+
         public void SetScore(ScoreInfo score)
         {
             currentScore = score;
@@ -539,6 +546,21 @@ namespace osu.Game.Screens.Ranking
                 "-",
                 false);
 
+            if (!score.PP.HasValue && difficultyCache != null && score.BeatmapInfo != null)
+            {
+                localPpCancellation?.Cancel();
+                localPpCancellation?.Dispose();
+                localPpCancellation = new CancellationTokenSource();
+                var token = localPpCancellation.Token;
+
+                SoloResultsScreen.EnsureScorePerformanceAsync(score, difficultyCache, token)
+                                 .ContinueWith(_ => Schedule(() =>
+                                 {
+                                     if (!token.IsCancellationRequested && currentScore == score)
+                                         populateBeatmapServerCells();
+                                 }), token);
+            }
+
             populateOverallRow();
         }
 
@@ -609,6 +631,8 @@ namespace osu.Game.Screens.Ranking
 
             if (onlinePp is double pp)
                 beatmapRowCells[5].SetContent($"{pp:N0}pp", string.Empty, pp > 0);
+            else if (currentScore?.PP is double localPp)
+                beatmapRowCells[5].SetContent($"{localPp:N0}pp", bestOnlinePp is double best ? $"your best: {best:N0}pp" : string.Empty, localPp > 0);
             else if (bestOnlinePp is double best)
                 beatmapRowCells[5].SetContent("-", $"your best: {best:N0}pp", false);
             else
@@ -617,6 +641,8 @@ namespace osu.Game.Screens.Ranking
 
         protected override void Dispose(bool isDisposing)
         {
+            localPpCancellation?.Cancel();
+            localPpCancellation?.Dispose();
             beatmapRankingRequest?.Cancel();
             base.Dispose(isDisposing);
         }
