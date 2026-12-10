@@ -25,7 +25,18 @@ namespace osu.Android
 
         public override void DeleteFile()
         {
-            contentResolver.Delete(uri, null, null);
+            try
+            {
+                contentResolver.Delete(uri, null, null);
+            }
+            catch (Java.Lang.SecurityException)
+            {
+                // External FileProviders (e.g. Google Files) grant read-only URI permissions.
+            }
+            catch (Java.Lang.UnsupportedOperationException)
+            {
+                // Some content providers do not implement delete().
+            }
         }
 
         public static async Task<AndroidImportTask?> Create(ContentResolver contentResolver, Uri uri)
