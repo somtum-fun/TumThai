@@ -669,9 +669,10 @@ namespace osu.Game.Screens.Ranking
             var best = previousBest;
             flow.Add(statLine(@"ACCURACY", score.DisplayAccuracy.ToString(), best == null ? null : (score.Accuracy - best.Accuracy) * 100, @"0.00'%'"));
             flow.Add(statLine(@"COMBO", $"{score.MaxCombo}x", best == null ? null : score.MaxCombo - best.MaxCombo, @"0'x'"));
-            var ppLine = statLine(@"PP", score.PP is double pp ? $"{pp:N0}" : @"-", score.PP is double p1 && best?.PP is double p0 ? p1 - p0 : null, @"0");
+            double? initialPp = score.PP;
+            var ppLine = statLine(@"PP", initialPp is double pp ? $"{pp:N0}" : @"-", initialPp is double p1 && best?.PP is double p0 ? p1 - p0 : null, @"0");
             flow.Add(ppLine);
-            if (score.PP == null)
+            if (initialPp == null)
                 calculatePerformance(ppLine.ChildrenOfType<OsuSpriteText>().ElementAt(1));
 
             foreach (var s in stats.Where(s => !s.Result.IsBasic()).Take(3))
