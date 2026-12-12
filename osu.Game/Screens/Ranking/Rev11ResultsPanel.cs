@@ -367,7 +367,9 @@ namespace osu.Game.Screens.Ranking
             base.LoadComplete();
 
             // A play just finished has no pp yet (the server works it out after): work it out here, as lazer's panel does.
-            if (score.PP == null)
+            if (score.PP is double readyPp)
+                ppText.Text = $"{readyPp:N0}";
+            else
                 calculatePerformance();
 
             showDifficultyWithMods();
@@ -427,11 +429,19 @@ namespace osu.Game.Screens.Ranking
                 placeFromBoard = online?.Position != null || score.Position != null;
             }
 
-            if (!ppFromServer && online?.PP is double serverPp)
+            if (!ppFromServer)
             {
-                ppCancellation.Cancel();
-                ppText.Text = $"{serverPp:N0}";
-                ppFromServer = true;
+                if (online?.PP is double serverPp)
+                {
+                    ppCancellation.Cancel();
+                    ppText.Text = $"{serverPp:N0}";
+                    ppFromServer = true;
+                }
+                else if (score.PP is double updatedPp && ppText.Text == @"-")
+                {
+                    ppCancellation.Cancel();
+                    ppText.Text = $"{updatedPp:N0}";
+                }
             }
         }
 
