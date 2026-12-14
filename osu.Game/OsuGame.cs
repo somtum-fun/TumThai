@@ -1051,15 +1051,44 @@ namespace osu.Game
         private PerformFromMenuRunner performFromMainMenuTask;
 
         public void PerformFromScreen(Action<IScreen> action, IEnumerable<Type> validScreens = null)
+            => PerformFromScreen(action, validScreens, null);
+
+        public void PerformFromScreen(Action<IScreen> action, IEnumerable<Type> validScreens, Action onAborted)
         {
             performFromMainMenuTask?.Cancel();
-            Add(performFromMainMenuTask = new PerformFromMenuRunner(action, validScreens, () => ScreenStack.CurrentScreen));
+            Add(performFromMainMenuTask = new PerformFromMenuRunner(action, validScreens, () => ScreenStack.CurrentScreen, onAborted));
         }
 
         public override void AttemptExit()
         {
             // The main menu exit implementation gives the user a chance to interrupt the exit process if needed.
             PerformFromScreen(menu => menu.Exit(), new[] { typeof(MainMenu) });
+        }
+
+        /// <summary>
+        /// Exits (or restarts, when <see cref="OsuGameBase.RestartAppWhenExited"/> was armed) after the player has
+        /// already confirmed a restart-required setting change, avoiding <see cref="MainMenu"/>'s redundant second
+        /// exit prompt unless ongoing background operations exist, and invoking <paramref name="onAborted"/> if the
+        /// exit is interrupted so the setting can revert cleanly.
+        /// </summary>
+        public void ExitForConfirmedSetting(Action onCommitBeforeExit = null, Action onAborted = null)
+        {
+            bool aborted = false;
+
+            void abortOnce()
+            {
+                if (aborted)
+                    return;
+
+                aborted = true;
+                CancelRestartOnExit();
+                onAborted?.Invoke();
+            }
+
+            PerformFromScreen(
+                screen => ((MainMenu)screen).ExitFromConfirmedSetting(onCommitBeforeExit, abortOnce),
+                new[] { typeof(MainMenu) },
+                abortOnce);
         }
 
         /// <summary>
