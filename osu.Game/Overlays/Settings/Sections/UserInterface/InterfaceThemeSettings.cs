@@ -58,35 +58,55 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
     /// </summary>
     internal static class InterfaceThemeRestartCoordinator
     {
-        private static bool registered;
         private static readonly object register_lock = new object();
+        private static WeakReference<Bindable<InterfaceTheme>>? registeredBindable;
+        private static InterfaceTheme activeTheme;
+        private static ConfirmDialog? activeDialog;
         private static bool suppress;
 
         public static void EnsureRegistered(Bindable<InterfaceTheme> themeBindable, OsuGame? game, IDialogOverlay? dialogOverlay, OsuConfigManager config)
         {
-            if (registered || dialogOverlay == null)
+            if (dialogOverlay == null)
                 return;
 
             lock (register_lock)
             {
-                if (registered)
+                if (registeredBindable != null && registeredBindable.TryGetTarget(out var existing) && ReferenceEquals(existing, themeBindable))
                     return;
+
+                registeredBindable = new WeakReference<Bindable<InterfaceTheme>>(themeBindable);
+                activeTheme = themeBindable.Value;
+                activeDialog = null;
 
                 themeBindable.BindValueChanged(change =>
                 {
                     if (suppress || change.NewValue == change.OldValue)
                         return;
 
-                    PromptRestart(game, dialogOverlay, config, () =>
+                    // If the user clicked back to the theme the running client booted with, cancel any pending restart dialog cleanly.
+                    if (change.NewValue == activeTheme)
                     {
-                        suppress = true;
-                        themeBindable.Value = change.OldValue;
+                        var dialogToDismiss = activeDialog;
+                        activeDialog = null;
+                        dialogToDismiss?.DismissWithoutAction();
+                        game?.CancelRestartOnExit();
                         config.Save();
-                        suppress = false;
+                        return;
+                    }
+
+                    // If a restart dialog is already queued or open, coalesce extra clicks so activeTheme isn't overwritten.
+                    if (activeDialog != null && activeDialog.State.Value == osu.Framework.Graphics.Containers.Visibility.Visible)
+                    {
+                        config.Save();
+                        return;
+                    }
+
+                    activeDialog = PromptRestart(game, dialogOverlay, config, () =>
+                    {
+                        SetWithoutPrompt(themeBindable, activeTheme);
+                        config.Save();
                     });
                 });
-
-                registered = true;
             }
         }
 
@@ -109,29 +129,48 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
 
         /// <summary>
         /// Asks to restart (or close, where the game can't reopen itself) so a changed theme applies everywhere.
-        /// <paramref name="onDecline"/> runs if the player says no.
+        /// <paramref name="onDecline"/> runs if the player says no or if an exit blocker cancels the restart.
         /// </summary>
-        public static void PromptRestart(OsuGame? game, IDialogOverlay dialogOverlay, OsuConfigManager config, Action onDecline)
+        public static ConfirmDialog PromptRestart(OsuGame? game, IDialogOverlay dialogOverlay, OsuConfigManager config, Action onDecline)
         {
             config.Save();
 
             // Where the game can't open itself again (a local build, or Linux outside the AppImage), say so up front.
             bool reopens = game?.RestartAppWhenExited() == true;
+            bool declined = false;
+            ConfirmDialog? dialog = null;
 
-            dialogOverlay.Push(new ConfirmDialog(
+            void declineOnce()
+            {
+                if (declined)
+                    return;
+
+                declined = true;
+                if (ReferenceEquals(activeDialog, dialog))
+                    activeDialog = null;
+
+                game?.CancelRestartOnExit();
+                onDecline();
+            }
+
+            dialog = new ConfirmDialog(
                 reopens
                     ? "Switching the interface theme requires restarting the game so all screens and skin caches reload cleanly without overlap. Restart now?"
                     : "Switching the interface theme requires restarting the game so all screens and skin caches reload cleanly without overlap. TumThai will close: open it again afterwards. Close now?",
                 () =>
                 {
+                    if (ReferenceEquals(activeDialog, dialog))
+                        activeDialog = null;
+
                     config.Save();
-                    game?.AttemptExit();
+
+                    if (game != null)
+                        game.ExitForConfirmedSetting(onAborted: declineOnce);
                 },
-                () =>
-                {
-                    game?.CancelRestartOnExit();
-                    onDecline();
-                }));
+                declineOnce);
+
+            dialogOverlay.Push(dialog);
+            return dialog;
         }
     }
 }
