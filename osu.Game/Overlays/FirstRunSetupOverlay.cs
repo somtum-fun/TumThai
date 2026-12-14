@@ -237,8 +237,8 @@ namespace osu.Game.Overlays
                     InterfaceThemeRestartCoordinator.PromptRestart(game, dialogOverlay, config, () =>
                     {
                         InterfaceThemeRestartCoordinator.SetWithoutPrompt(theme, themeAtStart);
-                        potatoMode.Value = potatoAtStart;
-                        ultraPotatoMode.Value = ultraPotatoAtStart;
+                        Overlays.Settings.PotatoModeRestartCoordinator.SetWithoutPrompt(potatoMode, potatoAtStart, ultraPotatoMode, ultraPotatoAtStart);
+                        config.Save();
                     });
                 }
             }

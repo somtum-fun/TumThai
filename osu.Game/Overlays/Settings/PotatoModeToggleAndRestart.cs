@@ -1,6 +1,7 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -55,7 +56,7 @@ namespace osu.Game.Overlays.Settings
                 Keywords = new[] { @"potato", @"extreme", @"mode", @"performance", @"fps", @"low end", @"weak", @"lag", @"stutter", @"perf", @"quality", @"battery" },
             };
 
-            PotatoModeRestartCoordinator.EnsureRegistered(potatoBindable, game, dialogOverlay);
+            PotatoModeRestartCoordinator.EnsureRegistered(potatoBindable, game, dialogOverlay, config);
         }
     }
 
@@ -91,7 +92,7 @@ namespace osu.Game.Overlays.Settings
                 Keywords = new[] { @"ultra", @"ultimate", @"potato", @"2gb", @"ram", @"mediatek", @"2007", @"extreme", @"mode", @"performance", @"fps", @"low end", @"weak", @"lag", @"stutter" },
             };
 
-            PotatoModeRestartCoordinator.EnsureUltraRegistered(ultraBindable, game, dialogOverlay);
+            PotatoModeRestartCoordinator.EnsureUltraRegistered(ultraBindable, game, dialogOverlay, config);
         }
     }
 
@@ -101,71 +102,151 @@ namespace osu.Game.Overlays.Settings
     /// </summary>
     internal static class PotatoModeRestartCoordinator
     {
-        private static bool registered;
-        private static bool ultraRegistered;
         private static readonly object register_lock = new object();
-
+        private static WeakReference<Bindable<bool>>? registeredPotato;
+        private static WeakReference<Bindable<bool>>? registeredUltra;
+        private static bool activePotatoBaseline;
+        private static bool activeUltraBaseline;
+        private static ConfirmDialog? activeDialog;
         private static bool suppress;
-        private static bool ultraSuppress;
 
-        public static void EnsureRegistered(Bindable<bool> potatoBindable, OsuGame? game, IDialogOverlay? dialogOverlay)
+        public static void EnsureRegistered(Bindable<bool> potatoBindable, OsuGame? game, IDialogOverlay? dialogOverlay, OsuConfigManager? config = null)
         {
-            if (registered)
+            if (dialogOverlay == null)
                 return;
 
             lock (register_lock)
             {
-                if (registered)
+                if (registeredPotato != null && registeredPotato.TryGetTarget(out var existing) && ReferenceEquals(existing, potatoBindable))
                     return;
+
+                registeredPotato = new WeakReference<Bindable<bool>>(potatoBindable);
+                activePotatoBaseline = potatoBindable.Value;
 
                 potatoBindable.BindValueChanged(change =>
                 {
                     if (suppress || change.NewValue == change.OldValue)
                         return;
 
-                    dialogOverlay?.Push(new ConfirmDialog(
-                        "Potato mode changes a lot of visuals, so the game needs to restart. It will close now, please open it again.",
-                        () => game?.AttemptExit(),
-                        () =>
-                        {
-                            suppress = true;
-                            potatoBindable.Value = change.OldValue;
-                            suppress = false;
-                        }));
+                    PromptIfRestartNeeded(game, dialogOverlay, config, ultraRequested: false);
                 });
-
-                registered = true;
             }
         }
 
-        public static void EnsureUltraRegistered(Bindable<bool> ultraBindable, OsuGame? game, IDialogOverlay? dialogOverlay)
+        public static void EnsureUltraRegistered(Bindable<bool> ultraBindable, OsuGame? game, IDialogOverlay? dialogOverlay, OsuConfigManager? config = null)
         {
-            if (ultraRegistered)
+            if (dialogOverlay == null)
                 return;
 
             lock (register_lock)
             {
-                if (ultraRegistered)
+                if (registeredUltra != null && registeredUltra.TryGetTarget(out var existing) && ReferenceEquals(existing, ultraBindable))
                     return;
+
+                registeredUltra = new WeakReference<Bindable<bool>>(ultraBindable);
+                activeUltraBaseline = ultraBindable.Value;
 
                 ultraBindable.BindValueChanged(change =>
                 {
-                    if (ultraSuppress || change.NewValue == change.OldValue)
+                    if (suppress || change.NewValue == change.OldValue)
                         return;
 
-                    dialogOverlay?.Push(new ConfirmDialog(
-                        "Ultra ultimate potato mode reconfigures gameplay rendering, memory, and audio, so the game needs to restart. It will close now, please open it again.",
-                        () => game?.AttemptExit(),
-                        () =>
-                        {
-                            ultraSuppress = true;
-                            ultraBindable.Value = change.OldValue;
-                            ultraSuppress = false;
-                        }));
+                    PromptIfRestartNeeded(game, dialogOverlay, config, ultraRequested: true);
                 });
-
-                ultraRegistered = true;
             }
+        }
+
+        public static void SetWithoutPrompt(Bindable<bool>? potatoBindable, bool potatoValue, Bindable<bool>? ultraBindable, bool ultraValue)
+        {
+            suppress = true;
+
+            try
+            {
+                if (potatoBindable != null)
+                    potatoBindable.Value = potatoValue;
+
+                if (ultraBindable != null)
+                    ultraBindable.Value = ultraValue;
+            }
+            finally
+            {
+                suppress = false;
+            }
+        }
+
+        public static void PromptIfRestartNeeded(OsuGame? game, IDialogOverlay? dialogOverlay, OsuConfigManager? config, bool ultraRequested, Action? onDeclined = null)
+        {
+            if (dialogOverlay == null)
+                return;
+
+            Bindable<bool>? potatoBindable = null;
+            Bindable<bool>? ultraBindable = null;
+            registeredPotato?.TryGetTarget(out potatoBindable);
+            registeredUltra?.TryGetTarget(out ultraBindable);
+
+            bool potatoChanged = potatoBindable != null && potatoBindable.Value != activePotatoBaseline;
+            bool ultraChanged = ultraBindable != null && ultraBindable.Value != activeUltraBaseline;
+
+            if (!potatoChanged && !ultraChanged)
+            {
+                var dialogToDismiss = activeDialog;
+                activeDialog = null;
+                dialogToDismiss?.DismissWithoutAction();
+                game?.CancelRestartOnExit();
+                config?.Save();
+                return;
+            }
+
+            if (activeDialog != null && activeDialog.State.Value == Visibility.Visible)
+            {
+                config?.Save();
+                return;
+            }
+
+            config?.Save();
+            bool reopens = game?.RestartAppWhenExited() == true;
+            bool declined = false;
+            ConfirmDialog? dialog = null;
+
+            void declineOnce()
+            {
+                if (declined)
+                    return;
+
+                declined = true;
+                if (ReferenceEquals(activeDialog, dialog))
+                    activeDialog = null;
+
+                game?.CancelRestartOnExit();
+                SetWithoutPrompt(potatoBindable, activePotatoBaseline, ultraBindable, activeUltraBaseline);
+                onDeclined?.Invoke();
+                config?.Save();
+            }
+
+            string message = (ultraChanged || ultraRequested)
+                ? (reopens
+                    ? "Ultra ultimate potato mode reconfigures gameplay rendering, memory, and audio, so the game needs to restart. Restart now?"
+                    : "Ultra ultimate potato mode reconfigures gameplay rendering, memory, and audio, so the game needs to restart. It will close now, please open it again.")
+                : (reopens
+                    ? "Potato mode changes a lot of visuals, so the game needs to restart. Restart now?"
+                    : "Potato mode changes a lot of visuals, so the game needs to restart. It will close now, please open it again.");
+
+            dialog = new ConfirmDialog(
+                message,
+                () =>
+                {
+                    if (ReferenceEquals(activeDialog, dialog))
+                        activeDialog = null;
+
+                    config?.Save();
+
+                    if (game != null)
+                        game.ExitForConfirmedSetting(onAborted: declineOnce);
+                },
+                declineOnce);
+
+            activeDialog = dialog;
+            dialogOverlay.Push(dialog);
         }
     }
 }
