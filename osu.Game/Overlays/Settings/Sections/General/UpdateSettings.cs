@@ -89,24 +89,63 @@ namespace osu.Game.Overlays.Settings.Sections.General
             });
         }
 
+        private bool suppressReleaseStreamPrompt;
+        private ConfirmDialog? activeReleaseStreamDialog;
+
         private void releaseStreamChanged(ValueChangedEvent<ReleaseStream> stream)
         {
-            switch (stream.NewValue)
-            {
-                case ReleaseStream.Lazer:
-                    configReleaseStream.Value = stream.NewValue;
-                    break;
+            if (suppressReleaseStreamPrompt)
+                return;
 
-                default:
-                    dialogOverlay?.Push(
-                        new ConfirmDialog(GeneralSettingsStrings.ChangeReleaseStreamConfirmation,
-                            () => configReleaseStream.Value = stream.NewValue,
-                            () => releaseStreamDropdown.Current.Value = stream.OldValue)
-                        {
-                            BodyText = GeneralSettingsStrings.ChangeReleaseStreamConfirmationInfo
-                        });
-                    break;
+            if (stream.NewValue == configReleaseStream.Value || stream.NewValue == ReleaseStream.Lazer)
+            {
+                var dialogToDismiss = activeReleaseStreamDialog;
+                activeReleaseStreamDialog = null;
+                dialogToDismiss?.DismissWithoutAction();
+                configReleaseStream.Value = stream.NewValue;
+                return;
             }
+
+            if (dialogOverlay == null)
+            {
+                configReleaseStream.Value = stream.NewValue;
+                return;
+            }
+
+            if (activeReleaseStreamDialog != null && activeReleaseStreamDialog.State.Value == osu.Framework.Graphics.Containers.Visibility.Visible)
+                return;
+
+            ConfirmDialog? dialog = null;
+            dialog = new ConfirmDialog(GeneralSettingsStrings.ChangeReleaseStreamConfirmation,
+                () =>
+                {
+                    if (ReferenceEquals(activeReleaseStreamDialog, dialog))
+                        activeReleaseStreamDialog = null;
+
+                    configReleaseStream.Value = releaseStreamDropdown!.Current.Value;
+                },
+                () =>
+                {
+                    if (ReferenceEquals(activeReleaseStreamDialog, dialog))
+                        activeReleaseStreamDialog = null;
+
+                    suppressReleaseStreamPrompt = true;
+
+                    try
+                    {
+                        releaseStreamDropdown!.Current.Value = configReleaseStream.Value;
+                    }
+                    finally
+                    {
+                        suppressReleaseStreamPrompt = false;
+                    }
+                })
+            {
+                BodyText = GeneralSettingsStrings.ChangeReleaseStreamConfirmationInfo
+            };
+
+            activeReleaseStreamDialog = dialog;
+            dialogOverlay.Push(dialog);
         }
 
         private async Task checkForUpdates()

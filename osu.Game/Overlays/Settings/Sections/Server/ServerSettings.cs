@@ -448,21 +448,40 @@ namespace osu.Game.Overlays.Settings.Sections.Server
         {
             string name = target == null ? "somtum.fun" : target.Name;
 
-            void confirmed()
+            void commitSwitch()
             {
                 switchAccount(target);
                 beforeRestart?.Invoke();
                 config.Save();
+            }
 
+            bool cancelled = false;
+
+            void cancelOnce()
+            {
+                if (cancelled)
+                    return;
+
+                cancelled = true;
+                game?.CancelRestartOnExit();
+                onCancelled?.Invoke();
+            }
+
+            void confirmed()
+            {
                 // Always close: a game left running on the old server could save that server's refreshed token over the
-                // one just restored for the new server. It reopens by itself where it can (installed releases).
+                // one just restored for the new server. Commit the token/URL swap only when the game actually exits, so an
+                // aborted exit (e.g. unsaved editor changes or ongoing imports) never leaves tokens half-swapped.
                 if (game != null)
                 {
                     game.RestartAppWhenExited();
-                    game.AttemptExit();
+                    game.ExitForConfirmedSetting(onCommitBeforeExit: commitSwitch, onAborted: cancelOnce);
                 }
                 else
+                {
+                    commitSwitch();
                     customApiUrlTextBox.SetNoticeText("Server switched. Close and reopen TumThai to connect.", false);
+                }
             }
 
             if (dialogOverlay == null)
@@ -474,7 +493,7 @@ namespace osu.Game.Overlays.Settings.Sections.Server
             dialogOverlay.Push(new ConfirmDialog(
                 $"Switch to {name}? TumThai closes to connect (and opens again by itself where it can). You stay signed in on each server, so you won't need to log in again.",
                 confirmed,
-                () => onCancelled?.Invoke()));
+                cancelOnce));
         }
 
         private void switchAccount(ExternalServerProfile? target)
