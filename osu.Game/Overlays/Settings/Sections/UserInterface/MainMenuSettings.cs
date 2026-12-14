@@ -33,6 +33,14 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                     Caption = UserInterfaceStrings.ShowMenuTips,
                     Current = config.GetBindable<bool>(OsuSetting.MenuTips)
                 }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = UserInterfaceStrings.ShowStartupWarning,
+                    Current = config.GetBindable<bool>(OsuSetting.ShowStartupWarning)
+                })
+                {
+                    Keywords = [@"attention", @"caution", @"headphones", @"hit hard", @"intro"],
+                },
                 // TumThai: no "Interface voices", "osu! music theme" or "Intro sequence": TumThai has no intro, voices or
                 // theme music (the menu plays the player's own beatmaps).
                 new SettingsItemV2(new FormEnumDropdown<BackgroundSource>

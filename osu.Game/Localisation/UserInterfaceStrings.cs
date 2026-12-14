@@ -30,6 +30,11 @@ namespace osu.Game.Localisation
         public static LocalisableString ShowMenuTips => new TranslatableString(getKey(@"show_menu_tips"), @"Menu tips");
 
         /// <summary>
+        /// "Startup warning screen"
+        /// </summary>
+        public static LocalisableString ShowStartupWarning => new TranslatableString(getKey(@"show_startup_warning"), @"Startup warning screen");
+
+        /// <summary>
         /// "Parallax"
         /// </summary>
         public static LocalisableString Parallax => new TranslatableString(getKey(@"parallax"), @"Parallax");

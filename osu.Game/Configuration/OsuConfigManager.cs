@@ -153,6 +153,7 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.MenuVoice, true);
             SetDefault(OsuSetting.MenuMusic, true);
             SetDefault(OsuSetting.MenuTips, true);
+            SetDefault(OsuSetting.ShowStartupWarning, true);
 
             SetDefault(OsuSetting.AudioOffset, 0, -500.0, 500.0, 1);
 
@@ -745,5 +746,6 @@ namespace osu.Game.Configuration
         ExternalServerIsTomYum,
 
         ShowOnlineAiGeneratedContent,
+        ShowStartupWarning,
     }
 }
