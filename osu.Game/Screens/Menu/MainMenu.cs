@@ -445,7 +445,7 @@ namespace osu.Game.Screens.Menu
                         this.Exit();
                     }, () =>
                     {
-                        holdToExitGameOverlay.Abort();
+                        holdToExitGameOverlay?.Abort();
                         Game.CancelRestartOnExit();
                     }));
                 }
@@ -467,6 +467,29 @@ namespace osu.Game.Screens.Menu
                 .FadeOut(500, Easing.OutQuint);
 
             return base.OnExiting(e);
+        }
+
+        internal void ExitFromConfirmedSetting(Action onCommitBeforeExit = null, Action onAborted = null)
+        {
+            if (dialogOverlay != null && notifications.HasOngoingOperations && !exitConfirmedViaDialog)
+            {
+                dialogOverlay.Push(new ConfirmExitDialog(() =>
+                {
+                    exitConfirmedViaDialog = true;
+                    onCommitBeforeExit?.Invoke();
+                    this.Exit();
+                }, () =>
+                {
+                    holdToExitGameOverlay?.Abort();
+                    Game.CancelRestartOnExit();
+                    onAborted?.Invoke();
+                }));
+                return;
+            }
+
+            exitConfirmedViaDialog = true;
+            onCommitBeforeExit?.Invoke();
+            this.Exit();
         }
 
         public void PresentBeatmap(WorkingBeatmap beatmap, RulesetInfo ruleset)

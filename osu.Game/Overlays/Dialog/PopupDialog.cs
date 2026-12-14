@@ -45,6 +45,7 @@ namespace osu.Game.Overlays.Dialog
         public Container MainContent { get; private set; }
 
         private bool actionInvoked;
+        private bool suppressCancelOnHide;
 
         public IconUsage Icon
         {
@@ -324,6 +325,7 @@ namespace osu.Game.Overlays.Dialog
         protected override void PopIn()
         {
             actionInvoked = false;
+            suppressCancelOnHide = false;
 
             // Reset various animations but only if the dialog animation fully completed
             if (content.Alpha == 0)
@@ -343,14 +345,35 @@ namespace osu.Game.Overlays.Dialog
 
         protected override void PopOut()
         {
-            if (!actionInvoked)
-                // In the case a user did not choose an action before a hide was triggered, press the last button.
-                // This is presumed to always be a sane default "cancel" action.
-                buttonsContainer.Last().TriggerClick();
+            InvokeCancelIfUnhandled();
 
             content
                 .ScaleTo(0.7f, EXIT_DURATION, Easing.Out)
                 .FadeOut(EXIT_DURATION, Easing.OutQuint);
+        }
+
+        internal void DismissWithoutAction()
+        {
+            suppressCancelOnHide = true;
+            Hide();
+        }
+
+        internal void InvokeCancelIfUnhandled()
+        {
+            if (actionInvoked || suppressCancelOnHide)
+                return;
+
+            var cancelButton = buttonsContainer.LastOrDefault();
+            if (cancelButton == null)
+                return;
+
+            if (cancelButton.IsLoaded)
+                cancelButton.TriggerClick();
+            else
+            {
+                cancelButton.Action?.Invoke();
+                actionInvoked = true;
+            }
         }
 
         private void pressButtonAtIndex(int index)

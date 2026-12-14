@@ -72,26 +72,88 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
                 },
             };
 
+            RendererType baselineRenderer = automaticRendererInUse ? RendererType.Automatic : host.ResolvedRenderer;
+            bool suppressRendererPrompt = false;
+            ConfirmDialog? activeRendererDialog = null;
+
+            void revertRenderer()
+            {
+                suppressRendererPrompt = true;
+
+                try
+                {
+                    renderer.Value = baselineRenderer;
+                    config.Save();
+                }
+                finally
+                {
+                    suppressRendererPrompt = false;
+                }
+            }
+
             renderer.BindValueChanged(r =>
             {
-                if (r.NewValue == host.ResolvedRenderer)
+                if (suppressRendererPrompt)
                     return;
 
-                // Need to check startup renderer for the "automatic" case, as ResolvedRenderer above will track the final resolved renderer instead.
-                if (r.NewValue == RendererType.Automatic && automaticRendererInUse)
-                    return;
+                bool matchesActiveRenderer = r.NewValue == baselineRenderer
+                                             || (r.NewValue == host.ResolvedRenderer && !automaticRendererInUse);
 
-                if (game?.RestartAppWhenExited() == true)
+                if (matchesActiveRenderer)
                 {
-                    game.AttemptExit();
+                    var dialogToDismiss = activeRendererDialog;
+                    activeRendererDialog = null;
+                    dialogToDismiss?.DismissWithoutAction();
+                    game?.CancelRestartOnExit();
+                    return;
                 }
-                else
+
+                if (activeRendererDialog != null && activeRendererDialog.State.Value == osu.Framework.Graphics.Containers.Visibility.Visible)
                 {
-                    dialogOverlay?.Push(new ConfirmDialog(GraphicsSettingsStrings.ChangeRendererConfirmation, () => game?.AttemptExit(), () =>
+                    config.Save();
+                    return;
+                }
+
+                if (dialogOverlay == null)
+                {
+                    if (game?.RestartAppWhenExited() == true)
+                        game.ExitForConfirmedSetting(onAborted: revertRenderer);
+
+                    return;
+                }
+
+                bool declined = false;
+                ConfirmDialog? dialog = null;
+
+                void declineOnce()
+                {
+                    if (declined)
+                        return;
+
+                    declined = true;
+                    if (ReferenceEquals(activeRendererDialog, dialog))
+                        activeRendererDialog = null;
+
+                    game?.CancelRestartOnExit();
+                    revertRenderer();
+                }
+
+                dialog = new ConfirmDialog(GraphicsSettingsStrings.ChangeRendererConfirmation, () =>
+                {
+                    if (ReferenceEquals(activeRendererDialog, dialog))
+                        activeRendererDialog = null;
+
+                    config.Save();
+
+                    if (game != null)
                     {
-                        renderer.Value = automaticRendererInUse ? RendererType.Automatic : host.ResolvedRenderer;
-                    }));
-                }
+                        game.RestartAppWhenExited();
+                        game.ExitForConfirmedSetting(onAborted: declineOnce);
+                    }
+                }, declineOnce);
+
+                activeRendererDialog = dialog;
+                dialogOverlay.Push(dialog);
             });
         }
 

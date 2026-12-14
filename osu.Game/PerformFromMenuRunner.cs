@@ -24,6 +24,10 @@ namespace osu.Game
         private readonly Action<IScreen> finalAction;
         private readonly Type[] validScreens;
         private readonly Func<IScreen> getCurrentScreen;
+        private readonly Action onAborted;
+
+        private bool completed;
+        private bool abortInvoked;
 
         [Resolved]
         private INotificationOverlay notifications { get; set; }
@@ -46,7 +50,8 @@ namespace osu.Game
         /// <param name="finalAction">The action to perform once we are in the correct state.</param>
         /// <param name="validScreens">An optional collection of valid screen types. If any of these screens are already current we can perform the action immediately, else the first valid parent will be made current before performing the action. <see cref="MainMenu"/> is used if not specified.</param>
         /// <param name="getCurrentScreen">A function to retrieve the currently displayed game screen.</param>
-        public PerformFromMenuRunner(Action<IScreen> finalAction, IEnumerable<Type> validScreens, Func<IScreen> getCurrentScreen)
+        /// <param name="onAborted">An optional action to run when the runner is cancelled before reaching its target screen.</param>
+        public PerformFromMenuRunner(Action<IScreen> finalAction, IEnumerable<Type> validScreens, Func<IScreen> getCurrentScreen, Action onAborted = null)
         {
             validScreens ??= Enumerable.Empty<Type>();
             validScreens = validScreens.Append(typeof(MainMenu));
@@ -54,6 +59,7 @@ namespace osu.Game
             this.finalAction = finalAction;
             this.validScreens = validScreens.ToArray();
             this.getCurrentScreen = getCurrentScreen;
+            this.onAborted = onAborted;
 
             Scheduler.Add(task = new ScheduledDelegate(checkCanComplete, 0, 200));
         }
@@ -65,6 +71,12 @@ namespace osu.Game
         {
             task.Cancel();
             Expire();
+
+            if (!completed && !abortInvoked)
+            {
+                abortInvoked = true;
+                onAborted?.Invoke();
+            }
         }
 
         private void checkCanComplete()
@@ -94,6 +106,7 @@ namespace osu.Game
                     // wait until screen is loaded before invoking action.
                     return true;
 
+                completed = true;
                 finalAction(current);
                 Cancel();
                 return true;

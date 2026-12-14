@@ -88,14 +88,21 @@ namespace osu.Game.Overlays
             var lastDialog = CurrentDialog;
             CurrentDialog = dialog;
 
+            // Dismiss any existing dialog immediately so its cancel/revert callback runs deterministically
+            // even if a second dialog is pushed before the scheduled add/load executes.
+            if (lastDialog != null)
+            {
+                lastDialog.Hide();
+                if (!lastDialog.IsLoaded)
+                    lastDialog.InvokeCancelIfUnhandled();
+            }
+
             Schedule(() =>
             {
-                // if any existing dialog is being displayed, dismiss it before showing a new one.
-                lastDialog?.Hide();
-
                 // if the new dialog is hidden before added to the dialogContainer, bypass any further operations.
                 if (dialog.State.Value == Visibility.Hidden)
                 {
+                    dialog.InvokeCancelIfUnhandled();
                     dismiss();
                     return;
                 }
