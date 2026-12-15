@@ -54,7 +54,7 @@ namespace osu.Game.Tests.Visual.Menus
                 && precautions.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == @"Do NOT press pen hard"));
 
             AddAssert(@"light touch & headphones cues shown", () =>
-                precautions.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == @"LIGHT TOUCH")
+                precautions.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == @"GO EASY,")
                 && precautions.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == @"Play best with headphones")
                 && precautions.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString().StartsWith(@"Eyes dry or sore?", System.StringComparison.Ordinal)));
 
@@ -74,9 +74,20 @@ namespace osu.Game.Tests.Visual.Menus
 
             AddWaitStep(@"wait past initial skip grace period", 3);
 
-            AddStep(@"press space to skip", () => InputManager.Key(Key.Space));
+            AddStep(@"quick tap of space", () => InputManager.Key(Key.Space));
+            AddAssert(@"a quick tap does not skip", () => precautions.IsCurrentScreen());
+
+            double holdStart = 0;
+            AddStep(@"hold space", () =>
+            {
+                holdStart = Time.Current;
+                InputManager.PressKey(Key.Space);
+            });
 
             AddUntilStep(@"arrived at next screen", () => nextScreen.IsCurrentScreen());
+            AddAssert(@"skipped by the hold, not the timeout", () =>
+                Time.Current - holdStart < StartupPrecautionsScreen.HOLD_TO_SKIP_DURATION + 800);
+            AddStep(@"release space", () => InputManager.ReleaseKey(Key.Space));
         }
 
         [Test]

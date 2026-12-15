@@ -31,6 +31,9 @@ namespace osu.Game.Screens.Menu
         public const double DISPLAY_DURATION = 3000;
         private const double skip_grace_period = 220;
 
+        /// <summary>How long a key, mouse button or finger has to be held down to skip (a stray tap no longer skips).</summary>
+        public const double HOLD_TO_SKIP_DURATION = 600;
+
         private const float panel_width = 220;
         private const float panel_height = 170;
         private const float panel_spacing = 26;
@@ -41,7 +44,6 @@ namespace osu.Game.Screens.Menu
         private static readonly Color4 panel_yellow = Color4Extensions.FromHex(@"E5B71B");
         private static readonly Color4 hazard_black = Color4Extensions.FromHex(@"17181C");
         private static readonly Color4 danger_red = Color4Extensions.FromHex(@"C6252B");
-        private static readonly Color4 danger_red_dark = Color4Extensions.FromHex(@"6E0F14");
         private static readonly Color4 banner_blue = Color4Extensions.FromHex(@"1B63C7");
         private static readonly Color4 osu_pink = Color4Extensions.FromHex(@"FF66AB");
 
@@ -60,6 +62,10 @@ namespace osu.Game.Screens.Menu
         private ScheduledDelegate? autoExitDelegate;
         private double enteredAtTime;
         private bool exiting;
+
+        private CueRow cueRow = null!;
+        private int heldInputs;
+        private double holdStartTime;
 
         public bool IsMobileOrTablet { get; private set; }
 
@@ -185,7 +191,7 @@ namespace osu.Game.Screens.Menu
                                 Children = new Drawable[]
                                 {
                                     new LightTouchBanner(),
-                                    new CueRow(IsMobileOrTablet),
+                                    cueRow = new CueRow(IsMobileOrTablet),
                                 },
                             },
                         },
@@ -195,48 +201,35 @@ namespace osu.Game.Screens.Menu
         }
 
         /// <summary>
-        /// "ATTENTION!" as a flat die-cut sticker: red fill, white outline, hard dark-red offset shadow.
+        /// "ATTENTION!" as a flat sign plate: plain red rounded tab with white text. No outline, no shadow.
         /// </summary>
-        private static Drawable createHeader(string text)
+        private static Drawable createHeader(string text) => new Container
         {
-            var container = new Container
+            Anchor = Anchor.TopCentre,
+            Origin = Anchor.Centre,
+            Y = 8,
+            AutoSizeAxes = Axes.Both,
+            Masking = true,
+            CornerRadius = 10,
+            Children = new Drawable[]
             {
-                Anchor = Anchor.TopCentre,
-                Origin = Anchor.Centre,
-                Y = 8,
-                AutoSizeAxes = Axes.Both,
-            };
-
-            const float stroke = 3.6f;
-            Vector2[] offsets = new Vector2[16];
-
-            for (int i = 0; i < offsets.Length; i++)
-            {
-                float a = i / (float)offsets.Length * MathF.PI * 2;
-                offsets[i] = new Vector2(MathF.Cos(a), MathF.Sin(a)) * stroke;
-            }
-
-            OsuSpriteText makeText(Vector2 position, Color4 colour) => new OsuSpriteText
-            {
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
-                Position = position,
-                Text = text,
-                Font = OsuFont.GetFont(Typeface.Torus, size: 46, weight: FontWeight.Bold),
-                Spacing = new Vector2(3f, 0),
-                Colour = colour,
-            };
-
-            foreach (var offset in offsets)
-                container.Add(makeText(offset + new Vector2(0, 4), danger_red_dark));
-
-            foreach (var offset in offsets)
-                container.Add(makeText(offset, Color4.White));
-
-            container.Add(makeText(Vector2.Zero, danger_red));
-
-            return container;
-        }
+                new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = danger_red,
+                },
+                new OsuSpriteText
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Margin = new MarginPadding { Horizontal = 30, Vertical = 6 },
+                    Text = text,
+                    Font = OsuFont.GetFont(Typeface.Torus, size: 38, weight: FontWeight.Bold),
+                    Spacing = new Vector2(4f, 0),
+                    Colour = Color4.White,
+                },
+            },
+        };
 
         protected override void LoadComplete()
         {
@@ -260,6 +253,20 @@ namespace osu.Game.Screens.Menu
                 fitContainer.Scale = new Vector2(scale);
                 board.Width = DrawWidth / scale + 2;
             }
+
+            if (exiting)
+                return;
+
+            if (heldInputs > 0 && Time.Current - enteredAtTime >= skip_grace_period)
+            {
+                float progress = (float)Math.Clamp((Time.Current - holdStartTime) / HOLD_TO_SKIP_DURATION, 0, 1);
+                cueRow.SetHoldProgress(progress);
+
+                if (progress >= 1)
+                    finishAndPushNext();
+            }
+            else
+                cueRow.SetHoldProgress(0);
         }
 
         public override void OnEntering(ScreenTransitionEvent e)
@@ -300,35 +307,41 @@ namespace osu.Game.Screens.Menu
                 playEntrance();
                 timerFill.ClearTransforms();
                 timerFill.ResizeWidthTo((float)(remaining / DISPLAY_DURATION)).ResizeWidthTo(0, remaining);
-                return true;
             }
 
-            tryUserSkip();
+            beginHold();
             return true;
         }
 
-        protected override bool OnClick(ClickEvent e)
+        protected override void OnTouchUp(TouchUpEvent e) => endHold();
+
+        protected override bool OnMouseDown(MouseDownEvent e)
         {
-            tryUserSkip();
+            beginHold();
             return true;
         }
+
+        protected override void OnMouseUp(MouseUpEvent e) => endHold();
 
         protected override bool OnKeyDown(KeyDownEvent e)
         {
             if (e.Repeat)
-                return false;
+                return true;
 
-            tryUserSkip();
+            beginHold();
             return true;
         }
 
-        private void tryUserSkip()
-        {
-            if (Time.Current - enteredAtTime < skip_grace_period)
-                return;
+        protected override void OnKeyUp(KeyUpEvent e) => endHold();
 
-            finishAndPushNext();
+        private void beginHold()
+        {
+            if (heldInputs++ == 0)
+                holdStartTime = Math.Max(Time.Current, enteredAtTime + skip_grace_period);
         }
+
+        // releases of inputs pressed before this screen appeared are ignored by the clamp
+        private void endHold() => heldInputs = Math.Max(0, heldInputs - 1);
 
         private void finishAndPushNext()
         {
@@ -895,7 +908,7 @@ namespace osu.Game.Screens.Menu
 
         #region Bottom cues
 
-        /// <summary>Blue speech capsule: "LIGHT TOUCH is enough!".</summary>
+        /// <summary>Blue speech capsule: "GO EASY, a gentle tap is all you need!".</summary>
         private partial class LightTouchBanner : CompositeDrawable
         {
             private CircularContainer pulse = null!;
@@ -904,7 +917,7 @@ namespace osu.Game.Screens.Menu
             {
                 Anchor = Anchor.TopCentre;
                 Origin = Anchor.TopCentre;
-                Size = new Vector2(476, 54);
+                Size = new Vector2(560, 54);
             }
 
             [BackgroundDependencyLoader]
@@ -923,7 +936,7 @@ namespace osu.Game.Screens.Menu
                     {
                         Anchor = Anchor.BottomCentre,
                         Origin = Anchor.BottomCentre,
-                        Size = new Vector2(476, 46),
+                        Size = new Vector2(560, 46),
                         Masking = true,
                         CornerRadius = 23,
                         BorderThickness = 3.2f,
@@ -986,14 +999,14 @@ namespace osu.Game.Screens.Menu
                                         {
                                             new OsuSpriteText
                                             {
-                                                Text = @"LIGHT TOUCH",
+                                                Text = @"GO EASY,",
                                                 Font = OsuFont.GetFont(Typeface.Torus, size: 22, weight: FontWeight.Bold),
                                                 Spacing = new Vector2(1f, 0),
                                                 Colour = Color4Extensions.FromHex(@"FFF3A1"),
                                             },
                                             new OsuSpriteText
                                             {
-                                                Text = @"is enough!",
+                                                Text = @"a gentle tap is all you need!",
                                                 Font = OsuFont.GetFont(Typeface.Torus, size: 22, weight: FontWeight.Bold),
                                                 Colour = Color4.White,
                                             },
@@ -1030,6 +1043,18 @@ namespace osu.Game.Screens.Menu
             private readonly bool isMobileOrTablet;
             private readonly Container[] bars = new Container[3];
             private Sprite eye = null!;
+            private OsuSpriteText skipHint = null!;
+            private Box holdFill = null!;
+
+            /// <summary>0..1 fill of the hold-to-skip bar under the hint.</summary>
+            public void SetHoldProgress(float progress)
+            {
+                if (holdFill == null)
+                    return;
+
+                holdFill.Width = progress;
+                skipHint.Alpha = progress > 0 ? 0.85f : 0.4f;
+            }
 
             [Resolved]
             private LargeTextureStore textures { get; set; } = null!;
@@ -1067,13 +1092,47 @@ namespace osu.Game.Screens.Menu
                                 createPill(createEye(), @"Eyes dry or sore? Take a break right away!"),
                             },
                         },
-                        new OsuSpriteText
+                        new FillFlowContainer
                         {
                             Anchor = Anchor.TopCentre,
                             Origin = Anchor.TopCentre,
-                            Text = isMobileOrTablet ? @"Tap anywhere to skip" : @"Click or press any key to skip",
-                            Font = OsuFont.GetFont(Typeface.Torus, size: 13.5f),
-                            Colour = Color4.White.Opacity(0.4f),
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Vertical,
+                            Spacing = new Vector2(0, 5),
+                            Children = new Drawable[]
+                            {
+                                skipHint = new OsuSpriteText
+                                {
+                                    Anchor = Anchor.TopCentre,
+                                    Origin = Anchor.TopCentre,
+                                    Text = isMobileOrTablet ? @"Hold anywhere to skip" : @"Hold any key or mouse button to skip",
+                                    Font = OsuFont.GetFont(Typeface.Torus, size: 13.5f),
+                                    Colour = Color4.White,
+                                    Alpha = 0.4f,
+                                },
+                                new Container
+                                {
+                                    Anchor = Anchor.TopCentre,
+                                    Origin = Anchor.TopCentre,
+                                    Size = new Vector2(120, 3),
+                                    Masking = true,
+                                    CornerRadius = 1.5f,
+                                    Children = new Drawable[]
+                                    {
+                                        new Box
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            Colour = Color4.White.Opacity(0.12f),
+                                        },
+                                        holdFill = new Box
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            Width = 0,
+                                            Colour = Color4.White,
+                                        },
+                                    },
+                                },
+                            },
                         },
                     },
                 };
