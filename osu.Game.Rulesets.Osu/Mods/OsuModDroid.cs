@@ -54,6 +54,8 @@ namespace osu.Game.Rulesets.Osu.Mods
         // Ranked: its pp is nerfed for the bigger circles and looser timing, as touch play is (OsuPerformanceCalculator).
         public override bool Ranked => true;
 
+        public override bool ValidForFreestyleAsRequiredMod => false;
+
         public override Type[] IncompatibleMods => new[]
         {
             typeof(ModAutoplay),

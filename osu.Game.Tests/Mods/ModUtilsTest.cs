@@ -260,6 +260,8 @@ namespace osu.Game.Tests.Mods
             // valid - as allowed mod.
             new MultiplayerTestScenario(false, false, [new OsuModBarrelRoll()], []),
             new MultiplayerTestScenario(false, true, [new OsuModBarrelRoll()], []),
+            new MultiplayerTestScenario(false, false, [new OsuModDroid()], []),
+            new MultiplayerTestScenario(false, true, [new OsuModDroid()], []),
             // valid - as allowed mod (incompatible pair).
             new MultiplayerTestScenario(false, false, [new OsuModHardRock(), new OsuModEasy()], []),
             new MultiplayerTestScenario(false, true, [new OsuModHardRock(), new OsuModEasy()], []),
@@ -271,6 +273,7 @@ namespace osu.Game.Tests.Mods
             new MultiplayerTestScenario(false, true, [new OsuModBarrelRoll()], []),
             // valid - as required mod.
             new MultiplayerTestScenario(true, false, [new OsuModStrictTracking()], []),
+            new MultiplayerTestScenario(true, false, [new OsuModDroid()], []),
             // valid - as required mod when not freestyle.
             new MultiplayerTestScenario(true, false, [new InvalidFreestyleRequiredMod()], []),
             // valid - as required mod when freestyle (implemented in all rulesets).
@@ -317,6 +320,7 @@ namespace osu.Game.Tests.Mods
             new MultiplayerTestScenario(true, true, [new OsuModDeflate(), new OsuModApproachDifferent()], [typeof(OsuModDeflate), typeof(OsuModApproachDifferent)]),
             // invalid - as required mod when freestyle (disallowed by mod).
             new MultiplayerTestScenario(true, true, [new InvalidFreestyleRequiredMod()], [typeof(InvalidFreestyleRequiredMod)]),
+            new MultiplayerTestScenario(true, true, [new OsuModDroid()], [typeof(OsuModDroid)]),
             // invalid - as required mod when freestyle (not implemented in all rulesets).
             new MultiplayerTestScenario(true, true, [new OsuModStrictTracking()], [typeof(OsuModStrictTracking)]),
             new MultiplayerTestScenario(true, true, [new OsuModBarrelRoll()], [typeof(OsuModBarrelRoll)]),
@@ -348,6 +352,9 @@ namespace osu.Game.Tests.Mods
             ClassicAssert.True(ModUtils.IsValidModForMatch(new OsuModDoubleTime(), true, MatchType.Playlists, false));
             ClassicAssert.True(ModUtils.IsValidModForMatch(new ModAdaptiveSpeed(), false, MatchType.Playlists, false));
             ClassicAssert.True(ModUtils.IsValidModForMatch(new ModAdaptiveSpeed(), true, MatchType.Playlists, false));
+            ClassicAssert.True(ModUtils.IsValidModForMatch(new OsuModDroid(), false, MatchType.Playlists, false));
+            ClassicAssert.True(ModUtils.IsValidModForMatch(new OsuModDroid(), true, MatchType.Playlists, false));
+            ClassicAssert.False(ModUtils.IsValidModForMatch(new OsuModDroid(), true, MatchType.Playlists, true));
         }
 
         [Test]
