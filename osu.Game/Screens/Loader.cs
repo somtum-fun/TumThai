@@ -6,13 +6,16 @@
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Development;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shaders;
 using osu.Game.Screens.Menu;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
+using osu.Game.Configuration;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Seasonal;
 
 namespace osu.Game.Screens
 {
@@ -31,18 +34,32 @@ namespace osu.Game.Screens
 
         // TumThai: released builds open with the disclaimer (what TumThai is, and that it isn't osu!).
         private bool showDisclaimer;
+        private bool showStartupWarning = true;
 
         protected virtual OsuScreen CreateLoadableScreen()
         {
-            if (showDisclaimer)
-                return new Disclaimer(getIntroSequence());
+            var intro = getIntroSequence();
 
-            return getIntroSequence();
+            if (showDisclaimer)
+            {
+                OsuScreen afterDisclaimer = showStartupWarning
+                    ? new StartupPrecautionsScreen(intro)
+                    : intro;
+
+                return new Disclaimer(afterDisclaimer);
+            }
+
+            return intro;
         }
 
-        // TumThai: no "welcome to osu!" and none of osu!'s intro tracks (circles, welcome, triangles, the Christmas one):
-        // always straight to the menu, playing the player's own beatmaps. The "Intro sequence" setting is gone.
-        private IntroScreen getIntroSequence() => new IntroTumThai(() => new MainMenu());
+        private IntroScreen getIntroSequence()
+        {
+            // Headless tests run too fast to load beat-synced intros cleanly without hitting the audio timeout notification.
+            if (SeasonalUIConfig.ENABLED && !DebugUtils.IsNUnitRunning)
+                return new IntroChristmas(() => new MainMenu());
+
+            return new IntroTumThai(() => new MainMenu());
+        }
 
         protected virtual ShaderPrecompiler CreateShaderPrecompiler() => new ShaderPrecompiler();
 
@@ -88,9 +105,10 @@ namespace osu.Game.Screens
         }
 
         [BackgroundDependencyLoader]
-        private void load(OsuGameBase game)
+        private void load(OsuGameBase game, OsuConfigManager config)
         {
             showDisclaimer = game.IsDeployedBuild;
+            showStartupWarning = config.Get<bool>(OsuSetting.ShowStartupWarning);
         }
 
         /// <summary>
