@@ -13,7 +13,7 @@ using osu.Framework.Logging;
 namespace osu.Game.Online
 {
     /// <summary>
-    /// What a platform can tell <see cref="TumThaiClient"/> about the machine (osu.Desktop and osu.Android set it).
+    /// What a platform can tell <see cref="TumThaiClient"/> about the machine (osu.Desktop, osu.Android and osu.iOS set it).
     /// </summary>
     public interface ITumThaiMachineInfo
     {
@@ -22,7 +22,7 @@ namespace osu.Game.Online
 
         /// <summary>
         /// The operating system's id for this machine (Windows: <c>MachineGuid</c>, Linux: <c>/etc/machine-id</c>,
-        /// macOS: <c>IOPlatformUUID</c>, Android: <c>ANDROID_ID</c>), or null.
+        /// macOS: <c>IOPlatformUUID</c>, Android: <c>ANDROID_ID</c>, iOS: <c>IdentifierForVendor</c>), or null.
         /// </summary>
         string? MachineId { get; }
     }

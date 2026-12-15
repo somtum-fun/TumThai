@@ -27,6 +27,23 @@
     <BundleResource Include="AppIcon60x60@2x.png" />
     <BundleResource Include="AppIcon76x76@2x~ipad.png" />
   </ItemGroup>
+  <!-- TumThai: an optional extension assembly (see osu.Game.csproj) is loaded by name and may resolve BCL types dynamically,
+       so the trimmer must keep both the extension and the BCL assemblies it reflects into. -->
+  <ItemGroup Condition="'$(TumThaiExtension)' != ''">
+    <TrimmerRootAssembly Include="TumThai.Extension" RootMode="all" />
+    <TrimmerRootAssembly Include="System.Diagnostics.Process" RootMode="all" />
+    <TrimmerRootAssembly Include="System.Reflection.Metadata" RootMode="all" />
+    <TrimmerRootAssembly Include="System.Runtime.InteropServices" RootMode="all" />
+    <TrimmerRootAssembly Include="System.Security.Cryptography" RootMode="all" />
+  </ItemGroup>
+  <!-- TumThai: the optional extension assembly (see osu.Game.csproj) is referenced here too, so it lands in the app's output
+       and its deps.json, where loading it by name finds it. -->
+  <ItemGroup Condition="'$(TumThaiExtension)' != ''">
+    <Reference Include="TumThai.Extension">
+      <HintPath>$(TumThaiExtension)</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
   <!-- https://github.com/dotnet/macios/blob/eabcdee2ac43a0cc8324396a1bf75f8797d71810/msbuild/Xamarin.Shared/Xamarin.Shared.targets#L1328 -->
   <Target Name="AddOsuVersionToBundle" AfterTargets="_CreateAppBundle">
     <PropertyGroup>
@@ -36,5 +53,7 @@
     <Exec Command="bash -c &quot;(/usr/libexec/PlistBuddy -c 'Print :$(OsuVersionKey)' '$(PlistFilePath)' &gt;/dev/null 2&gt;&amp;1 \
                                  &amp;&amp; /usr/libexec/PlistBuddy -c 'Set :$(OsuVersionKey) $(Version)' '$(PlistFilePath)') \
                                  || /usr/libexec/PlistBuddy -c 'Add :$(OsuVersionKey) string $(Version)' '$(PlistFilePath)'&quot;"/>
+    <Exec Condition="'$(SomtumServer)' == 'dev'"
+          Command="/usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier fun.somtum.tumthai.dev' -c 'Set :CFBundleName TumThai Dev' -c 'Set :CFBundleDisplayName TumThai Dev' '$(PlistFilePath)'"/>
   </Target>
 </Project>

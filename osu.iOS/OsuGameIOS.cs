@@ -4,10 +4,12 @@
 using System;
 using Foundation;
 using Microsoft.Maui.Devices;
+using osu.Framework.Development;
 using osu.Framework.Graphics;
 using osu.Framework.iOS;
 using osu.Framework.Platform;
 using osu.Game;
+using osu.Game.Online;
 using osu.Game.Screens;
 using osu.Game.Updater;
 using osu.Game.Utils;
@@ -22,15 +24,23 @@ namespace osu.iOS
 
         public override Version AssemblyVersion => new Version(NSBundle.MainBundle.InfoDictionary["CFBundleVersion"].ToString());
 
-        public override string Version => NSBundle.MainBundle.InfoDictionary["OsuVersion"].ToString();
+        public override string Version
+        {
+            get
+            {
+                if (!IsDeployedBuild)
+                    return @"local " + (DebugUtils.IsDebugBuild ? @"debug" : @"release");
 
-        public override bool HideUnlicensedContent => true;
+                return NSBundle.MainBundle.InfoDictionary["OsuVersion"].ToString();
+            }
+        }
 
         public override Vector2 ScalingContainerTargetDrawSize => new Vector2(1024, 1024 * DrawHeight / DrawWidth);
 
         public OsuGameIOS(AppDelegate appDelegate)
         {
             this.appDelegate = appDelegate;
+            TumThaiClient.Machine = new TumThaiIOSMachine();
         }
 
         protected override void LoadComplete()
