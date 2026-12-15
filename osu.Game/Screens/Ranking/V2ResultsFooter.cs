@@ -229,7 +229,7 @@ namespace osu.Game.Screens.Ranking
                     Action = () => BackAction?.Invoke(),
                 },
                 // 4. ȫ�� ESC ���ؼ�����������ȫ���� ScreenFooter��
-                new ScreenFooter.BackReceptor
+                new ScreenFooter.InputReceptor
                 {
                     OnBackPressed = () => BackButton.TriggerClick(),
                 }

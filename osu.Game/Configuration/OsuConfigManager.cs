@@ -296,6 +296,8 @@ namespace osu.Game.Configuration
 
             SetDefault(OsuSetting.PMFriendsOnly, false);
 
+            SetDefault(OsuSetting.UseResultsV2, false);
+
             SetDefault(OsuSetting.InputAudioHz, InputAudioHzMode.Hz1000);
             SetDefault(OsuSetting.InputAudioHzAutoTuned, false);
             // TumThai!Next: the rate used when InputAudioHz is Custom, within what the framework accepts.
@@ -747,5 +749,10 @@ namespace osu.Game.Configuration
 
         ShowOnlineAiGeneratedContent,
         ShowStartupWarning,
+
+        /// <summary>
+        /// Whether to use the new results screen game-wide.
+        /// </summary>
+        UseResultsV2,
     }
 }
