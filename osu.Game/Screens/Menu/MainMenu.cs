@@ -34,6 +34,7 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Overlays.Volume;
+using osu.Game.Performance;
 using osu.Game.Rulesets;
 using osu.Game.Screens.Backgrounds;
 using osu.Game.Screens.Edit;
@@ -144,7 +145,8 @@ namespace osu.Game.Screens.Menu
 
             AddRangeInternal(new[]
             {
-                SeasonalUIConfig.ENABLED ? new MainMenuSeasonalLighting() : Empty(),
+                // the beat-synced glow lights are heavy on weak GPUs (and convert the menu track's beatmap on change)
+                SeasonalUIConfig.ENABLED && !PotatoMode.Active ? new MainMenuSeasonalLighting() : Empty(),
                 new ScrollAdjustsVolume(),
                 buttonsContainer = new ParallaxContainer
                 {

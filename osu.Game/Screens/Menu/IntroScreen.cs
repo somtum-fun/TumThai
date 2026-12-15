@@ -75,6 +75,16 @@ namespace osu.Game.Screens.Menu
         /// </summary>
         protected virtual bool UsesOsuAudio => true;
 
+        /// <summary>
+        /// TumThai: when true, always load the intro's themed beatmap even if a migrated config has <c>MenuMusic = false</c>.
+        /// </summary>
+        protected virtual bool ForceThemedIntro => false;
+
+        /// <summary>
+        /// TumThai: whether exiting the game plays osu!'s "see you next time" voice sample.
+        /// </summary>
+        protected virtual bool UsesSeeyaVoice => UsesOsuAudio;
+
         protected override bool PlayExitSound => false;
 
         private LeasedBindable<WorkingBeatmap> beatmap;
@@ -128,7 +138,7 @@ namespace osu.Game.Screens.Menu
             MenuMusic = config.GetBindable<bool>(OsuSetting.MenuMusic);
 
             // TumThai: no "see ya" voice without osu!'s audio.
-            if (UsesOsuAudio)
+            if (UsesSeeyaVoice)
             {
                 if (api.LocalUser.Value.IsSupporter)
                     AddInternal(skinnableSeeya = new SkinnableSound(new SampleInfo(SeeyaSampleName)));
@@ -137,7 +147,7 @@ namespace osu.Game.Screens.Menu
             }
 
             // if the user has requested not to play theme music, we should attempt to find a random beatmap from their collection.
-            if (!MenuMusic.Value || !UsesOsuAudio)
+            if ((!MenuMusic.Value && !ForceThemedIntro) || !UsesOsuAudio)
             {
                 realm.Run(r =>
                 {
@@ -268,7 +278,7 @@ namespace osu.Game.Screens.Menu
                 double fadeOutTime = exit_delay;
 
                 // we also handle the exit transition.
-                if (MenuVoice.Value && UsesOsuAudio)
+                if (MenuVoice.Value && UsesSeeyaVoice)
                 {
                     if (skinnableSeeya != null)
                     {

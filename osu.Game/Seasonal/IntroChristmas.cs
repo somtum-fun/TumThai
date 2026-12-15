@@ -4,9 +4,11 @@
 using System;
 using osu.Framework.Allocation;
 using osu.Framework.Audio.Track;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Screens;
 using osu.Framework.Timing;
@@ -15,6 +17,8 @@ using osu.Game.Beatmaps.ControlPoints;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Online;
+using osu.Game.Online.API;
 using osu.Game.Screens.Menu;
 using osuTK;
 using osuTK.Graphics;
@@ -35,11 +39,28 @@ namespace osu.Game.Seasonal
 
         protected override string SeeyaSampleName => "Intro/Welcome/seeya";
 
+        protected override bool ForceThemedIntro => true;
+
+        protected override bool UsesSeeyaVoice => false;
+
+        private readonly bool? forceSomtumServer;
+
+        public bool IsSomtumServer { get; private set; }
+
+        public string WelcomeGreeting => IsSomtumServer ? @"Welcome to Somtum!" : @"Welcome to TumThai!";
+
         private TrianglesIntroSequence intro = null!;
 
-        public IntroChristmas(Func<MainMenu>? createNextScreen = null)
+        public IntroChristmas(Func<MainMenu>? createNextScreen = null, bool? forceSomtumServer = null)
             : base(createNextScreen)
         {
+            this.forceSomtumServer = forceSomtumServer;
+        }
+
+        [BackgroundDependencyLoader]
+        private void load(IAPIProvider api)
+        {
+            IsSomtumServer = forceSomtumServer ?? SomtumEndpointConfiguration.IsSomtumServer(api.Endpoints.APIUrl);
         }
 
         protected override void LogoArriving(OsuLogo logo, bool resuming)
@@ -52,7 +73,7 @@ namespace osu.Game.Seasonal
 
                 var decouplingClock = new DecouplingFramedClock(UsingThemedIntro ? Track : null);
 
-                LoadComponentAsync(intro = new TrianglesIntroSequence(logo, () => FadeInBackground())
+                LoadComponentAsync(intro = new TrianglesIntroSequence(logo, () => FadeInBackground(), WelcomeGreeting)
                 {
                     RelativeSizeAxes = Axes.Both,
                     Clock = new InterpolatingFramedClock(decouplingClock),
@@ -90,22 +111,26 @@ namespace osu.Game.Seasonal
         {
             private readonly OsuLogo logo;
             private readonly Action showBackgroundAction;
+            private readonly string welcomeGreeting;
             private OsuSpriteText welcomeText = null!;
+            private FillFlowContainer holidaySubRow = null!;
 
             private Container logoContainerSecondary = null!;
             private LazerLogo lazerLogo = null!;
 
             private Drawable triangles = null!;
+            private FallingSnowOverlay snowfall = null!;
 
             public Action LoadMenu = null!;
 
             [Resolved]
             private OsuGameBase game { get; set; } = null!;
 
-            public TrianglesIntroSequence(OsuLogo logo, Action showBackgroundAction)
+            public TrianglesIntroSequence(OsuLogo logo, Action showBackgroundAction, string welcomeGreeting)
             {
                 this.logo = logo;
                 this.showBackgroundAction = showBackgroundAction;
+                this.welcomeGreeting = welcomeGreeting;
             }
 
             [BackgroundDependencyLoader]
@@ -113,6 +138,10 @@ namespace osu.Game.Seasonal
             {
                 InternalChildren = new[]
                 {
+                    snowfall = new FallingSnowOverlay
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                    },
                     welcomeText = new OsuSpriteText
                     {
                         Anchor = Anchor.Centre,
@@ -121,6 +150,44 @@ namespace osu.Game.Seasonal
                         Font = OsuFont.GetFont(weight: FontWeight.Light, size: 42),
                         Alpha = 1,
                         Spacing = new Vector2(5),
+                    },
+                    holidaySubRow = new FillFlowContainer
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Y = 38,
+                        AutoSizeAxes = Axes.Both,
+                        Direction = FillDirection.Horizontal,
+                        Spacing = new Vector2(10, 0),
+                        Alpha = 0,
+                        Children = new Drawable[]
+                        {
+                            new SpriteIcon
+                            {
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                Size = new Vector2(15),
+                                Icon = FontAwesome.Solid.Snowflake,
+                                Colour = SeasonalUIConfig.AMBIENT_COLOUR_1.Opacity(0.85f),
+                            },
+                            new OsuSpriteText
+                            {
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                Text = @"Happy Holidays",
+                                Font = OsuFont.GetFont(weight: FontWeight.Regular, size: 17),
+                                Colour = SeasonalUIConfig.AMBIENT_COLOUR_1.Opacity(0.85f),
+                                Spacing = new Vector2(3, 0),
+                            },
+                            new SpriteIcon
+                            {
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                Size = new Vector2(15),
+                                Icon = FontAwesome.Solid.Snowflake,
+                                Colour = SeasonalUIConfig.AMBIENT_COLOUR_1.Opacity(0.85f),
+                            },
+                        },
                     },
                     logoContainerSecondary = new Container
                     {
@@ -159,29 +226,43 @@ namespace osu.Game.Seasonal
                 using (BeginAbsoluteSequence(0))
                 {
                     using (BeginDelayedSequence(getTimeForBeat(-16)))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "welcome to osu!");
+                    {
+                        welcomeText.FadeColour(Color4.White).FadeIn().OnComplete(t => t.Text = welcomeGreeting);
+                    }
 
                     using (BeginDelayedSequence(getTimeForBeat(-15)))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "");
+                        welcomeText.FadeIn().OnComplete(t => t.Text = string.Empty);
 
                     using (BeginDelayedSequence(getTimeForBeat(-14)))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "welcome to osu!");
+                    {
+                        welcomeText.FadeColour(Color4.White).FadeIn().OnComplete(t => t.Text = welcomeGreeting);
+                    }
 
                     using (BeginDelayedSequence(getTimeForBeat(-13)))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "");
+                        welcomeText.FadeIn().OnComplete(t => t.Text = string.Empty);
 
                     using (BeginDelayedSequence(getTimeForBeat(-12)))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "merry christmas!");
+                    {
+                        welcomeText.FadeColour(SeasonalUIConfig.AMBIENT_COLOUR_1).FadeIn().OnComplete(t => t.Text = @"Merry Christmas!");
+                        holidaySubRow.FadeIn(120, Easing.OutQuint);
+                    }
 
                     using (BeginDelayedSequence(getTimeForBeat(-11)))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "");
+                    {
+                        welcomeText.FadeIn().OnComplete(t => t.Text = string.Empty);
+                        holidaySubRow.FadeOut(80);
+                    }
 
                     using (BeginDelayedSequence(getTimeForBeat(-10)))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "merry osumas!");
+                    {
+                        welcomeText.FadeColour(SeasonalUIConfig.AMBIENT_COLOUR_1).FadeIn().OnComplete(t => t.Text = @"Merry Christmas!");
+                        holidaySubRow.FadeIn(120, Easing.OutQuint);
+                    }
 
                     using (BeginDelayedSequence(getTimeForBeat(-9)))
                     {
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "");
+                        welcomeText.FadeIn().OnComplete(t => t.Text = string.Empty);
+                        holidaySubRow.FadeOut(80);
                     }
 
                     lazerLogo.Scale = new Vector2(0.2f);
@@ -211,6 +292,7 @@ namespace osu.Game.Seasonal
                     {
                         logoContainerSecondary.Remove(lazerLogo, true);
                         triangles.FadeOut();
+                        snowfall.FadeOut(300);
                         logo.FadeIn();
                         showBackgroundAction();
                         LoadMenu();
@@ -325,6 +407,46 @@ namespace osu.Game.Seasonal
                     }
 
                     beatsHandled += 1;
+                }
+            }
+
+            private partial class FallingSnowOverlay : CompositeDrawable
+            {
+                private const int flake_count = 36;
+
+                [BackgroundDependencyLoader]
+                private void load()
+                {
+                    for (int i = 0; i < flake_count; i++)
+                    {
+                        float size = 3f + RNG.NextSingle() * 5f;
+                        float startX = RNG.NextSingle();
+                        float startY = RNG.NextSingle();
+                        float driftX = (RNG.NextSingle() - 0.5f) * 0.14f;
+                        double fallDuration = 3400 + RNG.NextDouble() * 2600;
+
+                        var flake = new Circle
+                        {
+                            RelativePositionAxes = Axes.Both,
+                            Position = new Vector2(startX, startY),
+                            Origin = Anchor.Centre,
+                            Size = new Vector2(size),
+                            Colour = (i % 4 == 0 ? SeasonalUIConfig.AMBIENT_COLOUR_1 : Color4.White).Opacity(0.18f + RNG.NextSingle() * 0.28f),
+                        };
+
+                        AddInternal(flake);
+
+                        double initialDuration = fallDuration * (1f - startY);
+                        flake.MoveTo(new Vector2(Math.Clamp(startX + driftX * (1f - startY), 0f, 1f), 1.05f), Math.Max(200, initialDuration))
+                             .OnComplete(f => loopFlake(f, startX, driftX, fallDuration));
+                    }
+                }
+
+                private static void loopFlake(Circle flake, float baseX, float driftX, double duration)
+                {
+                    flake.Loop(f => f
+                        .MoveTo(new Vector2(baseX, -0.05f))
+                        .MoveTo(new Vector2(Math.Clamp(baseX + driftX, 0f, 1f), 1.05f), duration));
                 }
             }
         }

@@ -148,6 +148,23 @@ namespace osu.Game.Online
         }
 
         /// <summary>
+        /// Returns <c>true</c> when the active API URL belongs to Somtum (the built-in server, or an explicit
+        /// <c>somtum.fun</c>, <c>blueskychan.dev</c> or <c>freedomdive.dev</c> host).
+        /// </summary>
+        public static bool IsSomtumServer(string? apiUrl)
+        {
+            if (string.IsNullOrWhiteSpace(apiUrl) || ServerHost.IsBlockedPpyHost(apiUrl))
+                return true;
+
+            string? domain = ServerHost.RegistrableDomain(apiUrl);
+
+            return domain != null && (
+                domain.Equals(@"somtum.fun", StringComparison.OrdinalIgnoreCase)
+                || domain.Equals(@"blueskychan.dev", StringComparison.OrdinalIgnoreCase)
+                || domain.Equals(@"freedomdive.dev", StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
         /// Derives a website URL from an API URL, handling the two common private-server patterns of an
         /// "api." prefix or an "-api" suffix on the first label. Returns the input unchanged when neither
         /// applies, i.e. when the API and website share a host.
