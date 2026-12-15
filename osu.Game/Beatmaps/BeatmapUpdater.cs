@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -42,48 +43,62 @@ namespace osu.Game.Beatmaps
 
         public void Process(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst)
         {
-            beatmapSet.Realm!.Write(_ =>
+            try
             {
-                // Before we use below, we want to invalidate.
-                workingBeatmapCache.Invalidate(beatmapSet);
-
-                if (lookupScope != MetadataLookupScope.None)
-                    metadataLookup.Update(beatmapSet, lookupScope == MetadataLookupScope.OnlineFirst);
-
-                foreach (BeatmapInfo beatmap in beatmapSet.Beatmaps)
+                beatmapSet.Realm!.Write(_ =>
                 {
-                    var working = workingBeatmapCache.GetWorkingBeatmap(beatmap);
+                    // Before we use below, we want to invalidate.
+                    workingBeatmapCache.Invalidate(beatmapSet);
 
-                    difficultyCache.Invalidate(beatmap, working.BeatmapInfo);
+                    if (lookupScope != MetadataLookupScope.None)
+                        metadataLookup.Update(beatmapSet, lookupScope == MetadataLookupScope.OnlineFirst);
 
-                    var ruleset = working.BeatmapInfo.Ruleset.CreateInstance();
-                    var calculator = Somtum.Plara.PlaraCalculators.CreateDifficultyCalculator(ruleset, working);
+                    foreach (BeatmapInfo beatmap in beatmapSet.Beatmaps)
+                    {
+                        var working = workingBeatmapCache.GetWorkingBeatmap(beatmap);
 
-                    beatmap.StarRating = calculator.Calculate().StarRating;
-                    beatmap.UpdateStatisticsFromBeatmap(working.Beatmap);
-                }
+                        difficultyCache.Invalidate(beatmap, working.BeatmapInfo);
 
-                // And invalidate again afterwards as re-fetching the most up-to-date database metadata will be required.
-                workingBeatmapCache.Invalidate(beatmapSet);
-            });
+                        var ruleset = working.BeatmapInfo.Ruleset.CreateInstance();
+                        var calculator = Somtum.Plara.PlaraCalculators.CreateDifficultyCalculator(ruleset, working);
+
+                        beatmap.StarRating = calculator.Calculate().StarRating;
+                        beatmap.UpdateStatisticsFromBeatmap(working.Beatmap);
+                    }
+
+                    // And invalidate again afterwards as re-fetching the most up-to-date database metadata will be required.
+                    workingBeatmapCache.Invalidate(beatmapSet);
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                Logger.Log($"Cancelled local beatmap update for {beatmapSet}");
+            }
         }
 
         public void ProcessObjectCounts(BeatmapInfo beatmapInfo, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst)
         {
-            beatmapInfo.Realm!.Write(_ =>
+            try
             {
-                // Before we use below, we want to invalidate.
-                workingBeatmapCache.Invalidate(beatmapInfo);
+                beatmapInfo.Realm!.Write(_ =>
+                {
+                    // Before we use below, we want to invalidate.
+                    workingBeatmapCache.Invalidate(beatmapInfo);
 
-                var working = workingBeatmapCache.GetWorkingBeatmap(beatmapInfo);
-                var beatmap = working.Beatmap;
+                    var working = workingBeatmapCache.GetWorkingBeatmap(beatmapInfo);
+                    var beatmap = working.Beatmap;
 
-                beatmapInfo.EndTimeObjectCount = beatmap.HitObjects.Count(h => h is IHasDuration);
-                beatmapInfo.TotalObjectCount = beatmap.HitObjects.Count;
+                    beatmapInfo.EndTimeObjectCount = beatmap.HitObjects.Count(h => h is IHasDuration);
+                    beatmapInfo.TotalObjectCount = beatmap.HitObjects.Count;
 
-                // And invalidate again afterwards as re-fetching the most up-to-date database metadata will be required.
-                workingBeatmapCache.Invalidate(beatmapInfo);
-            });
+                    // And invalidate again afterwards as re-fetching the most up-to-date database metadata will be required.
+                    workingBeatmapCache.Invalidate(beatmapInfo);
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                Logger.Log($"Cancelled local beatmap object count update for {beatmapInfo}");
+            }
         }
 
         #region Implementation of IDisposable

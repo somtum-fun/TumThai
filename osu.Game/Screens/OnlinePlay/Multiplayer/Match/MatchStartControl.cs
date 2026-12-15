@@ -11,12 +11,18 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Threading;
 using osu.Game.Localisation;
 using osu.Game.Online.Multiplayer;
 using osu.Game.Online.Multiplayer.Countdown;
+using osu.Game.Online.Rooms;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Dialog;
+using osu.Game.Overlays.Notifications;
+using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
+using osu.Game.Scoring;
 using osuTK;
 
 namespace osu.Game.Screens.OnlinePlay.Multiplayer.Match
@@ -28,6 +34,12 @@ namespace osu.Game.Screens.OnlinePlay.Multiplayer.Match
 
         [Resolved]
         private IDialogOverlay? dialogOverlay { get; set; }
+
+        [Resolved]
+        private INotificationOverlay? notifications { get; set; }
+
+        [Resolved]
+        private RulesetStore rulesets { get; set; } = null!;
 
         [Resolved]
         private MultiplayerClient client { get; set; } = null!;
@@ -137,9 +149,33 @@ namespace osu.Game.Screens.OnlinePlay.Multiplayer.Match
 
             bool isReady() => client.LocalUser?.State == MultiplayerUserState.Ready || client.LocalUser?.State == MultiplayerUserState.Spectating;
 
-            void toggleReady() => client.ToggleReady().FireAndForget(
-                onSuccess: endOperation,
-                onError: _ => endOperation());
+            void toggleReady()
+            {
+                if (client.LocalUser?.State == MultiplayerUserState.Idle && client.Room != null)
+                {
+                    MultiplayerPlaylistItem item = client.Room.CurrentPlaylistItem;
+                    int gameplayRulesetId = client.LocalUser.RulesetId ?? item.RulesetID;
+                    Ruleset? rulesetInstance = rulesets.GetRuleset(gameplayRulesetId)?.CreateInstance();
+
+                    if (rulesetInstance != null
+                        && client.LocalUser.Mods.Concat(item.RequiredMods)
+                                 .Select(m => m.ToMod(rulesetInstance))
+                                 .FirstOrDefault(m => !m.UserPlayable && m is IDeviceOnlyMod) is IDeviceOnlyMod deviceOnly)
+                    {
+                        notifications?.Post(new SimpleNotification
+                        {
+                            Text = deviceOnly.NotPlayableHere,
+                            Icon = FontAwesome.Solid.Mobile,
+                        });
+                        endOperation();
+                        return;
+                    }
+                }
+
+                client.ToggleReady().FireAndForget(
+                    onSuccess: endOperation,
+                    onError: _ => endOperation());
+            }
 
             void startMatch() => client.StartMatch().FireAndForget(onSuccess: () =>
             {

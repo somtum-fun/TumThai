@@ -51,7 +51,7 @@ namespace osu.Game.Tests.Visual.Multiplayer
             AddUntilStep("all visible mods are playable",
                 () => this.ChildrenOfType<ModPanel>()
                           .Where(panel => panel.IsPresent)
-                          .All(panel => panel.Mod.HasImplementation && panel.Mod.UserPlayable));
+                          .All(panel => panel.Mod.HasImplementation && (panel.Mod.UserPlayable || panel.Mod is IDeviceOnlyMod)));
         }
 
         [Test]
@@ -143,7 +143,7 @@ namespace osu.Game.Tests.Visual.Multiplayer
             var allAvailableMods = availableMods.Value
                                                 .Where(pair => pair.Key != ModType.System)
                                                 .SelectMany(pair => ModUtils.FlattenMods(pair.Value))
-                                                .Where(mod => mod.UserPlayable && mod.HasImplementation)
+                                                .Where(mod => (mod.UserPlayable || mod is IDeviceOnlyMod) && mod.HasImplementation)
                                                 .ToList();
 
             if (freeModSelectOverlay.SelectedMods.Value.Count != allAvailableMods.Count)

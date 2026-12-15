@@ -14,6 +14,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Screens;
@@ -28,6 +29,7 @@ using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.Rooms;
 using osu.Game.Overlays;
+using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
@@ -115,6 +117,9 @@ namespace osu.Game.Screens.OnlinePlay.Playlists
 
         [Resolved]
         private IDialogOverlay? dialogOverlay { get; set; }
+
+        [Resolved]
+        private INotificationOverlay? notifications { get; set; }
 
         [Cached(typeof(OnlinePlayBeatmapAvailabilityTracker))]
         private readonly PlaylistsBeatmapAvailabilityTracker beatmapAvailabilityTracker;
@@ -606,6 +611,16 @@ namespace osu.Game.Screens.OnlinePlay.Playlists
         {
             if (!this.IsCurrentScreen() || SelectedItem.Value == null)
                 return;
+
+            if (Mods.Value.FirstOrDefault(m => !m.UserPlayable && m is IDeviceOnlyMod) is IDeviceOnlyMod deviceOnly)
+            {
+                notifications?.Post(new SimpleNotification
+                {
+                    Text = deviceOnly.NotPlayableHere,
+                    Icon = FontAwesome.Solid.Mobile,
+                });
+                return;
+            }
 
             PlaylistItem item = SelectedItem.Value;
 

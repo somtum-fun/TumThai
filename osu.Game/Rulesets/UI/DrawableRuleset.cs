@@ -17,6 +17,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
+using osu.Framework.Logging;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Graphics.Cursor;
@@ -287,7 +288,10 @@ namespace osu.Game.Rulesets.UI
         public sealed override void SetRecordTarget(Score score)
         {
             if (!(KeyBindingInputManager is IHasRecordingHandler recordingInputManager))
-                throw new InvalidOperationException($"A {nameof(KeyBindingInputManager)} which supports recording is not available");
+            {
+                Logger.Log($"{Ruleset.ShortName}'s {nameof(KeyBindingInputManager)} ({KeyBindingInputManager?.GetType().Name ?? "null"}) does not implement {nameof(IHasRecordingHandler)}; skipping replay recording.");
+                return;
+            }
 
             if (score == null)
             {

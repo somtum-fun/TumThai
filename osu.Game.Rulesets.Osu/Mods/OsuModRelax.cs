@@ -25,6 +25,8 @@ namespace osu.Game.Rulesets.Osu.Mods
         [SettingSource("Perfect timing", "Make things harder by only triggering hits precisely at objects' start times.")]
         public Bindable<bool> PerfectTiming { get; } = new BindableBool();
 
+        public override bool Ranked => !PerfectTiming.Value && base.Ranked;
+
         public override LocalisableString Description => @"You don't need to click. Give your clicking/tapping fingers a break from the heat of things.";
 
         public override Type[] IncompatibleMods =>

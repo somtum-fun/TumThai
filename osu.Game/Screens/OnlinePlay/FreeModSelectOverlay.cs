@@ -20,7 +20,7 @@ namespace osu.Game.Screens.OnlinePlay
         public new Func<Mod, bool> IsValidMod
         {
             get => base.IsValidMod;
-            set => base.IsValidMod = m => m.UserPlayable && value.Invoke(m);
+            set => base.IsValidMod = m => (m.UserPlayable || m is IDeviceOnlyMod) && value.Invoke(m);
         }
 
         protected override SelectAllModsButton? SelectAllModsButton => DisplayedFooterContent?.SelectAllModsButton;

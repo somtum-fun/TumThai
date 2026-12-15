@@ -16,6 +16,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Logging;
 using osu.Framework.Screens;
 using osu.Game.Audio;
@@ -583,6 +584,16 @@ namespace osu.Game.Screens.OnlinePlay.DailyChallenge
 
         private void startPlay()
         {
+            if (Mods.Value.FirstOrDefault(m => !m.UserPlayable && m is IDeviceOnlyMod) is IDeviceOnlyMod deviceOnly)
+            {
+                notificationOverlay?.Post(new SimpleNotification
+                {
+                    Text = deviceOnly.NotPlayableHere,
+                    Icon = FontAwesome.Solid.Mobile,
+                });
+                return;
+            }
+
             sampleStart?.Play();
             this.Push(new PlayerLoader(() => new DailyChallengePlayer(room, playlistItem)
             {

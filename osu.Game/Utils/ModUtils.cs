@@ -308,7 +308,7 @@ namespace osu.Game.Utils
         /// <seealso href="https://github.com/ppy/osu-web/blob/40936b514c6485b874f6c6496d55d9e8b1b88fd4/app/Singletons/Mods.php#L95-L113">Related osu!web function.</seealso>
         public static bool IsValidModForMatch(Mod mod, bool required, MatchType matchType, bool freestyle)
         {
-            if (mod.Type == ModType.System || !mod.UserPlayable || !mod.HasImplementation)
+            if (mod.Type == ModType.System || (!mod.UserPlayable && mod is not IDeviceOnlyMod) || !mod.HasImplementation)
                 return false;
 
             if (freestyle && required && !mod.ValidForFreestyleAsRequiredMod)

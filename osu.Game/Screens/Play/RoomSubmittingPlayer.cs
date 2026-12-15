@@ -2,8 +2,10 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Diagnostics;
+using osu.Framework.Allocation;
 using osu.Game.Beatmaps;
 using osu.Game.Extensions;
+using osu.Game.Online;
 using osu.Game.Online.API;
 using osu.Game.Online.Rooms;
 using osu.Game.Scoring;
@@ -17,6 +19,9 @@ namespace osu.Game.Screens.Play
     {
         protected readonly PlaylistItem PlaylistItem;
         protected readonly Room Room;
+
+        [Resolved(canBeNull: true)]
+        private SomtumCustomRulesets? customRulesets { get; set; }
 
         protected RoomSubmittingPlayer(Room room, PlaylistItem playlistItem, PlayerConfiguration? configuration = null)
             : base(configuration)
@@ -40,7 +45,12 @@ namespace osu.Game.Screens.Play
                 return null;
 
             if (!Ruleset.Value.IsLegacyRuleset())
-                return null;
+            {
+                if (customRulesets?.Submittable(Ruleset.Value) is not { } custom)
+                    return null;
+
+                return new CreateRoomScoreRequest(roomId, PlaylistItem.ID, Beatmap.Value.BeatmapInfo, custom.ID, Game.VersionHash, custom.Sha256);
+            }
 
             return new CreateRoomScoreRequest(roomId, PlaylistItem.ID, Beatmap.Value.BeatmapInfo, rulesetId, Game.VersionHash);
         }

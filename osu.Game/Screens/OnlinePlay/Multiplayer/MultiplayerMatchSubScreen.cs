@@ -14,6 +14,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Screens;
@@ -30,7 +31,9 @@ using osu.Game.Online.Multiplayer;
 using osu.Game.Online.Rooms;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Dialog;
+using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.OnlinePlay.Components;
@@ -130,6 +133,9 @@ namespace osu.Game.Screens.OnlinePlay.Multiplayer
 
         [Resolved]
         private IDialogOverlay? dialogOverlay { get; set; }
+
+        [Resolved]
+        private INotificationOverlay? notifications { get; set; }
 
         [Resolved]
         private MultiplayerClient client { get; set; } = null!;
@@ -606,7 +612,21 @@ namespace osu.Game.Screens.OnlinePlay.Multiplayer
 
                 default:
                     if (!client.IsReferee)
+                    {
+                        if (Mods.Value.FirstOrDefault(m => !m.UserPlayable && m is IDeviceOnlyMod) is IDeviceOnlyMod deviceOnly)
+                        {
+                            notifications?.Post(new SimpleNotification
+                            {
+                                Text = deviceOnly.NotPlayableHere,
+                                Icon = FontAwesome.Solid.Mobile,
+                            });
+                            client.AbortGameplay().FireAndForget();
+                            return;
+                        }
+
                         targetScreen.Push(new MultiplayerPlayerLoader(() => new MultiplayerPlayer(room, new PlaylistItem(client.Room.CurrentPlaylistItem), users)));
+                    }
+
                     break;
             }
         }

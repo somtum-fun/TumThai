@@ -331,6 +331,17 @@ namespace osu.Game.Screens.Select
         protected virtual void ApplyInterfaceTheme()
         {
             bool isThemed = CurrentInterfaceTheme.IsThemed();
+
+            if (isThemed)
+            {
+                TopLevelContent.ClearTransforms(false, nameof(EdgeEffect));
+                TopLevelContent.EdgeEffect = default;
+                TopLevelContent.BorderThickness = 0;
+                Content.ClearTransforms(false, nameof(EdgeEffect));
+                Content.EdgeEffect = default;
+                Content.BorderThickness = 0;
+            }
+
             TopLevelContent.CornerRadius = isThemed ? 0 : CORNER_RADIUS;
             TopLevelContent.Masking = !isThemed;
             Content.CornerRadius = isThemed ? 0 : CORNER_RADIUS;
@@ -339,7 +350,9 @@ namespace osu.Game.Screens.Select
             backgroundContainer.Alpha = isThemed ? 0 : 1;
             if (isThemed)
             {
+                selectionLayer.ClearTransforms();
                 selectionLayer.Alpha = 0;
+                keyboardSelectionLayer.ClearTransforms();
                 keyboardSelectionLayer.Alpha = 0;
             }
             else if (Item != null)
@@ -401,8 +414,11 @@ namespace osu.Game.Screens.Select
         {
             if (CurrentInterfaceTheme.IsThemed())
             {
-                TopLevelContent.FadeEdgeEffectTo(0, 0);
-                selectionLayer.FadeOut(0);
+                TopLevelContent.ClearTransforms(false, nameof(EdgeEffect));
+                TopLevelContent.EdgeEffect = default;
+                TopLevelContent.BorderThickness = 0;
+                selectionLayer.ClearTransforms();
+                selectionLayer.Alpha = 0;
                 return;
             }
 
@@ -410,6 +426,7 @@ namespace osu.Game.Screens.Select
 
             if (PotatoMode.UltraActive)
             {
+                TopLevelContent.ClearTransforms(false, nameof(EdgeEffect));
                 TopLevelContent.EdgeEffect = default;
                 selectionLayer.ClearTransforms();
                 selectionLayer.Alpha = selectedOrExpanded ? 1f : 0f;
