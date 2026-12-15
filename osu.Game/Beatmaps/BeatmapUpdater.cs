@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -60,7 +61,15 @@ namespace osu.Game.Beatmaps
                     var ruleset = working.BeatmapInfo.Ruleset.CreateInstance();
                     var calculator = Somtum.Plara.PlaraCalculators.CreateDifficultyCalculator(ruleset, working);
 
-                    beatmap.StarRating = calculator.Calculate().StarRating;
+                    try
+                    {
+                        beatmap.StarRating = calculator.Calculate().StarRating;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        Logger.Log($"Difficulty calculation timed out for {beatmap}; leaving star rating at {beatmap.StarRating}.", LoggingTarget.Database);
+                    }
+
                     beatmap.UpdateStatisticsFromBeatmap(working.Beatmap);
                 }
 

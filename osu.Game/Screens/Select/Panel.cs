@@ -319,6 +319,17 @@ namespace osu.Game.Screens.Select
         protected virtual void ApplyInterfaceTheme()
         {
             bool isThemed = CurrentInterfaceTheme.IsThemed();
+
+            if (isThemed)
+            {
+                TopLevelContent.ClearTransforms(targetMember: nameof(EdgeEffect));
+                TopLevelContent.EdgeEffect = default;
+                TopLevelContent.BorderThickness = 0;
+                Content.ClearTransforms(targetMember: nameof(EdgeEffect));
+                Content.EdgeEffect = default;
+                Content.BorderThickness = 0;
+            }
+
             TopLevelContent.CornerRadius = isThemed ? 0 : CORNER_RADIUS;
             TopLevelContent.Masking = !isThemed;
             Content.CornerRadius = isThemed ? 0 : CORNER_RADIUS;
@@ -327,7 +338,9 @@ namespace osu.Game.Screens.Select
             backgroundContainer.Alpha = isThemed ? 0 : 1;
             if (isThemed)
             {
+                selectionLayer.ClearTransforms(targetMember: nameof(Alpha));
                 selectionLayer.Alpha = 0;
+                keyboardSelectionLayer.ClearTransforms(targetMember: nameof(Alpha));
                 keyboardSelectionLayer.Alpha = 0;
             }
             else if (Item != null)
@@ -386,8 +399,10 @@ namespace osu.Game.Screens.Select
         {
             if (CurrentInterfaceTheme.IsThemed())
             {
-                TopLevelContent.FadeEdgeEffectTo(0, 0);
-                selectionLayer.FadeOut(0);
+                TopLevelContent.ClearTransforms(targetMember: nameof(EdgeEffect));
+                TopLevelContent.EdgeEffect = default;
+                selectionLayer.ClearTransforms(targetMember: nameof(Alpha));
+                selectionLayer.Alpha = 0;
                 return;
             }
 

@@ -334,7 +334,7 @@ namespace osu.Game.Screens.Menu
                 mobileDisclaimerSchedule?.Cancel();
                 mobileDisclaimerSchedule = Scheduler.AddDelayed(() =>
                 {
-                    dialogOverlay.Push(new MobileDisclaimerDialog(() =>
+                    dialogOverlay?.Push(new MobileDisclaimerDialog(() =>
                     {
                         showMobileDisclaimer.Value = false;
                         displayLoginIfApplicable();
@@ -429,7 +429,7 @@ namespace osu.Game.Screens.Menu
                 // if the dialog has already displayed and been accepted by the user, we are good.
                 && !exitConfirmedViaDialog
                 // Only require confirmation if there is either an ongoing operation or the user exited via a non-hold escape press.
-                && (notifications.HasOngoingOperations || !exitConfirmedViaHoldOrClick);
+                && (notifications?.HasOngoingOperations == true || !exitConfirmedViaHoldOrClick);
 
             if (requiresConfirmation)
             {
@@ -445,11 +445,12 @@ namespace osu.Game.Screens.Menu
                     dialogOverlay.Push(new ConfirmExitDialog(() =>
                     {
                         exitConfirmedViaDialog = true;
-                        this.Exit();
+                        if (this.IsCurrentScreen())
+                            this.Exit();
                     }, () =>
                     {
                         holdToExitGameOverlay?.Abort();
-                        Game.CancelRestartOnExit();
+                        Game?.CancelRestartOnExit();
                     }));
                 }
 
@@ -480,17 +481,18 @@ namespace osu.Game.Screens.Menu
 
         internal void ExitFromConfirmedSetting(Action onCommitBeforeExit = null, Action onAborted = null)
         {
-            if (dialogOverlay != null && notifications.HasOngoingOperations && !exitConfirmedViaDialog)
+            if (dialogOverlay != null && notifications?.HasOngoingOperations == true && !exitConfirmedViaDialog)
             {
                 dialogOverlay.Push(new ConfirmExitDialog(() =>
                 {
                     exitConfirmedViaDialog = true;
                     onCommitBeforeExit?.Invoke();
-                    this.Exit();
+                    if (this.IsCurrentScreen())
+                        this.Exit();
                 }, () =>
                 {
                     holdToExitGameOverlay?.Abort();
-                    Game.CancelRestartOnExit();
+                    Game?.CancelRestartOnExit();
                     onAborted?.Invoke();
                 }));
                 return;
@@ -498,7 +500,8 @@ namespace osu.Game.Screens.Menu
 
             exitConfirmedViaDialog = true;
             onCommitBeforeExit?.Invoke();
-            this.Exit();
+            if (this.IsCurrentScreen())
+                this.Exit();
         }
 
         public void PresentBeatmap(WorkingBeatmap beatmap, RulesetInfo ruleset)

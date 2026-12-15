@@ -11,12 +11,14 @@ using JetBrains.Annotations;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.TypeExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Audio;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
+using osu.Framework.Logging;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Graphics.Cursor;
@@ -284,10 +286,20 @@ namespace osu.Game.Rulesets.UI
             return false;
         }
 
+        private bool loggedMissingRecordingHandler;
+
         public sealed override void SetRecordTarget(Score score)
         {
             if (!(KeyBindingInputManager is IHasRecordingHandler recordingInputManager))
-                throw new InvalidOperationException($"A {nameof(KeyBindingInputManager)} which supports recording is not available");
+            {
+                if (!loggedMissingRecordingHandler)
+                {
+                    loggedMissingRecordingHandler = true;
+                    Logger.Log($"{GetType().ReadableName()} does not use an {nameof(IHasRecordingHandler)} {nameof(KeyBindingInputManager)}; replay recording will be skipped.");
+                }
+
+                return;
+            }
 
             if (score == null)
             {
