@@ -6,6 +6,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using JetBrains.Annotations;
 using osu.Framework.Allocation;
@@ -31,6 +32,7 @@ using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
+using osu.Game.Scoring.Legacy;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.Play.HUD.ClicksPerSecond;
@@ -302,10 +304,14 @@ namespace osu.Game.Rulesets.UI
 
             var recorder = CreateReplayRecorder(score);
 
+            if (recorder == null && Ruleset is not null and not ILegacyRuleset)
+                recorder = CustomActionReplaySupport.TryCreateFallbackRecorder(Ruleset, KeyBindingInputManager, score);
+
             if (recorder == null)
                 return;
 
-            recorder.ScreenSpaceToGamefield = Playfield.ScreenSpaceToGamefield;
+            recorder.ScreenSpaceToGamefield = resolvePlayfieldCoordinateConverter(Playfield, nameof(Playfield.ScreenSpaceToGamefield), Playfield.ScreenSpaceToGamefield);
+            recorder.ScreenSpaceCursorPosition = resolveCustomCursorPositionProvider();
 
             NewResult += emitImportantFrame;
             recordingInputManager.Recorder = recorder;
@@ -325,13 +331,51 @@ namespace osu.Game.Rulesets.UI
 
             HasReplayLoaded.Value = replayInputManager.ReplayInputHandler != null;
 
-            replayInputManager.ReplayInputHandler?.GamefieldToScreenSpace = Playfield.GamefieldToScreenSpace;
+            replayInputManager.ReplayInputHandler?.GamefieldToScreenSpace = resolvePlayfieldCoordinateConverter(Playfield, nameof(Playfield.GamefieldToScreenSpace), Playfield.GamefieldToScreenSpace);
 
             if (!ProvidingUserCursor)
             {
                 // The cursor is hidden by default (see Playfield.load()), but should be shown when there's a replay
                 Playfield.Cursor?.Show();
             }
+        }
+
+        private static Func<Vector2, Vector2> resolvePlayfieldCoordinateConverter(Playfield playfield, string methodName, Func<Vector2, Vector2> fallback)
+        {
+            if (playfield == null)
+                return fallback;
+
+            var method = playfield.GetType().GetMethod(methodName, BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(Vector2) }, null);
+            if (method != null && method.ReturnType == typeof(Vector2) && method.DeclaringType != typeof(Playfield))
+                return method.CreateDelegate<Func<Vector2, Vector2>>(playfield);
+
+            return fallback;
+        }
+
+        private Func<Vector2?> resolveCustomCursorPositionProvider()
+        {
+            if (Ruleset is null or ILegacyRuleset)
+                return null;
+
+            bool? useActiveCursor = null;
+
+            return () =>
+            {
+                var c = Cursor;
+                if (c is not { IsLoaded: true, ActiveCursor.IsLoaded: true } || c.DrawSize == Vector2.Zero)
+                    return null;
+
+                if (useActiveCursor == null)
+                {
+                    var onMouseMove = c.GetType().GetMethod("OnMouseMove", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new[] { typeof(MouseMoveEvent) }, null);
+                    useActiveCursor = onMouseMove != null
+                                      && onMouseMove.DeclaringType != typeof(CursorContainer)
+                                      && onMouseMove.DeclaringType != typeof(GameplayCursorContainer)
+                                      && onMouseMove.DeclaringType != typeof(Drawable);
+                }
+
+                return useActiveCursor == true ? c.ToScreenSpace(c.ActiveCursor.Position) : null;
+            };
         }
 
         /// <summary>

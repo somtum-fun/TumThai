@@ -4,7 +4,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using osu.Framework.Development;
 using osu.Framework.Graphics;
+using osu.Framework.Logging;
 using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Extensions;
@@ -32,38 +35,73 @@ namespace osu.Game.Rulesets
             var settingsStore = new SettingsStore(realm);
 
             // let's keep things simple for now and just retrieve all the required configs at startup..
-            foreach (var ruleset in rulesets.AvailableRulesets)
+            lock (configCache)
             {
-                if (string.IsNullOrEmpty(ruleset.ShortName))
-                    continue;
+                foreach (var ruleset in rulesets.AvailableRulesets)
+                {
+                    if (string.IsNullOrEmpty(ruleset.ShortName))
+                        continue;
 
-                configCache[ruleset.ShortName] = ruleset.CreateInstance().CreateConfig(settingsStore);
+                    configCache[ruleset.ShortName] = ruleset.CreateInstance().CreateConfig(settingsStore);
+                }
             }
 
-            // TumThai: a ruleset installed while the game runs gets its config too.
+            // TumThai: a ruleset installed while the game runs gets its config built off the update thread.
             rulesets.RulesetAdded += onRulesetAdded;
         }
 
-        private void onRulesetAdded(RulesetInfo ruleset) => Schedule(() =>
+        private void onRulesetAdded(RulesetInfo ruleset)
         {
-            if (!string.IsNullOrEmpty(ruleset.ShortName) && !configCache.ContainsKey(ruleset.ShortName))
-                configCache[ruleset.ShortName] = ruleset.CreateInstance().CreateConfig(new SettingsStore(realm));
-        });
+            if (string.IsNullOrEmpty(ruleset.ShortName))
+                return;
+
+            lock (configCache)
+            {
+                if (configCache.ContainsKey(ruleset.ShortName))
+                    return;
+            }
+
+            void buildConfig()
+            {
+                try
+                {
+                    var created = ruleset.CreateInstance().CreateConfig(new SettingsStore(realm));
+
+                    lock (configCache)
+                    {
+                        if (!configCache.TryAdd(ruleset.ShortName, created))
+                            created?.Dispose();
+                    }
+                }
+                catch (Exception e)
+                {
+                    Logger.Error(e, $@"Failed to initialise config for ruleset {ruleset.ShortName}");
+                }
+            }
+
+            if (ThreadSafety.IsUpdateThread)
+                Task.Run(buildConfig);
+            else
+                buildConfig();
+        }
 
         public IRulesetConfigManager? GetConfigFor(Ruleset ruleset)
         {
             if (!IsLoaded)
                 throw new InvalidOperationException($@"Cannot retrieve {nameof(IRulesetConfigManager)} before {nameof(RulesetConfigCache)} has loaded");
 
-            // TumThai: a ruleset added while the game runs, asked for before its scheduled add ran.
-            if (!configCache.ContainsKey(ruleset.RulesetInfo.ShortName) && !ruleset.RulesetInfo.IsLegacyRuleset()
-                && rulesets.AvailableRulesets.Any(r => r.ShortName == ruleset.RulesetInfo.ShortName))
-                configCache[ruleset.RulesetInfo.ShortName] = ruleset.CreateConfig(new SettingsStore(realm));
+            lock (configCache)
+            {
+                // TumThai: a ruleset added while the game runs, asked for before its background config finished.
+                if (!configCache.ContainsKey(ruleset.RulesetInfo.ShortName) && !ruleset.RulesetInfo.IsLegacyRuleset()
+                    && rulesets.AvailableRulesets.Any(r => r.ShortName == ruleset.RulesetInfo.ShortName))
+                    configCache[ruleset.RulesetInfo.ShortName] = ruleset.CreateConfig(new SettingsStore(realm));
 
-            if (!configCache.TryGetValue(ruleset.RulesetInfo.ShortName, out var config))
-                throw new InvalidOperationException($@"Attempted to retrieve {nameof(IRulesetConfigManager)} for an unavailable ruleset {ruleset.GetDisplayString()}");
+                if (!configCache.TryGetValue(ruleset.RulesetInfo.ShortName, out var config))
+                    throw new InvalidOperationException($@"Attempted to retrieve {nameof(IRulesetConfigManager)} for an unavailable ruleset {ruleset.GetDisplayString()}");
 
-            return config;
+                return config;
+            }
         }
 
         protected override void Dispose(bool isDisposing)
@@ -73,8 +111,11 @@ namespace osu.Game.Rulesets
             rulesets.RulesetAdded -= onRulesetAdded;
 
             // ensures any potential database operations are finalised before game destruction.
-            foreach (var c in configCache.Values)
-                c?.Dispose();
+            lock (configCache)
+            {
+                foreach (var c in configCache.Values)
+                    c?.Dispose();
+            }
         }
     }
 }

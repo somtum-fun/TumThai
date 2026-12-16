@@ -156,23 +156,44 @@ namespace osu.Game.Overlays
         {
             Debug.Assert(sections != null && sectionsContainer != null && tabs != null);
 
+            if (userRuleset == null && !string.IsNullOrEmpty(loadedUser.TomYumDefaultVariant))
+            {
+                string? defaultSlug = null;
+                var defaultCustom = customRulesets?.LocalRulesetForSlug(loadedUser.TomYumDefaultVariant, out defaultSlug);
+                if (defaultCustom != null && defaultSlug != null)
+                {
+                    int colon = loadedUser.TomYumDefaultVariant.IndexOf(':');
+                    string? customVariant = colon >= 0 ? loadedUser.TomYumDefaultVariant[(colon + 1)..] : null;
+                    userReq = new GetUserRequest(loadedUser.Id, defaultCustom) { SomtumMode = defaultSlug, SomtumVariant = customVariant };
+                    userReq.Success += u => userLoadComplete(u, defaultCustom);
+                    API.Queue(userReq);
+                    return;
+                }
+            }
+
             // reuse header and content if same colour scheme, otherwise recreate both.
             int profileHue = loadedUser.ProfileHue ?? OverlayColourScheme.Pink.GetHue();
 
             if (changeOverlayColours(profileHue))
                 recreateBaseContent();
 
-            RulesetInfo? actualRuleset = rulesets.GetRuleset(userRuleset?.ShortName ?? loadedUser.PlayMode);
+            RulesetInfo? actualRuleset = (userRuleset != null ? rulesets.GetRuleset(userRuleset.ShortName) : null)
+                                         ?? rulesets.GetRuleset(loadedUser.PlayMode);
 
             switch (actualRuleset)
             {
                 // A special (RX/AP) ruleset isn't registered with the ruleset store, so rebuild it from its base ruleset.
                 case null when userRuleset != null && userRuleset.IsSpecialRuleset():
-                    actualRuleset = rulesets.GetRuleset(userRuleset.ShortName[..^2]).AsNonNull().CreateSpecialRuleset(userRuleset.ShortName, userRuleset.OnlineID);
+                    actualRuleset = (rulesets.GetRuleset(userRuleset.ShortName[..^2]) ?? rulesets.GetRuleset(0)).AsNonNull().CreateSpecialRuleset(userRuleset.ShortName, userRuleset.OnlineID);
+                    break;
+
+                case null when userRuleset != null && !userRuleset.IsLegacyRuleset() && !userRuleset.IsSpecialRuleset():
+                    actualRuleset = rulesets.AvailableRulesets.FirstOrDefault(r => r.ShortName == userRuleset.ShortName)
+                                    ?? (rulesets.GetRuleset(loadedUser.PlayMode) ?? rulesets.GetRuleset(0)).AsNonNull();
                     break;
 
                 case null:
-                    actualRuleset = rulesets.GetRuleset(loadedUser.PlayMode).AsNonNull();
+                    actualRuleset = (rulesets.GetRuleset(loadedUser.PlayMode) ?? rulesets.GetRuleset(0)).AsNonNull();
                     break;
             }
 

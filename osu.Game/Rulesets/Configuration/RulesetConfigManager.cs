@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Configuration;
+using osu.Framework.Development;
 using osu.Framework.Extensions;
 using osu.Game.Configuration;
 using osu.Game.Database;
@@ -22,7 +23,11 @@ namespace osu.Game.Rulesets.Configuration
 
         private readonly int variant;
 
-        private List<RealmRulesetSetting> databasedSettings = new List<RealmRulesetSetting>();
+        private Dictionary<string, string> databasedSettings = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        private readonly List<RealmRulesetSetting> pendingDefaultInserts = new List<RealmRulesetSetting>();
+
+        private bool isInitialisingDefaults;
 
         private readonly string rulesetName;
 
@@ -36,15 +41,29 @@ namespace osu.Game.Rulesets.Configuration
 
             Load();
 
-            InitialiseDefaults();
+            isInitialisingDefaults = true;
+
+            try
+            {
+                InitialiseDefaults();
+            }
+            finally
+            {
+                isInitialisingDefaults = false;
+            }
+
+            flushPendingDefaultInserts();
         }
 
         protected override void PerformLoad()
         {
             if (realm != null)
             {
-                // As long as RulesetConfigCache exists, there is no need to subscribe to realm events.
-                databasedSettings = realm.Realm.All<RealmRulesetSetting>().Where(b => b.RulesetName == rulesetName && b.Variant == variant).ToList();
+                // Detach key/value strings inside realm.Run so RulesetConfigManager can be constructed safely on background threads too.
+                databasedSettings = realm.Run(r => r.All<RealmRulesetSetting>()
+                                                    .Where(b => b.RulesetName == rulesetName && b.Variant == variant)
+                                                    .ToList()
+                                                    .ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal));
             }
         }
 
@@ -63,15 +82,36 @@ namespace osu.Game.Rulesets.Configuration
             if (!changed.Any())
                 return true;
 
-            realm?.Write(r =>
+            void writeChanges(Realms.Realm r)
             {
                 foreach (var c in changed)
                 {
-                    var setting = r.All<RealmRulesetSetting>().First(s => s.RulesetName == rulesetName && s.Variant == variant && s.Key == c.ToString());
+                    string key = c.ToString();
+                    string val = ConfigStore[c].ToString(CultureInfo.InvariantCulture);
+                    var setting = r.All<RealmRulesetSetting>().FirstOrDefault(s => s.RulesetName == rulesetName && s.Variant == variant && s.Key == key);
 
-                    setting.Value = ConfigStore[c].ToString(CultureInfo.InvariantCulture);
+                    if (setting != null)
+                        setting.Value = val;
+                    else
+                    {
+                        r.Add(new RealmRulesetSetting
+                        {
+                            Key = key,
+                            Value = val,
+                            RulesetName = rulesetName,
+                            Variant = variant,
+                        });
+                    }
                 }
-            });
+            }
+
+            if (realm != null)
+            {
+                if (ThreadSafety.IsUpdateThread)
+                    realm.WriteAsync(writeChanges);
+                else
+                    realm.Write(writeChanges);
+            }
 
             return true;
         }
@@ -80,25 +120,36 @@ namespace osu.Game.Rulesets.Configuration
         {
             base.AddBindable(lookup, bindable);
 
-            var setting = databasedSettings.Find(s => s.Key == lookup.ToString());
+            string key = lookup.ToString();
 
-            if (setting != null)
+            if (databasedSettings.TryGetValue(key, out string existingValue))
             {
-                bindable.Parse(setting.Value, CultureInfo.InvariantCulture);
+                bindable.Parse(existingValue, CultureInfo.InvariantCulture);
             }
             else
             {
-                setting = new RealmRulesetSetting
+                string defaultValue = bindable.ToString(CultureInfo.InvariantCulture);
+                var setting = new RealmRulesetSetting
                 {
-                    Key = lookup.ToString(),
-                    Value = bindable.ToString(CultureInfo.InvariantCulture),
+                    Key = key,
+                    Value = defaultValue,
                     RulesetName = rulesetName,
                     Variant = variant,
                 };
 
-                realm?.Realm.Write(() => realm.Realm.Add(setting));
+                databasedSettings[key] = defaultValue;
 
-                databasedSettings.Add(setting);
+                if (isInitialisingDefaults)
+                {
+                    pendingDefaultInserts.Add(setting);
+                }
+                else if (realm != null)
+                {
+                    if (ThreadSafety.IsUpdateThread)
+                        realm.WriteAsync(r => r.Add(setting));
+                    else
+                        realm.Write(r => r.Add(setting));
+                }
             }
 
             bindable.ValueChanged += _ =>
@@ -106,6 +157,32 @@ namespace osu.Game.Rulesets.Configuration
                 lock (pendingWrites)
                     pendingWrites.Add(lookup);
             };
+        }
+
+        private void flushPendingDefaultInserts()
+        {
+            if (pendingDefaultInserts.Count == 0 || realm == null)
+            {
+                pendingDefaultInserts.Clear();
+                return;
+            }
+
+            var toInsert = pendingDefaultInserts.ToArray();
+            pendingDefaultInserts.Clear();
+
+            void insertAll(Realms.Realm r)
+            {
+                foreach (var setting in toInsert)
+                {
+                    if (!r.All<RealmRulesetSetting>().Any(s => s.RulesetName == setting.RulesetName && s.Variant == setting.Variant && s.Key == setting.Key))
+                        r.Add(setting);
+                }
+            }
+
+            if (ThreadSafety.IsUpdateThread)
+                realm.WriteAsync(insertAll);
+            else
+                realm.Write(insertAll);
         }
     }
 }

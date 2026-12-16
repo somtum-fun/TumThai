@@ -57,7 +57,15 @@ namespace osu.Game.Rulesets
 
             try
             {
-                AddItem(ruleset);
+                var tab = CreateTabItem(ruleset);
+
+                // Load textures, DllResourceStore icons, and audio samples asynchronously off the update thread
+                // so installing a custom ruleset at runtime never stalls frame rendering.
+                LoadComponentAsync(tab, loaded =>
+                {
+                    if (!LegacyOnly && !Items.Contains(ruleset))
+                        AddTabItem(loaded);
+                });
             }
             catch (Exception e)
             {

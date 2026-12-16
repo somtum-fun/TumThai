@@ -58,7 +58,11 @@ namespace osu.Game.Rulesets.UI
 
         protected override bool OnMouseMove(MouseMoveEvent e)
         {
-            RecordFrame(false);
+            // When recording a custom ruleset's gameplay cursor (e.g. osu!space's SpaceCursorContainer),
+            // let the cursor container process OnMouseMove first and sample it synchronously in Update() / OnPressed / NewResult.
+            if (ScreenSpaceCursorPosition == null)
+                RecordFrame(false);
+
             return base.OnMouseMove(e);
         }
 
@@ -82,7 +86,8 @@ namespace osu.Game.Rulesets.UI
             if (!important && last != null && Time.Current - last.Time < (1000d / RecordFrameRate) * Clock.Rate)
                 return;
 
-            var position = ScreenSpaceToGamefield?.Invoke(inputManager.CurrentState.Mouse.Position) ?? inputManager.CurrentState.Mouse.Position;
+            Vector2 screenPosition = (!RecordDirectTouch ? ScreenSpaceCursorPosition?.Invoke() : null) ?? inputManager.CurrentState.Mouse.Position;
+            var position = ScreenSpaceToGamefield?.Invoke(screenPosition) ?? screenPosition;
 
             var frame = HandleFrame(position, pressedActions, last);
             bool touchRecorded = RecordDirectTouch && recordTouchFrame(frame?.Time ?? Time.Current);
@@ -152,6 +157,12 @@ namespace osu.Game.Rulesets.UI
     public abstract partial class ReplayRecorder : Component
     {
         public Func<Vector2, Vector2> ScreenSpaceToGamefield;
+
+        /// <summary>
+        /// TumThai: optional screen-space gameplay cursor position provider for custom rulesets whose
+        /// <see cref="GameplayCursorContainer"/> moves or clamps <c>ActiveCursor</c> independently of raw OS mouse input (e.g. osu!space).
+        /// </summary>
+        internal Func<Vector2?> ScreenSpaceCursorPosition;
 
         /// <summary>
         /// TumThai: whether active multi-touch gamefield positions should be recorded alongside ruleset frames.

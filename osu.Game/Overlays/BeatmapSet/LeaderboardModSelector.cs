@@ -59,8 +59,8 @@ namespace osu.Game.Overlays.BeatmapSet
             if (ruleset.NewValue == null)
                 return;
 
-            // TumThai: a custom ruleset has no online ID: its own mods.
-            var rulesetInstance = (ruleset.NewValue is RulesetInfo own && ruleset.NewValue.OnlineID < 0 ? own : rulesets.GetRuleset(ruleset.NewValue.OnlineID))?.CreateInstance();
+            // TumThai: look up by ShortName first (custom rulesets may have OnlineID < 0 or self-assigned IDs like 727).
+            var rulesetInstance = (rulesets.GetRuleset(ruleset.NewValue.ShortName) ?? rulesets.GetRuleset(ruleset.NewValue.OnlineID) ?? (ruleset.NewValue as RulesetInfo))?.CreateInstance();
 
             if (rulesetInstance == null)
                 return;

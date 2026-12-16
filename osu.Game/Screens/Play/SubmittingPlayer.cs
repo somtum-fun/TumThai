@@ -124,7 +124,17 @@ namespace osu.Game.Screens.Play
 
             if (req == null)
             {
-                handleTokenFailure(new InvalidOperationException("Request could not be constructed."));
+                string customProblem = Beatmap.Value.BeatmapInfo.OnlineID > 0
+                                       && Beatmap.Value.BeatmapInfo.Status != BeatmapOnlineStatus.LocallyModified
+                                       && !Ruleset.Value.IsLegacyRuleset()
+                    ? SomtumCustomRulesets.Current?.SubmissionProblem(Ruleset.Value, includeLoadingState: true)
+                    : null;
+
+                if (!string.IsNullOrEmpty(customProblem))
+                    handleTokenFailure(new InvalidOperationException(customProblem), displayNotification: true);
+                else
+                    handleTokenFailure(new InvalidOperationException("Request could not be constructed."));
+
                 return false;
             }
 

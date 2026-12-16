@@ -41,7 +41,12 @@ namespace osu.Game.Online.API.Requests
         /// </summary>
         public string? SomtumMode { get; init; }
 
-        protected override string Target => $@"users/{Lookup}/{SomtumMode ?? Ruleset?.ShortName}?key={lookupType.ToString().ToLowerInvariant()}";
+        /// <summary>
+        /// TumThai: optional custom ruleset variant (<c>relax</c> or <c>autopilot</c>).
+        /// </summary>
+        public string? SomtumVariant { get; init; }
+
+        protected override string Target => $@"users/{Lookup}/{SomtumMode ?? Ruleset?.ShortName}?key={lookupType.ToString().ToLowerInvariant()}{(string.IsNullOrEmpty(SomtumVariant) ? string.Empty : $@"&variant={System.Uri.EscapeDataString(SomtumVariant)}")}";
 
         private enum LookupType
         {

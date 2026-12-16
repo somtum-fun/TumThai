@@ -186,6 +186,102 @@ namespace osu.Game.Tests.Scores.IO
             Assert.That(afterRewind.Single(i => !i.Activate).Touches.Select(t => t.Source), Is.SupersetOf(new[] { TouchSource.Touch1, TouchSource.Touch2 }));
         }
 
+        [Test]
+        public void TestBrokenEqualityButtonStateFromLegacyRecoversCombinedFlags()
+        {
+            var ruleset = new BrokenButtonMaskRuleset();
+            var scoreInfo = TestResources.CreateTestScoreInfo(ruleset.RulesetInfo);
+            scoreInfo.Mods = Array.Empty<Mod>();
+            scoreInfo.APIMods = Array.Empty<APIMod>();
+            scoreInfo.Statistics = new Dictionary<HitResult, int> { [HitResult.Great] = 5 };
+
+            var beatmap = new TestBeatmap(new OsuRuleset().RulesetInfo);
+            var score = new Score
+            {
+                ScoreInfo = scoreInfo,
+                Replay = new Replay
+                {
+                    HasReceivedAllFrames = true,
+                    Frames = new List<ReplayFrame>
+                    {
+                        new BrokenButtonMaskReplayFrame { Time = 100, Jump = true, Shoot = true },
+                    },
+                },
+            };
+
+            Score decoded;
+
+            using (var ms = new MemoryStream())
+            {
+                new LegacyScoreEncoder(score, beatmap).Encode(ms, leaveOpen: true);
+                ms.Position = 0;
+                decoded = new TestCustomScoreDecoder(ruleset, LegacyBeatmapDecoder.LATEST_VERSION).Parse(ms);
+            }
+
+            var frame = (BrokenButtonMaskReplayFrame)decoded.Replay.Frames.Single();
+            Assert.That(frame.Jump, Is.True);
+            Assert.That(frame.Shoot, Is.True);
+        }
+
+        [Test]
+        public void TestNonConvertibleActionFrameEncodeDecodeRoundTrip()
+        {
+            var ruleset = new NonConvertibleActionRuleset();
+            var scoreInfo = TestResources.CreateTestScoreInfo(ruleset.RulesetInfo);
+            scoreInfo.Mods = Array.Empty<Mod>();
+            scoreInfo.APIMods = Array.Empty<APIMod>();
+            scoreInfo.Statistics = new Dictionary<HitResult, int> { [HitResult.Great] = 5 };
+
+            var beatmap = new TestBeatmap(new OsuRuleset().RulesetInfo);
+            var score = new Score
+            {
+                ScoreInfo = scoreInfo,
+                Replay = new Replay
+                {
+                    HasReceivedAllFrames = true,
+                    Frames = new List<ReplayFrame>
+                    {
+                        new NonConvertibleActionFrame(250, DummyAction.Action1),
+                        new NonConvertibleActionFrame(300),
+                    },
+                },
+            };
+
+            Assert.That(LegacyScoreEncoder.CanEncodeCustom(score), Is.True);
+
+            Score decoded;
+
+            using (var ms = new MemoryStream())
+            {
+                new LegacyScoreEncoder(score, beatmap).Encode(ms, leaveOpen: true);
+                ms.Position = 0;
+                decoded = new TestCustomScoreDecoder(ruleset, LegacyBeatmapDecoder.LATEST_VERSION).Parse(ms);
+            }
+
+            Assert.That(decoded.Replay.Frames, Has.Count.EqualTo(2));
+            var first = (NonConvertibleActionFrame)decoded.Replay.Frames[0];
+            var second = (NonConvertibleActionFrame)decoded.Replay.Frames[1];
+            Assert.That(first.Time, Is.EqualTo(250));
+            Assert.That(first.Actions, Is.EquivalentTo(new[] { DummyAction.Action1 }));
+            Assert.That(second.Time, Is.EqualTo(300));
+            Assert.That(second.Actions, Is.Empty);
+        }
+
+        [Test]
+        public void TestSelfAssignedCustomOnlineIdDoesNotMasqueradeAsOfficialServerId()
+        {
+            var selfAssignedCustom = new RulesetInfo("osuspaceruleset", "osu!space", "osu.Game.Rulesets.Space.SpaceRuleset, osu.Game.Rulesets.Space", 727);
+            var legacyOsu = new OsuRuleset().RulesetInfo;
+            var specialRx = legacyOsu.CreateSpecialRuleset(RulesetInfo.OSU_RELAX_MODE_SHORTNAME, RulesetInfo.OSU_RELAX_ONLINE_ID);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That( osu.Game.Online.SomtumCustomRulesets.ServerIdOf(legacyOsu), Is.EqualTo(0));
+                Assert.That( osu.Game.Online.SomtumCustomRulesets.ServerIdOf(specialRx), Is.EqualTo(RulesetInfo.OSU_RELAX_ONLINE_ID));
+                Assert.That( osu.Game.Online.SomtumCustomRulesets.ServerIdOf(selfAssignedCustom), Is.EqualTo(-1));
+            });
+        }
+
         private static void advanceTo(ReplayInputHandler handler, double targetTime)
         {
             int guard = 0;
@@ -339,6 +435,56 @@ namespace osu.Game.Tests.Scores.IO
                 HitObjects = { new HitCircle() },
                 BeatmapVersion = beatmapVersion,
             });
+        }
+
+        private class BrokenButtonMaskRuleset : TestDirectTouchRuleset
+        {
+            public override string ShortName => "bosu_test";
+            public override IConvertibleReplayFrame CreateConvertibleReplayFrame() => new BrokenButtonMaskReplayFrame();
+        }
+
+        private class BrokenButtonMaskReplayFrame : ReplayFrame, IConvertibleReplayFrame
+        {
+            public bool Jump;
+            public bool Shoot;
+
+            public void FromLegacy(LegacyReplayFrame currentFrame, IBeatmap beatmap, ReplayFrame? lastFrame = null)
+            {
+                // Mirrors BosuReplayFrame / TouhosuReplayFrame bug: equality check instead of HasFlag!
+                if ((int)currentFrame.ButtonState == 1)
+                    Jump = true;
+                if ((int)currentFrame.ButtonState == 4)
+                    Shoot = true;
+            }
+
+            public LegacyReplayFrame ToLegacy(IBeatmap beatmap)
+            {
+                ReplayButtonState state = ReplayButtonState.None;
+                if (Jump) state |= ReplayButtonState.Left1;
+                if (Shoot) state |= ReplayButtonState.Left2;
+                return new LegacyReplayFrame(Time, 0, 0, state);
+            }
+        }
+
+        private class NonConvertibleActionRuleset : TestDirectTouchRuleset
+        {
+            public override string ShortName => "keybosu_test";
+            public override IConvertibleReplayFrame CreateConvertibleReplayFrame() => null!;
+        }
+
+        private class NonConvertibleActionFrame : ReplayFrame
+        {
+            public List<DummyAction> Actions = new List<DummyAction>();
+
+            public NonConvertibleActionFrame()
+            {
+            }
+
+            public NonConvertibleActionFrame(double time, params DummyAction[] actions)
+                : base(time)
+            {
+                Actions.AddRange(actions);
+            }
         }
     }
 }

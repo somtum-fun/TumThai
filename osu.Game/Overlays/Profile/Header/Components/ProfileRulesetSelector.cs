@@ -8,6 +8,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics.UserInterface;
 using osu.Game.Extensions;
+using osu.Game.Online;
 using osu.Game.Rulesets;
 
 namespace osu.Game.Overlays.Profile.Header.Components
@@ -62,11 +63,20 @@ namespace osu.Game.Overlays.Profile.Header.Components
 
         private void updateState(UserProfileData? user)
         {
+            var allItems = getItemsWithSpecialRulesets();
+
             // TumThai: custom rulesets have no online ID, so they're matched by short name.
-            Current.Value = getItemsWithSpecialRulesets().FirstOrDefault(ruleset => user?.Ruleset.MatchesOnlineID(ruleset) == true
-                                                                                   || (user != null && !ruleset.IsLegacyRuleset() && !ruleset.IsSpecialRuleset()
-                                                                                       && ruleset.ShortName == user.Ruleset.ShortName));
-            SetDefaultRuleset(Rulesets.GetRuleset(user?.User.PlayMode ?? @"osu").AsNonNull());
+            Current.Value = allItems.FirstOrDefault(ruleset => user?.Ruleset.MatchesOnlineID(ruleset) == true
+                                                               || (user != null && !ruleset.IsLegacyRuleset() && !ruleset.IsSpecialRuleset()
+                                                                   && ruleset.ShortName == user.Ruleset.ShortName));
+
+            var defaultRuleset = SomtumCustomRulesets.Current?.LocalRulesetForSlug(user?.User.TomYumDefaultVariant, out _)
+                                 ?? allItems.FirstOrDefault(r => r.ShortName == user?.User.TomYumDefaultVariant)
+                                 ?? Rulesets.GetRuleset(user?.User.PlayMode ?? @"osu")
+                                 ?? Rulesets.GetRuleset(0);
+
+            if (defaultRuleset != null)
+                SetDefaultRuleset(defaultRuleset);
         }
 
         public void SetDefaultRuleset(RulesetInfo ruleset)

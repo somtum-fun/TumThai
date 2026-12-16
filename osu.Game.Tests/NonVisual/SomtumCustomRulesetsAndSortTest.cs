@@ -123,5 +123,82 @@ namespace osu.Game.Tests.NonVisual
             ppScore.Mods = System.Array.Empty<Mod>();
             Assert.That(SoloResultsScreen.OrdersByPerformance(ppScore, customRulesets), Is.False);
         }
+
+        [Test]
+        public void TestSubmissionProblemAlertsUnrankedAndBrokenRulesets()
+        {
+            var customRulesets = new SomtumCustomRulesets();
+            customRulesets.LoadRulesetsForTest(new[]
+            {
+                new APISomtumCustomRuleset
+                {
+                    ID = 26,
+                    Slug = @"osuspace",
+                    Name = @"osu!space",
+                    Assembly = @"osu.Game.Rulesets.Space",
+                    Version = @"2026.1210.0",
+                    Sha256 = new string('a', 64),
+                    Ranking = @"pp",
+                },
+            });
+
+            var unranked = new RulesetInfo
+            {
+                Name = @"MysteryRuleset",
+                ShortName = @"mystery",
+                OnlineID = -1,
+                InstantiationInfo = @"osu.Game.Rulesets.Mystery.MysteryRuleset, osu.Game.Rulesets.Mystery",
+            };
+
+            Assert.That(customRulesets.SubmissionProblem(unranked), Does.Contain(@"not a ranked custom ruleset"));
+
+            RulesetStore.FailedAssemblies[@"osu.Game.Rulesets.BrokenTest"] = true;
+
+            try
+            {
+                var broken = new RulesetInfo
+                {
+                    Name = @"BrokenTest",
+                    ShortName = @"brokentest",
+                    OnlineID = -1,
+                    InstantiationInfo = @"osu.Game.Rulesets.BrokenTest.BrokenRuleset, osu.Game.Rulesets.BrokenTest",
+                };
+
+                Assert.That(customRulesets.SubmissionProblem(broken), Does.Contain(@"invalid or incompatible"));
+            }
+            finally
+            {
+                RulesetStore.FailedAssemblies.TryRemove(@"osu.Game.Rulesets.BrokenTest", out _);
+            }
+        }
+
+        [Test]
+        public async System.Threading.Tasks.Task TestRulesetConfigManagerInitialisesAndSavesOnBackgroundThread()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), $@"somtum-ruleset-cfg-{System.Guid.NewGuid():N}");
+            Directory.CreateDirectory(tempDir);
+
+            try
+            {
+                var storage = new osu.Framework.Platform.NativeStorage(tempDir);
+                using var realm = new osu.Game.Database.RealmAccess(storage, @"client.realm");
+                var osuInfo = new osu.Game.Rulesets.Osu.OsuRuleset().RulesetInfo;
+
+                await System.Threading.Tasks.Task.Run(() =>
+                {
+                    using var config = (osu.Game.Rulesets.Osu.Configuration.OsuRulesetConfigManager)osuInfo.CreateInstance().CreateConfig(new osu.Game.Configuration.SettingsStore(realm))!;
+                    config.SetValue(osu.Game.Rulesets.Osu.Configuration.OsuRulesetSetting.SnakingInSliders, false);
+                    config.Save();
+                });
+
+                using var reloaded = (osu.Game.Rulesets.Osu.Configuration.OsuRulesetConfigManager)osuInfo.CreateInstance().CreateConfig(new osu.Game.Configuration.SettingsStore(realm))!;
+                Assert.That(reloaded.Get<bool>(osu.Game.Rulesets.Osu.Configuration.OsuRulesetSetting.SnakingInSliders), Is.False);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                    Directory.Delete(tempDir, true);
+            }
+        }
     }
 }

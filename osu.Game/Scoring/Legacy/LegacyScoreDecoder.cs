@@ -149,6 +149,12 @@ namespace osu.Game.Scoring.Legacy
 
                         score.ScoreInfo.Pauses.AddRange(readScore.Pauses);
 
+                        if (!string.IsNullOrEmpty(readScore.CustomActionReplay)
+                            && CustomActionReplaySupport.DecodeFrames(currentRuleset, readScore.CustomActionReplay, beatmapOffset) is { Count: > 0 } actionFrames)
+                        {
+                            score.Replay.Frames = actionFrames;
+                        }
+
                         if (!string.IsNullOrEmpty(readScore.CustomTouchReplay))
                         {
                             score.Replay.CustomTouchFrames = LegacyReplaySoloScoreInfo.DecodeTouchFrames(readScore.CustomTouchReplay, beatmapOffset);
@@ -447,6 +453,20 @@ namespace osu.Game.Scoring.Legacy
                 throw new InvalidOperationException($"Legacy replay cannot be converted for the ruleset: {currentRuleset.Description}");
 
             convertible.FromLegacy(currentFrame, currentBeatmap, lastFrame);
+
+            // TumThai: some custom rulesets (e.g. bosu, touhosu) test `(int)ButtonState == flag` instead of `HasFlag` in FromLegacy,
+            // dropping all actions when multiple buttons (Jump+Shoot or Focus+Shoot) are held at once.
+            if (!currentRuleset.RulesetInfo.IsLegacyRuleset()
+                && currentFrame.ButtonState != ReplayButtonState.None
+                && ((int)currentFrame.ButtonState & ((int)currentFrame.ButtonState - 1)) != 0
+                && convertible.ToLegacy(currentBeatmap).ButtonState == ReplayButtonState.None)
+            {
+                foreach (ReplayButtonState flag in new[] { ReplayButtonState.Left1, ReplayButtonState.Right1, ReplayButtonState.Left2, ReplayButtonState.Right2, ReplayButtonState.Smoke })
+                {
+                    if (currentFrame.ButtonState.HasFlag(flag))
+                        convertible.FromLegacy(new LegacyReplayFrame(currentFrame.Time, currentFrame.MouseX, currentFrame.MouseY, flag), currentBeatmap, null);
+                }
+            }
 
             var frame = (ReplayFrame)convertible;
             frame.Time = currentFrame.Time;

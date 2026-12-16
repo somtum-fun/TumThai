@@ -55,9 +55,10 @@ namespace osu.Game.Overlays
             CornerRadius = 10;
         }
 
-        [BackgroundDependencyLoader]
-        private void load(OsuColour colours)
+        [BackgroundDependencyLoader(true)]
+        private void load(OsuColour colours, INotificationOverlay? notifications)
         {
+            customRulesets.AttachNotifications(notifications, Show);
             Children = new Drawable[]
             {
                 new Box
@@ -154,7 +155,7 @@ namespace osu.Game.Overlays
             list.Clear();
             note.Text = customRulesets.Available.Count == 0
                 ? "The custom rulesets this server ranks show here once you're signed in."
-                : "Rulesets from rulesets.info that this server ranks, on their own leaderboards (by score). A new one is ready to play "
+                : "Rulesets from rulesets.info that this server ranks, on their own leaderboards (by pp or score). A new one is ready to play "
                   + "right after it installs; updating or removing one you've already loaded takes a restart.";
 
             foreach (var entry in customRulesets.Available.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase))

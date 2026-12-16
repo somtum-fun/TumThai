@@ -64,6 +64,13 @@ namespace osu.Game.Scoring.Legacy
         [JsonProperty("tumthai_touch_replay", NullValueHandling = NullValueHandling.Ignore)]
         public string? CustomTouchReplay { get; set; }
 
+        /// <summary>
+        /// TumThai: compact delta-encoded action stream for custom rulesets whose <c>ReplayFrame</c> does not implement
+        /// <c>IConvertibleReplayFrame</c> (e.g. keybosu!).
+        /// </summary>
+        [JsonProperty("tumthai_action_replay", NullValueHandling = NullValueHandling.Ignore)]
+        public string? CustomActionReplay { get; set; }
+
         internal static string EncodeTouchFrames(IReadOnlyList<ReplayTouchFrame> frames, double timingOffset)
         {
             var sb = new StringBuilder();
