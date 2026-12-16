@@ -147,12 +147,12 @@ namespace osu.Game.Online
             return $@"{path}:{adapters}:{md5(adapters)}:{uninstall}:{machine}:";
         }
 
-        /// <summary>The network adapters' addresses, each followed by a dot, as osu!(stable) lists them.</summary>
+        /// <summary>The network adapters' addresses, each followed by a dot, as osu!(stable) lists them (or empty when the OS hides every MAC).</summary>
         private static string adapterList()
         {
             try
             {
-                return string.Concat(NetworkInterface.GetAllNetworkInterfaces().Select(n => n.GetPhysicalAddress() + @"."));
+                return CollapseDotOnlyAdapters(string.Concat(NetworkInterface.GetAllNetworkInterfaces().Select(n => n.GetPhysicalAddress() + @".")));
             }
             catch (Exception)
             {
@@ -160,6 +160,14 @@ namespace osu.Game.Online
                 return string.Empty;
             }
         }
+
+        /// <summary>
+        /// Android 11+, iOS, and MAC-restricted sandboxes list interfaces with empty physical addresses (<c>"......"</c>);
+        /// return empty so unrelated devices with the same interface count don't share an adapters hash, while preserving
+        /// osu!(stable)'s exact string whenever at least one hardware address is present.
+        /// </summary>
+        internal static string CollapseDotOnlyAdapters(string list)
+            => string.IsNullOrEmpty(list) || list.AsSpan().Trim('.').IsEmpty ? string.Empty : list;
 
         /// <summary>TumThai's own random id, made on first use and kept in its storage.</summary>
         private static string installId()

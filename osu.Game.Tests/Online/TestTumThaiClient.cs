@@ -46,5 +46,14 @@ namespace osu.Game.Tests.Online
                 File.Delete(idFile);
             }
         }
+
+        [Test]
+        public void TestDotOnlyAdapterListCollapsesToEmpty()
+        {
+            Assert.That(TumThaiClient.CollapseDotOnlyAdapters(string.Empty), Is.EqualTo(string.Empty));
+            Assert.That(TumThaiClient.CollapseDotOnlyAdapters("."), Is.EqualTo(string.Empty));
+            Assert.That(TumThaiClient.CollapseDotOnlyAdapters("......"), Is.EqualTo(string.Empty));
+            Assert.That(TumThaiClient.CollapseDotOnlyAdapters(".00155D010203.."), Is.EqualTo(".00155D010203.."));
+        }
     }
 }
