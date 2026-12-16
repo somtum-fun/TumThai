@@ -57,8 +57,12 @@ namespace osu.Game.Online
         /// <summary>The rulesets the server ranks (empty until read, or when it has none).</summary>
         public IBindableList<APISomtumCustomRuleset> Available => available;
 
+        /// <summary>Fired on the update thread whenever custom ruleset metadata or local install state changes.</summary>
+        public event Action? Refreshed;
+
         private readonly BindableList<APISomtumCustomRuleset> available = new BindableList<APISomtumCustomRuleset>();
         private readonly ConcurrentDictionary<string, (long Length, DateTime Written, string Hash)> hashes = new ConcurrentDictionary<string, (long, DateTime, string)>();
+        private readonly ConcurrentDictionary<string, string> loadedAssemblyHashes = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static readonly ConcurrentDictionary<string, string?> loadedAssemblyLocations = buildLoadedAssemblyCache();
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
 
@@ -264,8 +268,14 @@ namespace osu.Game.Online
                 }).ContinueWith(_ => Schedule(() =>
                 {
                     fetched = true;
-                    available.Clear();
-                    available.AddRange(valid);
+
+                    if (!entriesEqual(available, valid))
+                    {
+                        available.Clear();
+                        available.AddRange(valid);
+                    }
+
+                    Refreshed?.Invoke();
                     notifyFailedRulesets();
                     notifyOutdatedRulesets();
                     checkSelectedRuleset();
@@ -311,18 +321,23 @@ namespace osu.Game.Online
         /// <summary>The SHA-256 of the file the ruleset was loaded from this session, or null when it isn't loaded.</summary>
         public string? LoadedHash(APISomtumCustomRuleset entry)
         {
+            if (loadedAssemblyHashes.TryGetValue(entry.Assembly, out string? cachedHash))
+                return cachedHash;
+
             if (!loadedAssemblyLocations.TryGetValue(entry.Assembly, out string? location))
             {
                 var assembly = AppDomain.CurrentDomain.GetAssemblies()
                                         .FirstOrDefault(a => string.Equals(a.GetName().Name, entry.Assembly, StringComparison.OrdinalIgnoreCase));
-                if (assembly == null)
-                    return null;
-
-                location = SafeAssemblyLocation(assembly);
+                location = assembly == null ? null : SafeAssemblyLocation(assembly);
                 loadedAssemblyLocations[entry.Assembly] = location;
             }
 
-            return string.IsNullOrEmpty(location) || !File.Exists(location) ? null : hashOf(location);
+            if (string.IsNullOrEmpty(location) || !File.Exists(location))
+                return null;
+
+            string hash = hashOf(location);
+            loadedAssemblyHashes[entry.Assembly] = hash;
+            return hash;
         }
 
         /// <summary>
@@ -354,22 +369,33 @@ namespace osu.Game.Online
             if (LoadedHash(entry) != null)
             {
                 File.Move(download, path + update_suffix, true);
+                Schedule(() => Refreshed?.Invoke());
                 return false;
             }
 
             File.Move(download, path, true);
 
             // Seed the hash cache on this background thread so the update thread never re-hashes the DLL after install.
+            string lowerHash = hash.ToLowerInvariant();
             var movedInfo = new FileInfo(path);
-            hashes[path] = (movedInfo.Length, movedInfo.LastWriteTimeUtc, hash.ToLowerInvariant());
+            hashes[path] = (movedInfo.Length, movedInfo.LastWriteTimeUtc, lowerHash);
 
             try
             {
-                return rulesets.LoadAdditionalRuleset(path) != null;
+                bool added = rulesets.LoadAdditionalRuleset(path) != null;
+                if (added)
+                {
+                    loadedAssemblyLocations[entry.Assembly] = path;
+                    loadedAssemblyHashes[entry.Assembly] = lowerHash;
+                }
+
+                Schedule(() => Refreshed?.Invoke());
+                return added;
             }
             catch (Exception e)
             {
                 Logger.Error(e, $@"Couldn't load the {entry.Name} ruleset now: it loads the next time TumThai starts");
+                Schedule(() => Refreshed?.Invoke());
                 return false;
             }
         }
@@ -388,12 +414,14 @@ namespace osu.Game.Online
                 File.Delete(path);
 
             var loaded = rulesets.AvailableRulesets.FirstOrDefault(r => string.Equals(AssemblyOf(r), entry.Assembly, StringComparison.OrdinalIgnoreCase));
-            if (loaded == null)
-                return;
+            if (loaded != null)
+            {
+                if (ruleset.Value?.ShortName == loaded.ShortName)
+                    ruleset.Value = rulesets.AvailableRulesets.First(r => r.ShortName != loaded.ShortName);
+                rulesets.HideRuleset(loaded.ShortName);
+            }
 
-            if (ruleset.Value?.ShortName == loaded.ShortName)
-                ruleset.Value = rulesets.AvailableRulesets.First(r => r.ShortName != loaded.ShortName);
-            rulesets.HideRuleset(loaded.ShortName);
+            Refreshed?.Invoke();
         }
 
         /// <summary>Undoes a removal that waits for the next start: the ruleset is back in the list.</summary>
@@ -413,6 +441,36 @@ namespace osu.Game.Online
             {
                 Logger.Error(e, $@"Couldn't put the {entry.Name} ruleset back in the list: it's back after a restart");
             }
+
+            Refreshed?.Invoke();
+        }
+
+        /// <summary>Whether two custom ruleset API entries carry identical display and file metadata.</summary>
+        public static bool EntryEquals(APISomtumCustomRuleset a, APISomtumCustomRuleset b) =>
+            a.ID == b.ID
+            && a.Size == b.Size
+            && string.Equals(a.Slug, b.Slug, StringComparison.Ordinal)
+            && string.Equals(a.Name, b.Name, StringComparison.Ordinal)
+            && string.Equals(a.Assembly, b.Assembly, StringComparison.Ordinal)
+            && string.Equals(a.Description, b.Description, StringComparison.Ordinal)
+            && string.Equals(a.Icon, b.Icon, StringComparison.Ordinal)
+            && string.Equals(a.Version, b.Version, StringComparison.Ordinal)
+            && string.Equals(a.DownloadUrl, b.DownloadUrl, StringComparison.Ordinal)
+            && string.Equals(a.Sha256, b.Sha256, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(a.Ranking, b.Ranking, StringComparison.Ordinal);
+
+        private static bool entriesEqual(IReadOnlyList<APISomtumCustomRuleset> a, IReadOnlyList<APISomtumCustomRuleset> b)
+        {
+            if (a.Count != b.Count)
+                return false;
+
+            for (int i = 0; i < a.Count; i++)
+            {
+                if (!EntryEquals(a[i], b[i]))
+                    return false;
+            }
+
+            return true;
         }
 
         /// <summary>The assembly a ruleset is in (from its instantiation info), or null.</summary>

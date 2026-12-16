@@ -200,5 +200,124 @@ namespace osu.Game.Tests.NonVisual
                     Directory.Delete(tempDir, true);
             }
         }
+
+        [Test]
+        public void TestPlaraLivePerformanceAutoplayFilterAndProgressiveRamp()
+        {
+            var osuRuleset = new osu.Game.Rulesets.Osu.OsuRuleset();
+            var mods = new osu.Game.Rulesets.Mods.Mod[]
+            {
+                new osu.Game.Rulesets.Osu.Mods.OsuModDoubleTime(),
+                new osu.Game.Rulesets.Osu.Mods.OsuModAutoplay(),
+                new osu.Game.Rulesets.Osu.Mods.OsuModCinema(),
+            };
+
+            var filtered = System.Linq.Enumerable.ToArray(osu.Game.Screens.Play.HUD.LivePerformanceTracker.FilterModsForLivePerformance(mods));
+            Assert.That(System.Linq.Enumerable.Select(filtered, m => m.Acronym), Is.EqualTo(new[] { @"DT" }));
+
+            var spaceProfile = Somtum.Plara.PlaraProfiles.Find(@"osu.Game.Rulesets.Space")!;
+            var plaraCalc = new Somtum.Plara.PlaraPerformanceCalculator(osuRuleset, spaceProfile);
+            var attrs = new osu.Game.Rulesets.Difficulty.DifficultyAttributes { StarRating = 4.4688, MaxCombo = 3226 };
+
+            // Autoplay filtered out -> non-zero valid pp, ramping smoothly from early notes to exact full-map server pp.
+            var earlyScore = new ScoreInfo(ruleset: osuRuleset.RulesetInfo)
+            {
+                Accuracy = 1.0,
+                Mods = filtered,
+                Statistics = new System.Collections.Generic.Dictionary<osu.Game.Rulesets.Scoring.HitResult, int>
+                {
+                    [osu.Game.Rulesets.Scoring.HitResult.Perfect] = 25,
+                },
+            };
+
+            var midScore = new ScoreInfo(ruleset: osuRuleset.RulesetInfo)
+            {
+                Accuracy = 1.0,
+                Mods = filtered,
+                Statistics = new System.Collections.Generic.Dictionary<osu.Game.Rulesets.Scoring.HitResult, int>
+                {
+                    [osu.Game.Rulesets.Scoring.HitResult.Perfect] = 526,
+                },
+            };
+
+            var finalLiveScore = new ScoreInfo(ruleset: osuRuleset.RulesetInfo)
+            {
+                Accuracy = 1.0,
+                Mods = filtered,
+                Statistics = new System.Collections.Generic.Dictionary<osu.Game.Rulesets.Scoring.HitResult, int>
+                {
+                    [osu.Game.Rulesets.Scoring.HitResult.Perfect] = 3226,
+                },
+            };
+
+            var finalServerScore = finalLiveScore.DeepClone();
+            finalServerScore.MaximumStatistics[osu.Game.Rulesets.Scoring.HitResult.Perfect] = 3226;
+
+            var earlyAttr = (Somtum.Plara.PlaraPerformanceAttributes)plaraCalc.Calculate(earlyScore, attrs);
+            var midAttr = (Somtum.Plara.PlaraPerformanceAttributes)plaraCalc.Calculate(midScore, attrs);
+            var finalLiveAttr = (Somtum.Plara.PlaraPerformanceAttributes)plaraCalc.Calculate(finalLiveScore, attrs);
+            var finalServerAttr = (Somtum.Plara.PlaraPerformanceAttributes)plaraCalc.Calculate(finalServerScore, attrs);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(earlyAttr.HasPp, Is.True);
+                Assert.That(earlyAttr.Total, Is.GreaterThan(0));
+                Assert.That(midAttr.Total, Is.GreaterThan(earlyAttr.Total));
+                Assert.That(finalLiveAttr.Total, Is.GreaterThan(midAttr.Total));
+                Assert.That(finalLiveAttr.Total, Is.EqualTo(finalServerAttr.Total).Within(1e-9));
+            });
+        }
+
+        [Test]
+        public void TestEntryEqualsDetectsMetadataChanges()
+        {
+            var a = new APISomtumCustomRuleset
+            {
+                ID = 26,
+                Slug = @"osuspace",
+                Name = @"osu!space",
+                Assembly = @"osu.Game.Rulesets.Space",
+                Version = @"2026.1210.0",
+                Icon = @"https://osu.blueskychan.dev/tomyum/rulesets/osuspace/icon",
+                DownloadUrl = @"https://example.com/Space.dll",
+                Sha256 = @"0634e57f409eeedcba59a4782b9b7907c8872d7bccfdb664d9a7fe7edca2b126",
+                Size = 687616,
+                Ranking = @"pp",
+            };
+
+            var same = new APISomtumCustomRuleset
+            {
+                ID = 26,
+                Slug = @"osuspace",
+                Name = @"osu!space",
+                Assembly = @"osu.Game.Rulesets.Space",
+                Version = @"2026.1210.0",
+                Icon = @"https://osu.blueskychan.dev/tomyum/rulesets/osuspace/icon",
+                DownloadUrl = @"https://example.com/Space.dll",
+                Sha256 = @"0634E57F409EEEDCBA59A4782B9B7907C8872D7BCCFDB664D9A7FE7EDCA2B126",
+                Size = 687616,
+                Ranking = @"pp",
+            };
+
+            var updated = new APISomtumCustomRuleset
+            {
+                ID = 26,
+                Slug = @"osuspace",
+                Name = @"osu!space",
+                Assembly = @"osu.Game.Rulesets.Space",
+                Version = @"2026.1217.0",
+                Icon = @"https://osu.blueskychan.dev/tomyum/rulesets/osuspace/icon",
+                DownloadUrl = @"https://example.com/Space.dll",
+                Sha256 = @"1111111111111111111111111111111111111111111111111111111111111111",
+                Size = 687616,
+                Ranking = @"pp",
+            };
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(SomtumCustomRulesets.EntryEquals(a, same), Is.True);
+                Assert.That(SomtumCustomRulesets.EntryEquals(a, updated), Is.False);
+            });
+        }
     }
 }

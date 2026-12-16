@@ -49,6 +49,14 @@ namespace osu.Game.Overlays.Settings.Sections.General
         {
             base.LoadComplete();
             customRulesets.Available.BindCollectionChanged((_, _) => updateNote(), true);
+            customRulesets.Refreshed += updateNote;
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            base.Dispose(isDisposing);
+            if (customRulesets != null)
+                customRulesets.Refreshed -= updateNote;
         }
 
         private void updateNote()

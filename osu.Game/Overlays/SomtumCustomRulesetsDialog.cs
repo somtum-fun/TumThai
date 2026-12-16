@@ -148,22 +148,46 @@ namespace osu.Game.Overlays
         {
             base.LoadComplete();
             customRulesets.Available.BindCollectionChanged((_, _) => rebuild(), true);
+            customRulesets.Refreshed += refreshRows;
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            base.Dispose(isDisposing);
+            if (customRulesets != null)
+                customRulesets.Refreshed -= refreshRows;
+        }
+
+        private void refreshRows()
+        {
+            foreach (var row in list)
+                row.RefreshState();
         }
 
         private void rebuild()
         {
-            list.Clear();
             note.Text = customRulesets.Available.Count == 0
                 ? "The custom rulesets this server ranks show here once you're signed in."
                 : "Rulesets from rulesets.info that this server ranks, on their own leaderboards (by pp or score). A new one is ready to play "
                   + "right after it installs; updating or removing one you've already loaded takes a restart.";
 
-            foreach (var entry in customRulesets.Available.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase))
+            var sorted = customRulesets.Available.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
+            if (list.Count == sorted.Count && list.Zip(sorted, (row, entry) => SomtumCustomRulesets.EntryEquals(row.Entry, entry)).All(same => same))
+            {
+                refreshRows();
+                return;
+            }
+
+            list.Clear();
+
+            foreach (var entry in sorted)
                 list.Add(new Row(entry));
         }
 
         protected override void PopIn()
         {
+            refreshRows();
             customRulesets.Refresh();
             this.FadeIn(enter_duration, Easing.OutQuint);
             this.ScaleTo(0.9f).Then().ScaleTo(1f, enter_duration, Easing.OutQuint);
@@ -178,6 +202,8 @@ namespace osu.Game.Overlays
 
         private partial class Row : CompositeDrawable
         {
+            public APISomtumCustomRuleset Entry => entry;
+
             private readonly APISomtumCustomRuleset entry;
 
             [Resolved]
@@ -186,6 +212,7 @@ namespace osu.Game.Overlays
             [Resolved]
             private OsuColour colours { get; set; } = null!;
 
+            private Container iconContainer = null!;
             private OsuSpriteText state = null!;
             private RoundedButton button = null!;
             private bool busy;
@@ -200,10 +227,8 @@ namespace osu.Game.Overlays
             }
 
             [BackgroundDependencyLoader]
-            private void load(LargeTextureStore textures)
+            private void load()
             {
-                Texture? icon = string.IsNullOrEmpty(entry.Icon) ? null : textures.Get(entry.Icon);
-
                 InternalChildren = new Drawable[]
                 {
                     new Box
@@ -211,25 +236,18 @@ namespace osu.Game.Overlays
                         RelativeSizeAxes = Axes.Both,
                         Colour = colours.GreySeaFoamDark,
                     },
-                    new Container
+                    iconContainer = new Container
                     {
                         Size = new Vector2(56),
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
                         X = 10,
-                        Child = icon != null
-                            ? new Sprite
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                FillMode = FillMode.Fit,
-                                Texture = icon,
-                            }
-                            : new SpriteIcon
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Icon = FontAwesome.Solid.PuzzlePiece,
-                                Colour = colours.GreySeaFoamLighter,
-                            },
+                        Child = new SpriteIcon
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Icon = FontAwesome.Solid.PuzzlePiece,
+                            Colour = colours.GreySeaFoamLighter,
+                        },
                     },
                     new FillFlowContainer
                     {
@@ -274,6 +292,44 @@ namespace osu.Game.Overlays
             {
                 base.LoadComplete();
                 refresh();
+
+                if (!string.IsNullOrEmpty(entry.Icon))
+                {
+                    // Fetch and decode remote ruleset icons on the background component loader pool
+                    // so opening or refreshing this dialog never stalls the update thread on HTTP I/O.
+                    LoadComponentAsync(new AsyncRulesetIcon(entry.Icon), loaded =>
+                    {
+                        if (loaded.Texture != null)
+                        {
+                            iconContainer.Child = loaded;
+                            loaded.FadeInFromZero(150, Easing.OutQuint);
+                        }
+                    });
+                }
+            }
+
+            public void RefreshState()
+            {
+                if (!busy)
+                    refresh();
+            }
+
+            private partial class AsyncRulesetIcon : Sprite
+            {
+                private readonly string url;
+
+                public AsyncRulesetIcon(string url)
+                {
+                    this.url = url;
+                    RelativeSizeAxes = Axes.Both;
+                    FillMode = FillMode.Fit;
+                }
+
+                [BackgroundDependencyLoader]
+                private void load(LargeTextureStore textures)
+                {
+                    Texture = textures.Get(url);
+                }
             }
 
             private void refresh(string? message = null, bool failed = false)
