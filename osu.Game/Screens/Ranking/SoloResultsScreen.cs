@@ -76,7 +76,12 @@ namespace osu.Game.Screens.Ranking
 
             try
             {
-                var attributes = await difficultyCache.GetDifficultyAsync(score.BeatmapInfo, score.Ruleset, score.Mods, cancellationToken).ConfigureAwait(false);
+                var evalMods = Screens.Play.HUD.LivePerformanceTracker.FilterModsForLivePerformance(score.Mods).ToArray();
+                var evalScore = evalMods.Length == score.Mods.Length ? score : score.DeepClone();
+                if (!ReferenceEquals(evalScore, score))
+                    evalScore.Mods = evalMods;
+
+                var attributes = await difficultyCache.GetDifficultyAsync(score.BeatmapInfo, score.Ruleset, evalMods, cancellationToken).ConfigureAwait(false);
                 if (attributes?.DifficultyAttributes == null)
                     return;
 
@@ -84,8 +89,9 @@ namespace osu.Game.Screens.Ranking
                 if (calculator == null)
                     return;
 
-                var ppResult = await calculator.CalculateAsync(score, attributes.Value.DifficultyAttributes, cancellationToken).ConfigureAwait(false);
-                score.PP ??= ppResult.Total;
+                var ppResult = await calculator.CalculateAsync(evalScore, attributes.Value.DifficultyAttributes, cancellationToken).ConfigureAwait(false);
+                if (ppResult is not Somtum.Plara.PlaraPerformanceAttributes { HasPp: false })
+                    score.PP ??= ppResult.Total;
             }
             catch
             {

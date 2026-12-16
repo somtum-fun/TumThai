@@ -84,7 +84,7 @@ namespace osu.Game.Screens.Play.HUD
                 return;
 
             performanceCalculator = Somtum.Plara.PlaraCalculators.CreatePerformanceCalculator(gameplayState.Ruleset);
-            var clonedMods = gameplayState.Mods.Select(m => m.DeepClone()).ToArray();
+            var clonedMods = FilterModsForLivePerformance(gameplayState.Mods).Select(m => m.DeepClone()).ToArray();
 
             scoreInfo = new ScoreInfo(gameplayState.Score.ScoreInfo.BeatmapInfo, gameplayState.Score.ScoreInfo.Ruleset) { Mods = clonedMods };
 
@@ -94,12 +94,31 @@ namespace osu.Game.Screens.Play.HUD
                            {
                                timedAttributes = task.GetResultSafely();
 
-                               isValid.Value = true;
-
                                if (lastJudgement != null)
                                    onJudgementChanged(lastJudgement);
+                               else if (scoreInfo != null && timedAttributes is { Count: > 0 })
+                               {
+                                   var probe = performanceCalculator?.Calculate(scoreInfo, timedAttributes[0].Attributes);
+                                   isValid.Value = probe != null && (probe is not Somtum.Plara.PlaraPerformanceAttributes plaraProbe || plaraProbe.HasPp);
+                               }
+                               else
+                               {
+                                   isValid.Value = performanceCalculator != null;
+                               }
                            }), TaskContinuationOptions.OnlyOnRanToCompletion);
         }
+
+        /// <summary>
+        /// Strips <see cref="ModAutoplay"/> / <see cref="ModCinema"/> (<c>AT</c>/<c>CN</c>) when computing live HUD / showcase PP,
+        /// matching official osu! rulesets so Autoplay showcases display live SS PP across custom rulesets too.
+        /// </summary>
+        internal static IEnumerable<Mod> FilterModsForLivePerformance(IEnumerable<Mod> mods) =>
+            mods.Where(m => !IsAutoplayOrCinema(m));
+
+        internal static bool IsAutoplayOrCinema(Mod mod) =>
+            mod is ModAutoplay or ModCinema
+            || string.Equals(mod.Acronym, @"AT", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mod.Acronym, @"CN", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// Ultra Ultimate Potato Mode skips the live pp to save CPU, unless the player turned it back on in the settings.
@@ -137,8 +156,24 @@ namespace osu.Game.Screens.Play.HUD
             }
 
             scoreProcessor.PopulateScore(scoreInfo);
-            performance.Value = performanceCalculator?.Calculate(scoreInfo, attrib).Total ?? 0;
-            isValid.Value = true;
+
+            if (scoreInfo.Statistics.Values.Sum() == 0)
+            {
+                performance.Value = 0;
+                return;
+            }
+
+            if (performanceCalculator is Somtum.Plara.PlaraPerformanceCalculator)
+            {
+                // ScoreProcessor pre-fills MaximumStatistics with the whole beatmap's object count; clearing it during
+                // mid-map tracking lets PlaraPerformanceCalculator use the progressive object count up to this note.
+                scoreInfo.MaximumStatistics.Clear();
+            }
+
+            var result = performanceCalculator?.Calculate(scoreInfo, attrib);
+            bool valid = result != null && (result is not Somtum.Plara.PlaraPerformanceAttributes plaraResult || plaraResult.HasPp);
+            performance.Value = valid ? result!.Total : 0;
+            isValid.Value = valid;
         }
 
         private DifficultyAttributes? getAttributeAtTime(JudgementResult judgement)
