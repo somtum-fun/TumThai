@@ -3,21 +3,26 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.Extensions;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Overlays;
+using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets;
 
 namespace osu.Game.Online
@@ -43,6 +48,10 @@ namespace osu.Game.Online
             @"osu.Game.Rulesets.Solosu.dll",
         };
 
+        /// <summary>Known-incompatible ruleset DLLs renamed to <c>.broken</c> during <see cref="ApplyPending"/>.</summary>
+        public static readonly ConcurrentDictionary<string, bool> DisabledBrokenFiles =
+            new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
         private static readonly HttpClient http = new HttpClient(TumThaiCertificatePins.CreateHandler()) { Timeout = TimeSpan.FromMinutes(2) };
 
         /// <summary>The rulesets the server ranks (empty until read, or when it has none).</summary>
@@ -50,6 +59,7 @@ namespace osu.Game.Online
 
         private readonly BindableList<APISomtumCustomRuleset> available = new BindableList<APISomtumCustomRuleset>();
         private readonly ConcurrentDictionary<string, (long Length, DateTime Written, string Hash)> hashes = new ConcurrentDictionary<string, (long, DateTime, string)>();
+        private static readonly ConcurrentDictionary<string, string?> loadedAssemblyLocations = buildLoadedAssemblyCache();
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
 
         [Resolved]
@@ -65,6 +75,12 @@ namespace osu.Game.Online
         private Bindable<RulesetInfo> ruleset { get; set; } = null!;
 
         private bool fetched;
+        private INotificationOverlay? notifications;
+        private Action? openDialogAction;
+        private readonly HashSet<string> alertedFailedAssemblies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private string? lastOutdatedSummaryKey;
+        private string? lastSelectedShortName;
+        private string? lastSelectedAlertKey;
 
         [BackgroundDependencyLoader]
         private void load()
@@ -82,7 +98,7 @@ namespace osu.Game.Online
         /// </summary>
         public static int ServerIdOf(IRulesetInfo ruleset)
         {
-            if (ruleset.OnlineID >= 0)
+            if (ruleset.IsLegacyRuleset() || ruleset.IsSpecialRuleset())
                 return ruleset.OnlineID;
 
             try
@@ -104,7 +120,7 @@ namespace osu.Game.Online
 
         /// <summary>The ruleset here for a server ruleset id (osu!'s or a custom one's), or null when it isn't loaded here.</summary>
         public static RulesetInfo? Resolve(RulesetStore store, int id)
-            => store.AvailableRulesets.FirstOrDefault(r => r.OnlineID == id) ?? Current?.LocalRulesetFor(id);
+            => store.AvailableRulesets.FirstOrDefault(r => (r.IsLegacyRuleset() || r.IsSpecialRuleset()) && r.OnlineID == id) ?? Current?.LocalRulesetFor(id);
 
         /// <summary>The server's entry for custom ruleset <paramref name="id"/>, or null.</summary>
         public APISomtumCustomRuleset? EntryFor(int id) => available.FirstOrDefault(r => r.ID == id);
@@ -114,12 +130,107 @@ namespace osu.Game.Online
         {
             try
             {
-                return rulesets.AvailableRulesets.FirstOrDefault(r => r.OnlineID < 0 && Submittable(r)?.ID == id);
+                return rulesets.AvailableRulesets.FirstOrDefault(r => !r.IsLegacyRuleset() && !r.IsSpecialRuleset() && Submittable(r)?.ID == id);
             }
             catch (InvalidOperationException)
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Resolves a server custom ruleset slug (or <c>slug:relax</c> / <c>slug:autopilot</c>) to an installed local
+        /// <see cref="RulesetInfo"/>, or null when it is not a custom ruleset or not installed locally.
+        /// </summary>
+        public RulesetInfo? LocalRulesetForSlug(string? slugOrVariant, out string? bareSlug)
+        {
+            bareSlug = null;
+
+            if (string.IsNullOrWhiteSpace(slugOrVariant))
+                return null;
+
+            int colon = slugOrVariant.IndexOf(':');
+            string candidate = colon >= 0 ? slugOrVariant[..colon] : slugOrVariant;
+
+            try
+            {
+                var entry = available.FirstOrDefault(r => string.Equals(r.Slug, candidate, StringComparison.OrdinalIgnoreCase));
+                if (entry == null)
+                    return null;
+
+                bareSlug = entry.Slug;
+                return rulesets.AvailableRulesets.FirstOrDefault(r => !r.IsLegacyRuleset() && !r.IsSpecialRuleset() && string.Equals(AssemblyOf(r), entry.Assembly, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Connects the game's notification overlay and Custom rulesets dialog once <see cref="OsuGame"/> creates them,
+        /// alerting the player about broken/incompatible DLLs, outdated ranked rulesets, or unsubmittable selections.
+        /// </summary>
+        public void AttachNotifications(INotificationOverlay? overlay, Action? openDialog = null)
+        {
+            notifications = overlay;
+            openDialogAction = openDialog;
+
+            RulesetStore.RulesetFailed -= onRulesetFailed;
+            RulesetStore.RulesetFailed += onRulesetFailed;
+
+            Schedule(() =>
+            {
+                notifyFailedRulesets();
+                if (fetched)
+                    notifyOutdatedRulesets();
+                checkSelectedRuleset();
+            });
+        }
+
+        /// <summary>
+        /// Explains why a score in <paramref name="target"/> cannot be submitted right now, or null when it can submit
+        /// (or when <paramref name="target"/> is an official/special ruleset or not on a TomYum server).
+        /// </summary>
+        public string? SubmissionProblem(IRulesetInfo? target, bool includeLoadingState = false)
+        {
+            if (target == null || target.IsLegacyRuleset() || target.IsSpecialRuleset())
+                return null;
+
+            if (!TumThaiClient.IsTomYumServer)
+                return null;
+
+            string? assembly = AssemblyOf(target);
+            if (assembly != null && RulesetStore.FailedAssemblies.ContainsKey(assembly))
+                return $@"{target.Name} is invalid or incompatible with this TumThai build — scores cannot be submitted.";
+
+            if (!fetched)
+            {
+                return includeLoadingState && apiState.Value == APIState.Online
+                    ? $@"{target.Name} hasn't been checked against the server's ranked custom rulesets yet — wait a moment and retry."
+                    : null;
+            }
+
+            if (Submittable(target) != null)
+                return null;
+
+            var entry = Find(target);
+            if (entry == null)
+                return $@"{target.Name} is not a ranked custom ruleset on this server — scores will not be submitted.";
+
+            return StateOf(entry) switch
+            {
+                CustomRulesetState.UpdateAvailable =>
+                    $@"{entry.Name} is out of date{(string.IsNullOrWhiteSpace(entry.Version) ? string.Empty : $@" (server ranks {entry.Version})")} — scores will not be submitted. Update it in Settings > Custom rulesets.",
+                CustomRulesetState.RestartToUpdate or CustomRulesetState.RestartToLoad =>
+                    $@"{entry.Name} has a pending update — restart TumThai so scores can be submitted.",
+                CustomRulesetState.RestartToRemove =>
+                    $@"{entry.Name} is marked for removal — scores will not be submitted.",
+                CustomRulesetState.Broken =>
+                    $@"{entry.Name} failed to load properly on this TumThai version — scores will not be submitted.",
+                _ =>
+                    $@"{entry.Name} does not match the version ranked by this server — update it in Settings > Custom rulesets.",
+            };
         }
 
         protected override void LoadComplete()
@@ -130,6 +241,7 @@ namespace osu.Game.Online
                 if (state.NewValue == APIState.Online && !fetched)
                     Refresh();
             }, true);
+            ruleset.BindValueChanged(_ => Schedule(checkSelectedRuleset), true);
         }
 
         /// <summary>Reads the server's list again.</summary>
@@ -140,12 +252,25 @@ namespace osu.Game.Online
                 return;
 
             var request = new GetSomtumCustomRulesetsRequest();
-            request.Success += response => Schedule(() =>
+            request.Success += response =>
             {
-                fetched = true;
-                available.Clear();
-                available.AddRange(response.Rulesets.Where(r => r.ID > 0 && r.Assembly.Length > 0 && r.Sha256.Length == 64));
-            });
+                var valid = response.Rulesets.Where(r => r.ID > 0 && r.Assembly.Length > 0 && r.Sha256.Length == 64).ToList();
+
+                // Pre-warm SHA-256 hashes of any loaded custom ruleset DLLs on a background thread so the update thread never blocks on disk I/O.
+                Task.Run(() =>
+                {
+                    foreach (var entry in valid)
+                        _ = LoadedHash(entry);
+                }).ContinueWith(_ => Schedule(() =>
+                {
+                    fetched = true;
+                    available.Clear();
+                    available.AddRange(valid);
+                    notifyFailedRulesets();
+                    notifyOutdatedRulesets();
+                    checkSelectedRuleset();
+                }));
+            };
             api.Queue(request);
         }
 
@@ -186,9 +311,17 @@ namespace osu.Game.Online
         /// <summary>The SHA-256 of the file the ruleset was loaded from this session, or null when it isn't loaded.</summary>
         public string? LoadedHash(APISomtumCustomRuleset entry)
         {
-            var assembly = AppDomain.CurrentDomain.GetAssemblies()
-                                    .FirstOrDefault(a => string.Equals(a.GetName().Name, entry.Assembly, StringComparison.OrdinalIgnoreCase));
-            string? location = assembly?.Location;
+            if (!loadedAssemblyLocations.TryGetValue(entry.Assembly, out string? location))
+            {
+                var assembly = AppDomain.CurrentDomain.GetAssemblies()
+                                        .FirstOrDefault(a => string.Equals(a.GetName().Name, entry.Assembly, StringComparison.OrdinalIgnoreCase));
+                if (assembly == null)
+                    return null;
+
+                location = SafeAssemblyLocation(assembly);
+                loadedAssemblyLocations[entry.Assembly] = location;
+            }
+
             return string.IsNullOrEmpty(location) || !File.Exists(location) ? null : hashOf(location);
         }
 
@@ -225,6 +358,10 @@ namespace osu.Game.Online
             }
 
             File.Move(download, path, true);
+
+            // Seed the hash cache on this background thread so the update thread never re-hashes the DLL after install.
+            var movedInfo = new FileInfo(path);
+            hashes[path] = (movedInfo.Length, movedInfo.LastWriteTimeUtc, hash.ToLowerInvariant());
 
             try
             {
@@ -288,6 +425,7 @@ namespace osu.Game.Online
         /// <summary>Populates <see cref="Available"/> in unit tests without hitting the API.</summary>
         internal void LoadRulesetsForTest(System.Collections.Generic.IEnumerable<APISomtumCustomRuleset> entries)
         {
+            fetched = true;
             available.Clear();
             available.AddRange(entries);
         }
@@ -336,6 +474,7 @@ namespace osu.Game.Online
                 {
                     Logger.Log($@"Disabling incompatible custom ruleset {fileName} before loading.", level: LogLevel.Important);
                     File.Move(dll, dll + broken_suffix, true);
+                    DisabledBrokenFiles[Path.GetFileNameWithoutExtension(fileName)] = true;
                 }
                 catch (Exception e)
                 {
@@ -358,6 +497,148 @@ namespace osu.Game.Online
             if (cached)
                 hashes[path] = (info.Length, info.LastWriteTimeUtc, hash);
             return hash;
+        }
+
+        private void onRulesetFailed(string failedName) => Schedule(notifyFailedRulesets);
+
+        private void notifyFailedRulesets()
+        {
+            if (notifications == null)
+                return;
+
+            var newFailures = RulesetStore.FailedAssemblies.Keys
+                                          .Concat(DisabledBrokenFiles.Keys)
+                                          .Where(name => !string.IsNullOrWhiteSpace(name) && alertedFailedAssemblies.Add(name))
+                                          .Select(friendlyAssemblyName)
+                                          .Distinct(StringComparer.OrdinalIgnoreCase)
+                                          .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                                          .ToList();
+
+            if (newFailures.Count == 0)
+                return;
+
+            string names = string.Join(@", ", newFailures);
+            postWarningNotification($@"Invalid or incompatible custom ruleset could not be loaded: {names}. Scores cannot be submitted with broken rulesets (click to manage).");
+        }
+
+        private void notifyOutdatedRulesets()
+        {
+            if (notifications == null || !fetched)
+                return;
+
+            var outdated = available.Where(entry => StateOf(entry) == CustomRulesetState.UpdateAvailable)
+                                    .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                                    .ToList();
+
+            if (outdated.Count == 0)
+            {
+                lastOutdatedSummaryKey = null;
+                return;
+            }
+
+            string summaryKey = string.Join(@"|", outdated.Select(e => $@"{e.Slug}:{e.Sha256}"));
+            if (summaryKey == lastOutdatedSummaryKey)
+                return;
+
+            lastOutdatedSummaryKey = summaryKey;
+            string names = string.Join(@", ", outdated.Select(e => string.IsNullOrWhiteSpace(e.Version) ? e.Name : $@"{e.Name} ({e.Version})"));
+            postWarningNotification($@"Custom ruleset update available: {names}. Outdated custom rulesets cannot submit scores — click to update.");
+        }
+
+        private void checkSelectedRuleset()
+        {
+            if (notifications == null)
+                return;
+
+            var current = ruleset.Value;
+            string? shortName = current?.ShortName;
+
+            if (shortName != lastSelectedShortName)
+            {
+                lastSelectedShortName = shortName;
+                lastSelectedAlertKey = null;
+            }
+
+            string? problem = SubmissionProblem(current);
+            if (string.IsNullOrEmpty(problem))
+                return;
+
+            string key = $@"{shortName}:{problem}";
+            if (key == lastSelectedAlertKey)
+                return;
+
+            lastSelectedAlertKey = key;
+            postWarningNotification(problem);
+        }
+
+        private void postWarningNotification(string text)
+        {
+            if (notifications == null)
+                return;
+
+            notifications.Post(new SimpleNotification
+            {
+                Text = text,
+                Icon = FontAwesome.Solid.ExclamationTriangle,
+                Activated = () =>
+                {
+                    openDialogAction?.Invoke();
+                    return true;
+                },
+            });
+        }
+
+        private string friendlyAssemblyName(string assemblyOrName)
+        {
+            var entry = available.FirstOrDefault(r => string.Equals(r.Assembly, assemblyOrName, StringComparison.OrdinalIgnoreCase));
+            if (entry != null)
+                return entry.Name;
+
+            const string prefix = @"osu.Game.Rulesets.";
+            return assemblyOrName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                ? assemblyOrName[prefix.Length..]
+                : assemblyOrName;
+        }
+
+        private static ConcurrentDictionary<string, string?> buildLoadedAssemblyCache()
+        {
+            var dict = new ConcurrentDictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+            AppDomain.CurrentDomain.AssemblyLoad += (_, args) =>
+            {
+                string? name = args.LoadedAssembly.GetName().Name;
+                if (!string.IsNullOrEmpty(name))
+                    dict[name] = SafeAssemblyLocation(args.LoadedAssembly);
+            };
+
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                string? name = asm.GetName().Name;
+                if (!string.IsNullOrEmpty(name))
+                    dict[name] = SafeAssemblyLocation(asm);
+            }
+
+            return dict;
+        }
+
+        private static string? SafeAssemblyLocation(Assembly assembly)
+        {
+            try
+            {
+                return assembly.IsDynamic ? null : assembly.Location;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            base.Dispose(isDisposing);
+            RulesetStore.RulesetFailed -= onRulesetFailed;
+            if (Current == this)
+                Current = null;
         }
     }
 

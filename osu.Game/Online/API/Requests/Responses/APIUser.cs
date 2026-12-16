@@ -212,6 +212,10 @@ namespace osu.Game.Online.API.Requests.Responses
         [JsonProperty(@"playmode")]
         public string PlayMode;
 
+        [JsonProperty(@"tomyum_default_variant")]
+        [CanBeNull]
+        public string TomYumDefaultVariant;
+
         [JsonProperty(@"profile_hue")]
         public int? ProfileHue;
 

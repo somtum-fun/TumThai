@@ -131,15 +131,38 @@ namespace osu.Game.Rulesets
             if (type == null)
                 return null;
 
+            if (Activator.CreateInstance(type) is not Ruleset instance || instance is ILegacyRuleset)
+                return null;
+
+            var info = instance.RulesetInfo;
+            RuntimeLoadedTypes[info.InstantiationInfo] = type;
+
+            // Perform reflection, mod instantiation, icon/resource creation, and beatmap conversion outside the Realm write lock
+            // so the update thread never contends on client.realm while the new assembly is being JIT-compiled and verified.
+            bool compatible = false;
+            Exception? compatibilityException = null;
+
+            try
+            {
+                if (!checkRulesetUpToDate(instance))
+                    throw new ArgumentOutOfRangeException(nameof(instance.RulesetAPIVersionSupported),
+                        $"Ruleset API version is too old (was {instance.RulesetAPIVersionSupported}, expected {Ruleset.CURRENT_RULESET_API_VERSION})");
+
+                type.Assembly.GetTypes();
+
+                var detachedProbe = new RulesetInfo(info.ShortName, info.Name, info.InstantiationInfo, info.OnlineID) { Available = true };
+                testRulesetCompatibility(detachedProbe);
+                compatible = true;
+            }
+            catch (Exception ex)
+            {
+                compatibilityException = ex;
+            }
+
             RulesetInfo? added = null;
 
             realmAccess.Write(realm =>
             {
-                if (Activator.CreateInstance(type) is not Ruleset instance || instance is ILegacyRuleset)
-                    return;
-
-                var info = instance.RulesetInfo;
-                RuntimeLoadedTypes[info.InstantiationInfo] = type;
                 var rulesets = realm.All<RulesetInfo>();
                 var entry = rulesets.FirstOrDefault(r => r.InstantiationInfo == info.InstantiationInfo)
                             ?? rulesets.FirstOrDefault(r => r.ShortName == info.ShortName);
@@ -149,27 +172,18 @@ namespace osu.Game.Rulesets
                 else
                     entry.InstantiationInfo = info.InstantiationInfo;
 
-                // The checks prepareDetachedRulesets does at startup.
-                try
+                if (compatible)
                 {
-                    if (!checkRulesetUpToDate(instance))
-                        throw new ArgumentOutOfRangeException(nameof(instance.RulesetAPIVersionSupported),
-                            $"Ruleset API version is too old (was {instance.RulesetAPIVersionSupported}, expected {Ruleset.CURRENT_RULESET_API_VERSION})");
-
-                    type.Assembly.GetTypes();
-
                     entry.Name = info.Name;
                     entry.ShortName = info.ShortName;
                     entry.Available = true;
-
-                    testRulesetCompatibility(entry);
-
                     added = entry.Clone();
                 }
-                catch (Exception ex)
+                else
                 {
                     entry.Available = false;
-                    LogRulesetFailure(entry, ex);
+                    if (compatibilityException != null)
+                        LogRulesetFailure(entry, compatibilityException);
                 }
             });
 

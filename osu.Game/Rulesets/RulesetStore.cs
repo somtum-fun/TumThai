@@ -196,7 +196,9 @@ namespace osu.Game.Rulesets
             }
             catch (Exception e)
             {
+                FailedAssemblies[filename] = true;
                 logRulesetFailure(filename, e);
+                RulesetFailed?.Invoke(filename);
             }
 
             return null;
@@ -218,8 +220,10 @@ namespace osu.Game.Rulesets
             }
             catch (Exception e)
             {
-                FailedAssemblies[assembly.GetName().Name!] = true;
-                logRulesetFailure(assembly.GetName().Name!.Split('.').Last(), e);
+                string failedName = assembly.GetName().Name!;
+                FailedAssemblies[failedName] = true;
+                logRulesetFailure(failedName.Split('.').Last(), e);
+                RulesetFailed?.Invoke(failedName);
             }
         }
 
@@ -228,6 +232,11 @@ namespace osu.Game.Rulesets
         /// for Settings to say so instead of showing them as installed.
         /// </summary>
         public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> FailedAssemblies = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// TumThai: raised whenever a custom ruleset DLL fails to load or instantiate at startup or runtime.
+        /// </summary>
+        public static event Action<string>? RulesetFailed;
 
         public void Dispose()
         {
@@ -246,6 +255,7 @@ namespace osu.Game.Rulesets
             if (assembly != null)
                 FailedAssemblies[assembly] = true;
             logRulesetFailure(ruleset.Name, e);
+            RulesetFailed?.Invoke(assembly ?? ruleset.Name);
         }
 
         private static void logRulesetFailure(string name, Exception exception)

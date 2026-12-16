@@ -101,11 +101,12 @@ namespace osu.Game.Scoring.Legacy
         /// </summary>
         public const byte CUSTOM_RULESET_ID = 255;
 
-        /// <summary>TumThai: whether a custom ruleset's score can be saved with its replay (every frame converts to legacy).</summary>
+        /// <summary>TumThai: whether a custom ruleset's score can be saved with its replay (every frame converts to legacy or custom action stream).</summary>
         public static bool CanEncodeCustom(Score score) =>
             !score.ScoreInfo.Ruleset.IsLegacyRuleset()
             && !string.IsNullOrEmpty(score.ScoreInfo.Ruleset.ShortName)
-            && score.Replay.Frames.All(f => f is LegacyReplayFrame or IConvertibleReplayFrame);
+            && (score.Replay.Frames.All(f => f is LegacyReplayFrame or IConvertibleReplayFrame)
+                || CustomActionReplaySupport.CanEncodeFrames(score.Replay.Frames));
 
         public void Encode(Stream stream, bool leaveOpen = false)
         {
@@ -153,10 +154,15 @@ namespace osu.Game.Scoring.Legacy
         {
             var soloScoreInfo = LegacyReplaySoloScoreInfo.FromScore(score.ScoreInfo);
 
-            if (!score.ScoreInfo.Ruleset.IsLegacyRuleset() && score.Replay?.CustomTouchFrames is { Count: > 0 } touchFrames)
+            if (!score.ScoreInfo.Ruleset.IsLegacyRuleset())
             {
                 double offset = beatmap?.BeatmapVersion < 5 ? -LegacyBeatmapDecoder.EARLY_VERSION_TIMING_OFFSET : 0;
-                soloScoreInfo.CustomTouchReplay = LegacyReplaySoloScoreInfo.EncodeTouchFrames(touchFrames, offset);
+
+                if (score.Replay?.CustomTouchFrames is { Count: > 0 } touchFrames)
+                    soloScoreInfo.CustomTouchReplay = LegacyReplaySoloScoreInfo.EncodeTouchFrames(touchFrames, offset);
+
+                if (score.Replay?.Frames is { Count: > 0 } frames && CustomActionReplaySupport.CanEncodeFrames(frames))
+                    soloScoreInfo.CustomActionReplay = CustomActionReplaySupport.EncodeFrames(frames, offset);
             }
 
             return compress(soloScoreInfo.Serialize());
@@ -194,7 +200,7 @@ namespace osu.Game.Scoring.Legacy
 
                 int lastTime = 0;
 
-                if (score.Replay != null)
+                if (score.Replay != null && !CustomActionReplaySupport.CanEncodeFrames(score.Replay.Frames))
                 {
                     foreach (var f in score.Replay.Frames)
                     {
