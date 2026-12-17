@@ -49,7 +49,7 @@ namespace osu.Game.Overlays
             Origin = Anchor.Centre;
 
             RelativeSizeAxes = Axes.Both;
-            Size = new Vector2(0.5f, 0.8f);
+            Size = new Vector2(0.58f, 0.8f);
 
             Masking = true;
             CornerRadius = 10;
@@ -213,7 +213,7 @@ namespace osu.Game.Overlays
             private OsuColour colours { get; set; } = null!;
 
             private Container iconContainer = null!;
-            private OsuSpriteText state = null!;
+            private TruncatingSpriteText state = null!;
             private RoundedButton button = null!;
             private bool busy;
 
@@ -259,13 +259,15 @@ namespace osu.Game.Overlays
                         Padding = new MarginPadding { Left = 80, Right = 170 },
                         Children = new Drawable[]
                         {
-                            new OsuSpriteText
+                            new TruncatingSpriteText
                             {
+                                RelativeSizeAxes = Axes.X,
                                 Text = entry.Name,
                                 Font = OsuFont.GetFont(size: 20, weight: FontWeight.Bold),
                             },
-                            state = new OsuSpriteText
+                            state = new TruncatingSpriteText
                             {
+                                RelativeSizeAxes = Axes.X,
                                 Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
                             },
                             new TruncatingSpriteText

@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Configuration;
+using osu.Framework.Configuration.Tracking;
 using osu.Framework.Development;
 using osu.Framework.Extensions;
 using osu.Game.Configuration;
@@ -16,7 +17,14 @@ using osu.Game.Database;
 
 namespace osu.Game.Rulesets.Configuration
 {
-    public abstract class RulesetConfigManager<TLookup> : ConfigManager<TLookup>, IRulesetConfigManager
+    internal interface ICustomRulesetScrollSpeedConfig
+    {
+        bool HasAdjustableScrollSpeed { get; }
+
+        bool TryAdjustScrollSpeed(int direction, string shortcut, out SettingDescription description);
+    }
+
+    public abstract class RulesetConfigManager<TLookup> : ConfigManager<TLookup>, IRulesetConfigManager, ICustomRulesetScrollSpeedConfig
         where TLookup : struct, Enum
     {
         private readonly RealmAccess realm;
@@ -183,6 +191,39 @@ namespace osu.Game.Rulesets.Configuration
                 realm.WriteAsync(insertAll);
             else
                 realm.Write(insertAll);
+        }
+
+        bool ICustomRulesetScrollSpeedConfig.HasAdjustableScrollSpeed => tryGetSpaceApproachRateBindable() != null;
+
+        bool ICustomRulesetScrollSpeedConfig.TryAdjustScrollSpeed(int direction, string shortcut, out SettingDescription description)
+        {
+            var bindable = tryGetSpaceApproachRateBindable();
+
+            if (bindable == null || bindable.Disabled)
+            {
+                description = null;
+                return false;
+            }
+
+            float step = bindable.Precision > 0 ? bindable.Precision : 1f;
+            bindable.Value = Math.Clamp(bindable.Value + direction * step, bindable.MinValue, bindable.MaxValue);
+            description = new SettingDescription(
+                rawValue: bindable.Value,
+                name: "Approach Rate",
+                value: $"{bindable.Value:0.#} m/s",
+                shortcut: shortcut);
+            return true;
+        }
+
+        private BindableNumber<float> tryGetSpaceApproachRateBindable()
+        {
+            if (!string.Equals(rulesetName, "osuspaceruleset", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            if (!Enum.TryParse<TLookup>("approachRate", ignoreCase: true, out var key))
+                return null;
+
+            return ConfigStore.TryGetValue(key, out var bindable) ? bindable as BindableNumber<float> : null;
         }
     }
 }

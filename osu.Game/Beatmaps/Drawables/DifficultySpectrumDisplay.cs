@@ -9,6 +9,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets;
 using osuTK;
@@ -130,11 +131,13 @@ namespace osu.Game.Beatmaps.Drawables
                 Direction = FillDirection.Horizontal;
 
                 var icon = rulesets.GetRuleset(RulesetId)?.CreateInstance().CreateIcon() ?? new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle };
-                Add(icon.With(i =>
+                Add(new ConstrainedIconContainer
                 {
-                    i.Size = new Vector2(14);
-                    i.Anchor = i.Origin = Anchor.Centre;
-                }));
+                    Icon = icon,
+                    Size = new Vector2(14),
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                });
 
                 for (int i = 0; i < max_difficulties_before_collapsing; i++)
                     Add(new DifficultyDot());

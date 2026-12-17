@@ -598,13 +598,15 @@ namespace osu.Game.Screens.Ranking
                     Size = new Vector2(78, 34),
                     Children = new Drawable[]
                     {
-                        ruleset.CreateIcon().With(d =>
+                        new ConstrainedIconContainer
                         {
-                            d.Name = "Difficulty ruleset icon";
-                            d.Anchor = d.Origin = Anchor.CentreLeft;
-                            d.Size = new Vector2(20);
-                            d.Colour = difficultyColour;
-                        }),
+                            Name = "Difficulty ruleset icon",
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            Size = new Vector2(20),
+                            Colour = difficultyColour,
+                            Icon = ruleset.CreateIcon(),
+                        },
                         new StarRatingDisplay(starDifficulty, StarRatingDisplaySize.Small)
                         {
                             Name = "Difficulty rating",

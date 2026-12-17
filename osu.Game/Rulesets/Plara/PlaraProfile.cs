@@ -102,6 +102,9 @@ public static class PlaraProfiles
         add("osu.Game.Rulesets.Touhosu", PlaraStarSource.Plara, 0.071,
             ok: new[] { "NF", "SD", "DM", "NR" },
             multiplied: new Dictionary<string, double> { ["EZ"] = easy, ["HD"] = hidden });
+        add("osu.Game.Rulesets.Keybosu", PlaraStarSource.Plara, 0.173,
+            ok: new[] { "NF", "HR", "SD", "PF", "OG", "MR" },
+            multiplied: new Dictionary<string, double> { ["EZ"] = easy, ["HD"] = hidden });
         add("osu.Game.Rulesets.Space", PlaraStarSource.Own, 1,
             ok: new[] { "NF", "PF", "AC", "NS" },
             multiplied: new Dictionary<string, double>());

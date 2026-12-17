@@ -285,11 +285,18 @@ namespace osu.Game.Seasonal
 
                     using (BeginDelayedSequence(getTimeForBeat(-2)))
                     {
-                        lazerLogo.FadeIn().OnComplete(_ => game.Add(flash));
+                        lazerLogo.FadeIn().OnComplete(_ =>
+                        {
+                            if (!IsDisposed && IsAlive && lazerLogo.Parent == logoContainerSecondary)
+                                game.Add(flash);
+                        });
                     }
 
                     flash.FadeInCompleted = () =>
                     {
+                        if (IsDisposed || lazerLogo.Parent != logoContainerSecondary)
+                            return;
+
                         logoContainerSecondary.Remove(lazerLogo, true);
                         triangles.FadeOut();
                         snowfall.FadeOut(300);
@@ -322,7 +329,8 @@ namespace osu.Game.Seasonal
 
                     this.Delay(beat_length * 2)
                         .Then()
-                        .FadeOutFromOne(3000, Easing.OutQuint);
+                        .FadeOutFromOne(3000, Easing.OutQuint)
+                        .Expire();
                 }
             }
 

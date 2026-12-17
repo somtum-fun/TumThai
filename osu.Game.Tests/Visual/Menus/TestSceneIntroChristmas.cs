@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Game.Online;
 using osu.Game.Screens.Menu;
 using osu.Game.Seasonal;
@@ -12,6 +13,9 @@ namespace osu.Game.Tests.Visual.Menus
     public partial class TestSceneIntroChristmas : IntroTestScene
     {
         private bool? forceSomtumServer;
+
+        [Resolved]
+        private OsuGameBase gameBase { get; set; } = null!;
 
         protected override bool IntroReliesOnTrack => true;
         protected override IntroScreen CreateScreen() => new IntroChristmas(forceSomtumServer: forceSomtumServer);
@@ -49,6 +53,15 @@ namespace osu.Game.Tests.Visual.Menus
             RestartIntro();
             AddAssert("greeting is Welcome to TumThai!", () => ((IntroChristmas)Intro).WelcomeGreeting == @"Welcome to TumThai!");
             WaitForMenu();
+        }
+
+        [Test]
+        public void TestSkipDuringFlashDoesNotCrash()
+        {
+            RestartIntro();
+            AddUntilStep("wait for flash spawned", () => System.Linq.Enumerable.Any(gameBase.Children, c => c.GetType().Name == @"GameWideFlash") || Intro.DidLoadMenu);
+            AddStep("expire intro stack while flash active", () => IntroStack?.Expire());
+            AddWaitStep("wait past flash fade-in completion", 10);
         }
     }
 }

@@ -15,7 +15,7 @@ using osu.Game.Screens.Ranking;
 namespace osu.Game.Tests.NonVisual
 {
     [TestFixture]
-    public class SomtumCustomRulesetsAndSortTest
+    public partial class SomtumCustomRulesetsAndSortTest
     {
         [TestCase(@"pp", true)]
         [TestCase(@"PP", true)]
@@ -318,6 +318,137 @@ namespace osu.Game.Tests.NonVisual
                 Assert.That(SomtumCustomRulesets.EntryEquals(a, same), Is.True);
                 Assert.That(SomtumCustomRulesets.EntryEquals(a, updated), Is.False);
             });
+        }
+
+        [Test]
+        public void TestHealthProcessorCanFailBlocksEarlyRulesetDeathHandlers()
+        {
+            var hp = new TestCustomHealthProcessor();
+            bool rulesetCharacterDied = false;
+            bool playerFailed = false;
+            bool allowFail = false;
+
+            // Simulates TouhosuRuleset.CreateHealthProcessor() subscribing TouhosuPlayfield.onFail BEFORE Player.load().
+            hp.Failed += () =>
+            {
+                rulesetCharacterDied = true;
+                return true;
+            };
+
+            hp.CanFail = () => allowFail;
+            hp.Failed += () =>
+            {
+                if (!allowFail)
+                    return false;
+
+                playerFailed = true;
+                return true;
+            };
+
+            hp.TriggerFailure();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(rulesetCharacterDied, Is.False, @"Ruleset death handler must not run while NoFail blocks failure.");
+                Assert.That(playerFailed, Is.False);
+                Assert.That(hp.HasFailed, Is.False);
+            });
+
+            allowFail = true;
+            hp.TriggerFailure();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(rulesetCharacterDied, Is.True);
+                Assert.That(playerFailed, Is.True);
+                Assert.That(hp.HasFailed, Is.True);
+            });
+        }
+
+        [Test]
+        public void TestOsuSpaceScrollSpeedAdjustmentViaRulesetConfigManager()
+        {
+            var spaceInfo = new RulesetInfo
+            {
+                Name = @"osu!space",
+                ShortName = @"osuspaceruleset",
+                OnlineID = 26,
+            };
+
+            using var spaceConfig = new FakeSpaceRulesetConfigManager(spaceInfo);
+            var scrollConfig = (osu.Game.Rulesets.Configuration.ICustomRulesetScrollSpeedConfig)spaceConfig;
+
+            Assert.That(scrollConfig.HasAdjustableScrollSpeed, Is.True);
+            Assert.That(spaceConfig.Get<float>(FakeSpaceRulesetSetting.approachRate), Is.EqualTo(40f));
+
+            Assert.That(scrollConfig.TryAdjustScrollSpeed(1, @"F3 / F4", out var incDesc), Is.True);
+            Assert.That(spaceConfig.Get<float>(FakeSpaceRulesetSetting.approachRate), Is.EqualTo(41f));
+            Assert.That(incDesc.Value.ToString(), Is.EqualTo(@"41 m/s"));
+
+            Assert.That(scrollConfig.TryAdjustScrollSpeed(-1, @"F3 / F4", out var decDesc), Is.True);
+            Assert.That(spaceConfig.Get<float>(FakeSpaceRulesetSetting.approachRate), Is.EqualTo(40f));
+            Assert.That(decDesc.Value.ToString(), Is.EqualTo(@"40 m/s"));
+
+            spaceConfig.SetValue(FakeSpaceRulesetSetting.approachRate, 200f);
+            Assert.That(scrollConfig.TryAdjustScrollSpeed(1, @"F3 / F4", out _), Is.True);
+            Assert.That(spaceConfig.Get<float>(FakeSpaceRulesetSetting.approachRate), Is.EqualTo(200f));
+
+            spaceConfig.SetValue(FakeSpaceRulesetSetting.approachRate, 1f);
+            Assert.That(scrollConfig.TryAdjustScrollSpeed(-1, @"F3 / F4", out _), Is.True);
+            Assert.That(spaceConfig.Get<float>(FakeSpaceRulesetSetting.approachRate), Is.EqualTo(1f));
+
+            var otherInfo = new RulesetInfo { Name = @"touhosu", ShortName = @"Touhosu", OnlineID = 20 };
+            using var otherConfig = new FakeSpaceRulesetConfigManager(otherInfo);
+            Assert.That(((osu.Game.Rulesets.Configuration.ICustomRulesetScrollSpeedConfig)otherConfig).HasAdjustableScrollSpeed, Is.False);
+        }
+
+        [Test]
+        public void TestConstrainedIconContainerAcceptsAutoSizedCustomRulesetIcon()
+        {
+            var autoSizedIcon = new osu.Framework.Graphics.Containers.Container
+            {
+                AutoSizeAxes = osu.Framework.Graphics.Axes.Both,
+                Child = new osu.Framework.Graphics.Shapes.Box { Size = new osuTK.Vector2(32) },
+            };
+
+            Assert.Throws<System.InvalidOperationException>(() => autoSizedIcon.Size = new osuTK.Vector2(20));
+
+            osu.Game.Graphics.Containers.ConstrainedIconContainer? wrapped = null;
+            Assert.DoesNotThrow(() =>
+            {
+                wrapped = new osu.Game.Graphics.Containers.ConstrainedIconContainer
+                {
+                    Icon = autoSizedIcon,
+                    Size = new osuTK.Vector2(20),
+                };
+            });
+
+            Assert.That(wrapped!.Size, Is.EqualTo(new osuTK.Vector2(20)));
+        }
+
+        private partial class TestCustomHealthProcessor : osu.Game.Rulesets.Scoring.HealthProcessor
+        {
+        }
+
+        private enum FakeSpaceRulesetSetting
+        {
+            approachRate,
+            spawnDistance,
+        }
+
+        private class FakeSpaceRulesetConfigManager : osu.Game.Rulesets.Configuration.RulesetConfigManager<FakeSpaceRulesetSetting>
+        {
+            public FakeSpaceRulesetConfigManager(RulesetInfo ruleset)
+                : base(null, ruleset)
+            {
+            }
+
+            protected override void InitialiseDefaults()
+            {
+                base.InitialiseDefaults();
+                SetDefault(FakeSpaceRulesetSetting.approachRate, 40f, 1f, 200f, 1f);
+                SetDefault(FakeSpaceRulesetSetting.spawnDistance, 40f, 5f, 250f, 1f);
+            }
         }
     }
 }
