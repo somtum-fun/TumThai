@@ -15,6 +15,7 @@ using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Performance;
@@ -150,12 +151,14 @@ namespace osu.Game.Screens.Select
                 {
                     int rulesetId = rulesetGrouping.Key;
                     var rulesetIcon = rulesets.GetRuleset(rulesetId)?.CreateInstance().CreateIcon() ?? new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle };
-                    flow.Add(rulesetIcon.With(i =>
+                    flow.Add(new ConstrainedIconContainer
                     {
-                        i.Size = new Vector2(14);
-                        i.Anchor = i.Origin = Anchor.CentreLeft;
-                        i.Margin = new MarginPadding { Left = flow.Count > 0 ? 9 : 0 };
-                    }));
+                        Icon = rulesetIcon,
+                        Size = new Vector2(14),
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Margin = new MarginPadding { Left = flow.Count > 0 ? 9 : 0 },
+                    });
 
                     int overflowVisible = 0;
                     int overflowHidden = 0;

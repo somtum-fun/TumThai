@@ -17,13 +17,17 @@ using osu.Framework.Graphics.Audio;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Input;
+using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Logging;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Graphics.Cursor;
+using osu.Game.Input;
+using osu.Game.Input.Bindings;
 using osu.Game.Input.Handlers;
 using osu.Game.Overlays;
+using osu.Game.Overlays.OSD;
 using osu.Game.Replays;
 using osu.Game.Rulesets.Configuration;
 using osu.Game.Rulesets.Judgements;
@@ -201,6 +205,13 @@ namespace osu.Game.Rulesets.UI
                         .WithChild(ResumeOverlay)));
             }
 
+            if (this is not IKeyBindingHandler<GlobalAction>
+                && Config is ICustomRulesetScrollSpeedConfig scrollSpeedConfig
+                && scrollSpeedConfig.HasAdjustableScrollSpeed)
+            {
+                AddInternal(new CustomRulesetScrollSpeedHandler(scrollSpeedConfig, () => onScreenDisplay));
+            }
+
             hitsoundVolume = config.GetBindable<double>(OsuSetting.HitsoundVolume);
             gameplayMixer.Volume.BindTo(hitsoundVolume);
 
@@ -285,6 +296,47 @@ namespace osu.Game.Rulesets.UI
                 return Playfield.Remove(drawableObject);
 
             return false;
+        }
+
+        private partial class CustomRulesetScrollSpeedHandler : Component, IKeyBindingHandler<GlobalAction>
+        {
+            private readonly ICustomRulesetScrollSpeedConfig scrollSpeedConfig;
+            private readonly Func<OnScreenDisplay> getOnScreenDisplay;
+
+            [Resolved(CanBeNull = true)]
+            private RealmKeyBindingStore keyBindingStore { get; set; }
+
+            public CustomRulesetScrollSpeedHandler(ICustomRulesetScrollSpeedConfig scrollSpeedConfig, Func<OnScreenDisplay> getOnScreenDisplay)
+            {
+                this.scrollSpeedConfig = scrollSpeedConfig;
+                this.getOnScreenDisplay = getOnScreenDisplay;
+            }
+
+            public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
+            {
+                int direction = e.Action switch
+                {
+                    GlobalAction.IncreaseScrollSpeed => 1,
+                    GlobalAction.DecreaseScrollSpeed => -1,
+                    _ => 0,
+                };
+
+                if (direction == 0)
+                    return false;
+
+                string shortcut = keyBindingStore != null
+                    ? $"{keyBindingStore.GetBindingsStringFor(GlobalAction.DecreaseScrollSpeed)} / {keyBindingStore.GetBindingsStringFor(GlobalAction.IncreaseScrollSpeed)}"
+                    : string.Empty;
+
+                if (scrollSpeedConfig.TryAdjustScrollSpeed(direction, shortcut, out var description))
+                    getOnScreenDisplay()?.Display(new TrackedSettingToast(description));
+
+                return true;
+            }
+
+            public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
+            {
+            }
         }
 
         public sealed override void SetRecordTarget(Score score)

@@ -50,6 +50,14 @@ namespace osu.Game.Rulesets.Scoring
         public bool HasFailed { get; private set; }
 
         /// <summary>
+        /// Optional guard checked before <see cref="Failed"/> subscribers run (e.g. when NoFail, replay playback,
+        /// spectating, or editor test play blocks failure), preventing custom rulesets that subscribe to
+        /// <see cref="Failed"/> before <see cref="Screens.Play.Player"/> (such as Touhosu) from killing or hiding
+        /// the player entity when failing is suppressed.
+        /// </summary>
+        internal Func<bool>? CanFail { get; set; }
+
+        /// <summary>
         /// List of <see cref="HealthValue"/>s which constitute a health graph.
         /// </summary>
         private List<HealthValue> healthGraph { get; } = new List<HealthValue>();
@@ -62,8 +70,19 @@ namespace osu.Game.Rulesets.Scoring
             if (HasFailed)
                 return;
 
-            if (Failed?.Invoke() != false)
-                HasFailed = true;
+            if (CanFail?.Invoke() == false)
+                return;
+
+            if (Failed != null)
+            {
+                foreach (Func<bool> handler in Failed.GetInvocationList())
+                {
+                    if (!handler())
+                        return;
+                }
+            }
+
+            HasFailed = true;
         }
 
         protected override void ApplyResultInternal(JudgementResult result)

@@ -448,6 +448,7 @@ namespace osu.Game.Screens.Play
 
             // Bind the judgement processors to ourselves
             ScoreProcessor.HasCompleted.BindValueChanged(_ => checkScoreCompleted());
+            HealthProcessor.CanFail = () => !GameplayState.HasQuit && CheckModsAllowFailure();
             HealthProcessor.Failed += onFail;
 
             // Provide judgement processors to mods after they're loaded so that they're on the gameplay clock,

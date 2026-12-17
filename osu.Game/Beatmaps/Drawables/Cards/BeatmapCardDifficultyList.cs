@@ -72,13 +72,15 @@ namespace osu.Game.Beatmaps.Drawables.Cards
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Horizontal,
                     Spacing = new Vector2(4, 0),
-                    Children = new[]
+                    Children = new Drawable[]
                     {
-                        (rulesets.GetRuleset(beatmapInfo.Ruleset.OnlineID)?.CreateInstance().CreateIcon() ?? new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle }).With(icon =>
+                        new ConstrainedIconContainer
                         {
-                            icon.Anchor = icon.Origin = Anchor.CentreLeft;
-                            icon.Size = new Vector2(16);
-                        }),
+                            Icon = rulesets.GetRuleset(beatmapInfo.Ruleset.OnlineID)?.CreateInstance().CreateIcon() ?? new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle },
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            Size = new Vector2(16),
+                        },
                         new StarRatingDisplay(new StarDifficulty(beatmapInfo.StarRating, 0), StarRatingDisplaySize.Small)
                         {
                             Anchor = Anchor.CentreLeft,

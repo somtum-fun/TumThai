@@ -56,12 +56,17 @@ namespace osu.Game.Screens.RankingV2.Argon
         private StarRatingDisplay starRatingDisplay = null!;
         private MarqueeContainer difficultyText = null!;
 
+        public ArgonBeatmapInfoPanel()
+        {
+            // default size specifications must reside in constructor specifically so that users can customise them
+            // putting them in BDL will lead to user values getting overridden by defaults
+            Width = WIDTH;
+            Height = HEIGHT;
+        }
+
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider)
         {
-            Width = WIDTH;
-            Height = HEIGHT;
-
             InternalChildren =
             [
                 content = new Container
@@ -215,7 +220,11 @@ namespace osu.Game.Screens.RankingV2.Argon
 
             rulesetIconContainer.Clear();
             var ruleset = score.Value.Ruleset.CreateInstance();
-            rulesetIconContainer.Add(ruleset.CreateIcon().With(i => i.Size = new Vector2(icon_size)));
+            rulesetIconContainer.Add(new ConstrainedIconContainer
+            {
+                Icon = ruleset.CreateIcon(),
+                Size = new Vector2(icon_size),
+            });
 
             difficultyText.CreateContent = () =>
             {
