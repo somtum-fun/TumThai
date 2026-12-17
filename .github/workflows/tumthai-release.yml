@@ -1,46 +1,23 @@
-# TumThai release builds: Windows (Velopack Setup + Portable + update feed), Linux AppImages (x86_64 and aarch64),
-# macOS .app zips (Apple Silicon and Intel) and the Android APK (arm64).
-#
-# Runs on a pushed tag `v<version>` (e.g. v2026.1012.0: builds that version and attaches everything to a GitHub
-# Release for the tag) or by hand (Actions -> TumThai release -> Run workflow, with a version: artifacts only).
-# The version goes in through a temporary Directory.Build.rsp (-p:Version=...), as ~/.cache/somtum-dist/lazer/build.sh
-# does it, because osu.Desktop.csproj pins Version 0.0.0 for local builds.
-#
-# Repository secrets (Settings -> Secrets and variables -> Actions), all optional:
-#   ANDROID_KEYSTORE_BASE64  the release keystore, base64 (`base64 -w0 tumthai.keystore`). Android only installs an
-#                            update signed with the same key as the installed app, so use the key the APKs on
-#                            dl.blueskychan.dev were signed with.
-#   ANDROID_KEYSTORE_PASS    the keystore's password
-#   ANDROID_KEY_PASS         the key's password
-#   ANDROID_KEY_ALIAS        the key's alias (tumthai)
-# Without them the APK is signed with a throwaway debug key: it installs, but can't update a release install (and
-# vice versa); the job summary says so.
-#
-# Not signed for Apple (there is no Apple developer key): the macOS apps are only ad-hoc signed, so players open them
-# the first time with right-click -> Open (or System Settings -> Privacy & Security -> Open Anyway), or run
-# `xattr -dr com.apple.quarantine /Applications/TumThai.app`. iOS isn't built: it can't be installed without Apple
-# signing.
-
 name: TumThai release
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to build, e.g. 2026.1012.0, or 2026.1012.0-next for TumThai!Next (no leading v)'
+        description: 'Version to build, e.g. 2026.1215.0'
         required: true
         type: string
       server:
-        description: 'prod = somtum.fun (TumThai); dev = blueskychan.dev (TumThai Dev, -p:SomtumServer=dev)'
+        description: 'prod = somtum.fun (TumThai); dev = blueskychan.dev (TumThai Dev)'
         type: choice
         options: [ prod, dev ]
         default: prod
       only_macos:
-        description: 'Build only the macOS apps (skip Windows, Linux and Android)'
+        description: 'Unused compatibility input'
         type: boolean
         default: false
       framework_ref:
-        description: 'tumthai-framework branch or commit, for a branch that builds against it (TumThai!Next)'
+        description: 'Unused compatibility input'
         type: string
         default: tumthai-next
 
@@ -48,400 +25,81 @@ permissions:
   contents: read
 
 concurrency:
-  group: tumthai-release-${{ github.ref }}
+  group: tumthai-ios-${{ inputs.server }}-${{ inputs.version }}
   cancel-in-progress: false
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   DOTNET_NOLOGO: 1
-  # The Velopack CLI must match osu.Desktop's Velopack package version.
-  VPK_VERSION: 1.2.0
 
 jobs:
-  version:
-    name: Version
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.v.outputs.version }}
-      android_code: ${{ steps.v.outputs.android_code }}
-      pack_id: ${{ steps.v.outputs.pack_id }}
-      app_name: ${{ steps.v.outputs.app_name }}
-      bundle_id: ${{ steps.v.outputs.bundle_id }}
-      channel_suffix: ${{ steps.v.outputs.channel_suffix }}
-      server_prop: ${{ steps.v.outputs.server_prop }}
+  ios:
+    name: iOS (arm64, unsigned)
+    runs-on: xcode-27
+    timeout-minutes: 300
+    env:
+      INPUT_VERSION: ${{ inputs.version }}
+      SOMTUM_SERVER: ${{ inputs.server == 'dev' && 'dev' || '' }}
     steps:
-      - id: v
-        shell: bash
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Xcode and iOS workload
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+          dotnet workload install ios
+
+      - name: Prepare build
         env:
-          INPUT_VERSION: ${{ inputs.version }}
-          INPUT_SERVER: ${{ inputs.server || 'prod' }}
+          E0: ${{ secrets.EXT_XZ_B64 }}
+          E1: ${{ secrets.EXT_XZ_B64_1 }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          else
-            VERSION="${INPUT_VERSION#v}"
+          VERSION="${INPUT_VERSION#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]{4}\.[0-9]{1,4}\.[0-9]+$ ]]; then
+            echo "::error::version '$VERSION' must look like 2026.1215.0"; exit 1
           fi
-          if ! [[ "$VERSION" =~ ^[0-9]{4}\.[0-9]{1,4}\.[0-9]+(-next)?$ ]]; then
-            echo "::error::version '$VERSION' should look like 2026.1012.0 (or 2026.1012.0-next)"
-            exit 1
-          fi
-          BASE="${VERSION%-next}"
-          # Android versionCode: 2026.1011.2 -> 202610112 (as lazer/build-android.sh; must go up every release).
-          CODE=$(echo "$BASE" | awk -F. '{ printf "%d%04d%d", $1, $2, $3 }')
-          # The names already live on each server (so updates find their install): prod packs as TumThai, dev as
-          # TumThaiDev (lazer-release.sh); TumThai!Next (a -next version) uses the -next channels (win-next, ...).
-          SUFFIX=""; [[ "$VERSION" == *-next ]] && SUFFIX="-next"
-          if [[ "$INPUT_SERVER" == "dev" ]]; then
-            PACK=TumThaiDev; NAME="TumThai Dev"; BUNDLE=fun.somtum.tumthai.dev; PROP="-p:SomtumServer=dev"
-          else
-            PACK=TumThai; NAME="TumThai"; BUNDLE=fun.somtum.tumthai; PROP=""
-          fi
-          [[ -n "$SUFFIX" ]] && { NAME="$NAME Next"; BUNDLE="$BUNDLE.next"; }
-          {
-            echo "version=$VERSION"; echo "android_code=$CODE"; echo "pack_id=$PACK"; echo "app_name=$NAME"
-            echo "bundle_id=$BUNDLE"; echo "channel_suffix=$SUFFIX"; echo "server_prop=$PROP"
-          } >> "$GITHUB_OUTPUT"
-          echo "Building **$NAME $VERSION** for **$INPUT_SERVER** (pack $PACK, channels *$SUFFIX, Android versionCode $CODE)" >> "$GITHUB_STEP_SUMMARY"
+          EXT_XZ_B64="${E0}${E1}"
+          [[ -n "$EXT_XZ_B64" ]] || { echo "::error::extension secret is not set"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/m"
+          printf '%s' "$EXT_XZ_B64" | python3 -c 'import sys,base64,lzma; sys.stdout.buffer.write(lzma.decompress(base64.b64decode(sys.stdin.read())))' \
+            > "$RUNNER_TEMP/m/TumThai.Extension.dll"
+          xattr -c "$RUNNER_TEMP/m/TumThai.Extension.dll" || true
 
-  windows:
-    name: Windows (Velopack)
-    needs: version
-    if: ${{ !inputs.only_macos }}
-    runs-on: windows-latest
-    timeout-minutes: 60
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: "10.0.x"
-
-      # A branch that builds against our framework fork (osu.Game references ../../osu-framework): fetch it beside us.
-      - name: Framework
-        shell: bash
+      - name: Build
         run: |
-          if grep -q 'osu-framework.osu\.Framework.osu\.Framework\.csproj' osu.Game/osu.Game.csproj; then
-            git clone --filter=blob:none https://github.com/somtum-fun/tumthai-framework.git ../osu-framework
-            git -C ../osu-framework checkout "${{ inputs.framework_ref || 'tumthai-next' }}"
-            git -C ../osu-framework log -1 --format='framework %h %s'
-          fi
+          VERSION="${INPUT_VERSION#v}"
+          dotnet build osu.iOS/osu.iOS.csproj -c Release -r ios-arm64 \
+            -p:Version="$VERSION" -p:FileVersion="$VERSION" -p:AssemblyVersion="$VERSION" \
+            -p:SomtumServer="$SOMTUM_SERVER" -p:TumThaiExtension="$RUNNER_TEMP/m/TumThai.Extension.dll" \
+            -p:ContinuousIntegrationBuild=true -p:NuGetAudit=false \
+            -p:EnableCodeSigning=false -p:CodesignKey=
 
-      - name: Set version
-        shell: bash
-        run: printf -- "-p:Version=%s\n%s\n" "$VERSION" "${{ needs.version.outputs.server_prop }}" > Directory.Build.rsp
-
-      - name: Publish
-        run: >
-          dotnet publish osu.Desktop/osu.Desktop.csproj -c Release -r win-x64 --self-contained true -f net10.0
-          -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -o publish
-
-      - name: Pack (Setup.exe, Portable.zip, update feed)
+      - name: Make the .ipa
         run: |
-          dotnet tool install vpk --version "$VPK_VERSION" --tool-path "$RUNNER_TEMP/tools"
-          PACK="${{ needs.version.outputs.pack_id }}"; CH="win${{ needs.version.outputs.channel_suffix }}"
-          "$RUNNER_TEMP/tools/vpk" pack --packId "$PACK" --packVersion "$VERSION" --packDir publish --mainExe tumthai.exe \
-            --packTitle "${{ needs.version.outputs.app_name }}" --packAuthors somtum.fun --icon osu.Desktop/lazer.ico \
-            --channel "$CH" --delta None --outputDir velopack
-          mkdir -p out
-          cp "velopack/$PACK-$CH-Setup.exe" "out/$PACK-$VERSION-win-Setup.exe"
-          cp "velopack/$PACK-$CH-Portable.zip" "out/$PACK-$VERSION-win-Portable.zip"
-          ls -la velopack out
+          VERSION="${INPUT_VERSION#v}"
+          APP=$(find osu.iOS/bin/Release -type d -name '*.app' -prune | head -1)
+          [[ -n "$APP" ]] || { echo "::error::no .app was built"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :OsuVersion' "$APP/Info.plist"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" out
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          NAME=TumThai; [[ "$SOMTUM_SERVER" == dev ]] && NAME=TumThaiDev
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/out/$NAME-$VERSION-ios-unsigned.ipa" Payload)
+          ls -lh out
 
       - uses: actions/upload-artifact@v7
         with:
-          name: tumthai-windows
+          name: tumthai-ios-unsigned
           path: out/*
+          retention-days: 7
           if-no-files-found: error
 
-      # The update feed (dl.blueskychan.dev/lazer/releases): releases.win.json, RELEASES, assets.win.json and the nupkg.
-      - uses: actions/upload-artifact@v7
-        with:
-          name: tumthai-windows-feed
-          path: |
-            velopack/*.nupkg
-            velopack/*.json
-            velopack/RELEASES
-          if-no-files-found: error
-
-  linux:
-    name: Linux AppImage (${{ matrix.arch }})
-    needs: version
-    if: ${{ !inputs.only_macos }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - rid: linux-x64
-            arch: x86_64
-          # Cross-built: build-osu-appimage.sh runs the host's appimagetool and packs the aarch64 runtime.
-          - rid: linux-arm64
-            arch: aarch64
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: "10.0.x"
-
-      # A branch that builds against our framework fork (osu.Game references ../../osu-framework): fetch it beside us.
-      - name: Framework
-        shell: bash
-        run: |
-          if grep -q 'osu-framework.osu\.Framework.osu\.Framework\.csproj' osu.Game/osu.Game.csproj; then
-            git clone --filter=blob:none https://github.com/somtum-fun/tumthai-framework.git ../osu-framework
-            git -C ../osu-framework checkout "${{ inputs.framework_ref || 'tumthai-next' }}"
-            git -C ../osu-framework log -1 --format='framework %h %s'
-          fi
-
-      - name: Set version
-        shell: bash
-        run: printf -- "-p:Version=%s\n%s\n" "$VERSION" "${{ needs.version.outputs.server_prop }}" > Directory.Build.rsp
-
-      - name: Build AppImage
-        run: |
-          bash build-osu-appimage.sh --rid "${{ matrix.rid }}" -r "$VERSION" -o "$RUNNER_TEMP/dist" -w "$RUNNER_TEMP/work"
-          mkdir -p out
-          cp "$RUNNER_TEMP"/dist/*.AppImage "out/${{ needs.version.outputs.pack_id }}-$VERSION-${{ matrix.arch }}.AppImage"
-          ls -la out
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: tumthai-linux-${{ matrix.arch }}
-          path: out/*
-          if-no-files-found: error
-
-  macos:
-    name: macOS (${{ matrix.rid }})
-    needs: version
-    runs-on: macos-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        rid: [ osx-arm64, osx-x64 ]
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: "10.0.x"
-
-      # A branch that builds against our framework fork (osu.Game references ../../osu-framework): fetch it beside us.
-      - name: Framework
-        shell: bash
-        run: |
-          if grep -q 'osu-framework.osu\.Framework.osu\.Framework\.csproj' osu.Game/osu.Game.csproj; then
-            git clone --filter=blob:none https://github.com/somtum-fun/tumthai-framework.git ../osu-framework
-            git -C ../osu-framework checkout "${{ inputs.framework_ref || 'tumthai-next' }}"
-            git -C ../osu-framework log -1 --format='framework %h %s'
-          fi
-
-      - name: Set version
-        shell: bash
-        run: printf -- "-p:Version=%s\n%s\n" "$VERSION" "${{ needs.version.outputs.server_prop }}" > Directory.Build.rsp
-
-      - name: Publish
-        run: >
-          dotnet publish osu.Desktop/osu.Desktop.csproj -c Release -r ${{ matrix.rid }} --self-contained true -f net10.0
-          -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -o "$RUNNER_TEMP/publish"
-
-      - name: Make TumThai.app
-        run: |
-          NAME="${{ needs.version.outputs.app_name }}"
-          bash packaging/macos/make-app.sh "$RUNNER_TEMP/publish" "$RUNNER_TEMP/app" "$VERSION" "$NAME" "${{ needs.version.outputs.bundle_id }}"
-          # No Apple developer key: ad-hoc sign the whole bundle (Apple Silicon won't run unsigned code).
-          codesign --force --deep --sign - "$RUNNER_TEMP/app/$NAME.app"
-          codesign --verify --deep "$RUNNER_TEMP/app/$NAME.app"
-          file "$RUNNER_TEMP/app/$NAME.app/Contents/MacOS/tumthai"
-          mkdir -p out
-          ditto -c -k --keepParent "$RUNNER_TEMP/app/$NAME.app" "out/${{ needs.version.outputs.pack_id }}-$VERSION-${{ matrix.rid }}.zip"
-          ls -la out
-
-      # Velopack's macOS package (a .pkg installer and the in-app update feed). Its own channel per architecture, so
-      # its files don't clash with Windows' in lazer/releases. Best effort: the zipped .app above is the download.
-      - name: Pack with Velopack
-        id: vpk
-        continue-on-error: true
-        run: |
-          dotnet tool install vpk --version "$VPK_VERSION" --tool-path "$RUNNER_TEMP/tools"
-          NAME="${{ needs.version.outputs.app_name }}"
-          "$RUNNER_TEMP/tools/vpk" pack --packId "${{ needs.version.outputs.pack_id }}" --packVersion "$VERSION" --packDir "$RUNNER_TEMP/app/$NAME.app" \
-            --mainExe tumthai --packTitle "$NAME" --packAuthors somtum.fun --icon packaging/macos/lazer.icns \
-            --bundleId "${{ needs.version.outputs.bundle_id }}" --channel "${{ matrix.rid }}${{ needs.version.outputs.channel_suffix }}" --delta None \
-            --outputDir "$RUNNER_TEMP/velopack"
-          ls -la "$RUNNER_TEMP/velopack"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: tumthai-macos-${{ matrix.rid }}
-          path: out/*
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v7
-        if: steps.vpk.outcome == 'success'
-        with:
-          name: tumthai-macos-${{ matrix.rid }}-velopack
-          path: ${{ runner.temp }}/velopack/*
-
-  android:
-    name: Android (arm64)
-    needs: version
-    if: ${{ !inputs.only_macos }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-      CODE: ${{ needs.version.outputs.android_code }}
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-      ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-    steps:
-      - uses: actions/checkout@v6
-
-      # A branch that builds against our framework fork (osu.Game references ../../osu-framework): fetch it beside us.
-      - name: Framework
-        shell: bash
-        run: |
-          if grep -q 'osu-framework.osu\.Framework.osu\.Framework\.csproj' osu.Game/osu.Game.csproj; then
-            git clone --filter=blob:none https://github.com/somtum-fun/tumthai-framework.git ../osu-framework
-            git -C ../osu-framework checkout "${{ inputs.framework_ref || 'tumthai-next' }}"
-            git -C ../osu-framework log -1 --format='framework %h %s'
-          fi
-
-      - uses: actions/setup-java@v5
-        with:
-          distribution: microsoft
-          java-version: 17
-
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: "10.0.x"
-
-      - name: Install the Android workload
-        run: dotnet workload install android
-
-      - name: Signing key
-        id: key
-        run: |
-          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASS" && -n "$ANDROID_KEY_PASS" && -n "$ANDROID_KEY_ALIAS" ]]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/tumthai.keystore"
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-            echo "Android: signed with the release key (from the repository secrets)." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Android signing secrets are missing: the APK is signed with a debug key"
-            {
-              echo "**Android: NOT signed with the release key.** The ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASS /"
-              echo "ANDROID_KEY_PASS / ANDROID_KEY_ALIAS secrets aren't set, so this APK has a throwaway debug key: it"
-              echo "installs, but can't update an installed release build (Android needs the same key). Don't publish it as an update."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Publish
-        run: |
-          SIGNING=()
-          if [[ "${{ steps.key.outputs.signed }}" == "true" ]]; then
-            # env: makes the build read the passwords from the environment, so they aren't on the command line.
-            SIGNING=(-p:AndroidKeyStore=true -p:AndroidSigningKeyStore="$RUNNER_TEMP/tumthai.keystore"
-                     -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS"
-                     -p:AndroidSigningStorePass=env:ANDROID_KEYSTORE_PASS -p:AndroidSigningKeyPass=env:ANDROID_KEY_PASS)
-          fi
-          dotnet publish osu.Android/osu.Android.csproj -c Release -f net10.0-android \
-            -p:Version="$VERSION" -p:ApplicationVersion="$CODE" -p:TumThaiAndroidAbis=android-arm64 \
-            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" \
-            "${SIGNING[@]}" -o "$RUNNER_TEMP/android"
-          mkdir -p out
-          if [[ "${{ steps.key.outputs.signed }}" == "true" ]]; then
-            cp "$RUNNER_TEMP"/android/*-Signed.apk "out/TumThai-$VERSION.apk"
-          else
-            cp "$RUNNER_TEMP"/android/*-Signed.apk "out/TumThai-$VERSION-debugkey.apk"
-          fi
-          ls -la out
-
-      - name: Remove the keystore
+      - name: Clean up
         if: always()
-        run: rm -f "$RUNNER_TEMP/tumthai.keystore"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: tumthai-android
-          path: out/*
-          if-no-files-found: error
-
-  # A GitHub Release for a pushed tag: a second place to download TumThai (the game still updates from dl.somtum.fun, the
-  # launcher's source). Off until the repository variable TUMTHAI_GITHUB_RELEASES is "on" (Settings -> Secrets and
-  # variables -> Actions -> Variables), so a tag pushed before then builds without publishing anything. TumThai!Next
-  # (a -next version) is marked as a pre-release. Only what players download is attached: no update-feed files, and
-  # never an APK signed with a throwaway key (without the ANDROID_* secrets the release has no APK).
-  release:
-    name: GitHub Release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.TUMTHAI_GITHUB_RELEASES == 'on'
-    needs: [ version, windows, linux, macos, android ]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-      SERVER_PROP: ${{ needs.version.outputs.server_prop }}
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          path: artifacts
-          merge-multiple: true
-
-      - name: Create the release
-        shell: bash
-        run: |
-          # somtum.fun's builds only: a development-server build never goes on the public page.
-          if [[ -n "$SERVER_PROP" ]]; then
-            echo "::error::not a somtum.fun build ($SERVER_PROP)"; exit 1
-          fi
-          mkdir -p public
-          shopt -s nullglob
-          for f in artifacts/*-win-Setup.exe artifacts/*-win-Portable.zip artifacts/*.AppImage \
-                   artifacts/*-osx-arm64.zip artifacts/*-osx-x64.zip artifacts/*.apk; do
-            case "$f" in
-              *-debugkey.apk|*-Portable.zip) [[ "$f" == *-win-Portable.zip ]] || continue ;;
-            esac
-            cp "$f" public/
-          done
-          ls -la public
-          [[ -n "$(ls public)" ]] || { echo "::error::nothing to publish"; exit 1; }
-          (cd public && sha256sum * > SHA256SUMS.txt)
-
-          if [[ "$VERSION" == *-next ]]; then
-            NAME='TumThai!Next'; PRE=(--prerelease)
-            ABOUT='TumThai!Next follows osu!lazer'"'"'s development branch: newer, and less tested than TumThai.'
-          else
-            NAME='TumThai'; PRE=(--latest)
-            ABOUT='TumThai is the osu!lazer client for somtum.fun.'
-          fi
-          cat > notes.md <<NOTES
-          $NAME $VERSION. $ABOUT
-
-          The easiest way to install and keep it up to date is the launcher or the download page on https://osu.somtum.fun/home/download.
-          Installed copies update themselves from dl.somtum.fun; these files are the same builds.
-
-          - **Windows**: the Setup.exe (or the Portable zip).
-          - **Linux**: the AppImage (x86_64, or aarch64 for ARM).
-          - **macOS**: the zip for your Mac (osx-arm64 = Apple Silicon, osx-x64 = Intel). It isn't signed by Apple: open it with right-click -> Open the first time.
-          - **Android**: the .apk, when there is one here; otherwise use the download page.
-
-          SHA256SUMS.txt lists the files' checksums.
-          NOTES
-          gh release create "$GITHUB_REF_NAME" public/* --repo "$GITHUB_REPOSITORY" --title "$NAME $VERSION" \
-            --notes-file notes.md "${PRE[@]}"
+        run: rm -rf "$RUNNER_TEMP/m" "$RUNNER_TEMP/ipa"
