@@ -1,5 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
+// Portions / optimisation concepts credited to Morasooma (https://github.com/morasooma/mosu) / GooGuTeam.
 
 #nullable disable
 
@@ -64,9 +65,13 @@ namespace osu.Game.Beatmaps
             this.resources = resources;
             this.host = host;
             this.files = files;
+            int panelRetentionCapacity = PotatoMode.UltraActive
+                ? 0
+                : (PotatoMode.Active ? 16 : BoundedLruLargeTextureStore.DEFAULT_RETENTION_CAPACITY);
+
             largeTextureStore = new LargeTextureStore(host?.Renderer ?? new DummyRenderer(), host?.CreateTextureLoaderStore(files));
-            beatmapPanelTextureStore = new LargeTextureStore(host?.Renderer ?? new DummyRenderer(), new BeatmapPanelBackgroundTextureLoaderStore(host?.CreateTextureLoaderStore(files)));
-            stableThumbnailTextureStore = new LargeTextureStore(host?.Renderer ?? new DummyRenderer(), new StableThumbnailTextureLoaderStore(host?.CreateTextureLoaderStore(files)));
+            beatmapPanelTextureStore = new BoundedLruLargeTextureStore(host?.Renderer ?? new DummyRenderer(), new BeatmapPanelBackgroundTextureLoaderStore(host?.CreateTextureLoaderStore(files)), panelRetentionCapacity);
+            stableThumbnailTextureStore = new BoundedLruLargeTextureStore(host?.Renderer ?? new DummyRenderer(), new StableThumbnailTextureLoaderStore(host?.CreateTextureLoaderStore(files)), panelRetentionCapacity);
             this.trackStore = trackStore;
             this.realm = realm;
         }

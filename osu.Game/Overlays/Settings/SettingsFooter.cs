@@ -68,7 +68,9 @@ namespace osu.Game.Overlays.Settings
                     AutoSizeAxes = Axes.Y,
                     TextAnchor = Anchor.TopCentre,
                     Padding = new MarginPadding { Top = 10 },
-                    Text = "TumThai!Next is TumThai's performance stream (tumthai-framework). Switch streams under General > Updates.\nNot affiliated with ppy Pty Ltd. osu! is a trademark of ppy Pty Ltd.",
+                    Text = "TumThai!Next is TumThai's performance stream (tumthai-framework). Switch streams under General > Updates.\n"
+                           + "Credits: ppy & osu! contributors, Akatsuki, Torii, Morasooma (mosu) / GooGuTeam, osu!droid, rulesets.info.\n"
+                           + "Not affiliated with ppy Pty Ltd. osu! is a trademark of ppy Pty Ltd.",
                 },
             };
 

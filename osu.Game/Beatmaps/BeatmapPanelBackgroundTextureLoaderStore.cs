@@ -1,5 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
+// Optimisation concept credited to Morasooma (https://github.com/morasooma/mosu) / GooGuTeam.
 
 using System;
 using System.Collections.Generic;
@@ -8,7 +9,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.IO.Stores;
+using osu.Game.Performance;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats;
+using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 
 namespace osu.Game.Beatmaps
@@ -19,6 +23,7 @@ namespace osu.Game.Beatmaps
     {
         // The aspect ratio of SetPanelBackground at its maximum size (very tall window).
         private const float minimum_display_ratio = 512 / 80f;
+        private static int maxPanelPixelWidth => PotatoMode.Active ? 768 : 1280;
 
         private readonly IResourceStore<TextureUpload>? textureStore;
 
@@ -34,13 +39,42 @@ namespace osu.Game.Beatmaps
 
         public TextureUpload Get(string name)
         {
-            var textureUpload = textureStore?.Get(name);
-
-            // NRT not enabled on framework side classes (IResourceStore / TextureLoaderStore), welp.
-            if (textureUpload == null)
+            if (textureStore == null)
                 return null!;
 
-            return limitTextureUploadSize(textureUpload);
+            PanelThumbnailDecodeLimiter.Gate.Wait();
+
+            try
+            {
+                using (var stream = textureStore.GetStream(name))
+                {
+                    if (stream is { CanSeek: true })
+                    {
+                        var info = Image.Identify(stream);
+
+                        if (info != null && info.Width > 0 && info.Height > 0)
+                        {
+                            stream.Position = 0;
+                            var image = Image.Load<Rgba32>(createDecoderOptions(info.Size), stream);
+                            return cropAndLimitImage(image);
+                        }
+                    }
+                }
+
+                var textureUpload = textureStore.Get(name);
+                if (textureUpload == null)
+                    return null!;
+
+                return limitTextureUploadSize(textureUpload);
+            }
+            catch (ImageFormatException)
+            {
+                return null!;
+            }
+            finally
+            {
+                PanelThumbnailDecodeLimiter.Gate.Release();
+            }
         }
 
         public async Task<TextureUpload> GetAsync(string name, CancellationToken cancellationToken = new CancellationToken())
@@ -49,12 +83,54 @@ namespace osu.Game.Beatmaps
             if (textureStore == null)
                 return null!;
 
-            var textureUpload = await textureStore.GetAsync(name, cancellationToken).ConfigureAwait(false);
+            await PanelThumbnailDecodeLimiter.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
-            if (textureUpload == null)
+            try
+            {
+                using (var stream = textureStore.GetStream(name))
+                {
+                    if (stream is { CanSeek: true })
+                    {
+                        var info = await Image.IdentifyAsync(stream, cancellationToken).ConfigureAwait(false);
+
+                        if (info != null && info.Width > 0 && info.Height > 0)
+                        {
+                            stream.Position = 0;
+                            var image = await Image.LoadAsync<Rgba32>(createDecoderOptions(info.Size), stream, cancellationToken).ConfigureAwait(false);
+                            return cropAndLimitImage(image);
+                        }
+                    }
+                }
+
+                var textureUpload = await textureStore.GetAsync(name, cancellationToken).ConfigureAwait(false);
+                if (textureUpload == null)
+                    return null!;
+
+                return await Task.Run(() => limitTextureUploadSize(textureUpload), cancellationToken).ConfigureAwait(false);
+            }
+            catch (ImageFormatException)
+            {
                 return null!;
+            }
+            finally
+            {
+                PanelThumbnailDecodeLimiter.Gate.Release();
+            }
+        }
 
-            return await Task.Run(() => limitTextureUploadSize(textureUpload), cancellationToken).ConfigureAwait(false);
+        private static DecoderOptions createDecoderOptions(Size sourceSize)
+        {
+            int maxWidth = maxPanelPixelWidth;
+
+            if (sourceSize.Width <= maxWidth)
+                return new DecoderOptions { SkipMetadata = true };
+
+            double scale = maxWidth / (double)sourceSize.Width;
+            return new DecoderOptions
+            {
+                SkipMetadata = true,
+                TargetSize = new Size(maxWidth, Math.Max(1, (int)Math.Ceiling(sourceSize.Height * scale))),
+            };
         }
 
         private TextureUpload limitTextureUploadSize(TextureUpload textureUpload)
@@ -64,28 +140,45 @@ namespace osu.Game.Beatmaps
             // The original texture upload will no longer be returned or used.
             textureUpload.Dispose();
 
-            Size size = image.Size;
+            return cropAndLimitImage(image);
+        }
 
-            // Assume that panel backgrounds are always displayed using `FillMode.Fill`.
-            // Also assume that all backgrounds are wider than they are tall, so the
-            // fill is always going to be based on width.
-            //
-            // We need to include enough height to make this work for all ratio panels are displayed at.
-            int usableHeight = (int)Math.Ceiling(size.Width * 1 / minimum_display_ratio);
+        private static TextureUpload cropAndLimitImage(Image<Rgba32> image)
+        {
+            try
+            {
+                Size size = image.Size;
+                int maxWidth = maxPanelPixelWidth;
 
-            usableHeight = Math.Min(size.Height, usableHeight);
+                int usableHeight = (int)Math.Ceiling(size.Width * 1 / minimum_display_ratio);
+                usableHeight = Math.Max(1, Math.Min(size.Height, usableHeight));
 
-            // Crop the centre region of the background for now.
-            Rectangle cropRectangle = new Rectangle(
-                0,
-                (size.Height - usableHeight) / 2,
-                size.Width,
-                usableHeight
-            );
+                Rectangle cropRectangle = new Rectangle(
+                    0,
+                    (size.Height - usableHeight) / 2,
+                    size.Width,
+                    usableHeight
+                );
 
-            image.Mutate(i => i.Crop(cropRectangle));
+                image.Mutate(i =>
+                {
+                    if (cropRectangle.Height != size.Height)
+                        i.Crop(cropRectangle);
 
-            return new TextureUpload(image);
+                    if (size.Width > maxWidth)
+                    {
+                        int targetHeight = Math.Max(1, (int)Math.Round(usableHeight * (maxWidth / (double)size.Width)));
+                        i.Resize(new Size(maxWidth, targetHeight));
+                    }
+                });
+
+                return new TextureUpload(image);
+            }
+            catch
+            {
+                image.Dispose();
+                throw;
+            }
         }
 
         public Stream? GetStream(string name) => textureStore?.GetStream(name);

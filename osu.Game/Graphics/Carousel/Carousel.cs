@@ -997,7 +997,7 @@ namespace osu.Game.Graphics.Carousel
 
                 if (c.DrawYPosition != c.Item.CarouselYPosition)
                 {
-                    c.DrawYPosition = !DebugUtils.IsNUnitRunning || PotatoMode.Active
+                    c.DrawYPosition = PotatoMode.UltraActive
                         ? c.Item.CarouselYPosition
                         : Interpolation.DampContinuously(c.DrawYPosition, c.Item.CarouselYPosition, 50, Time.Elapsed);
                 }
@@ -1022,7 +1022,7 @@ namespace osu.Game.Graphics.Carousel
             if (scrollToSelection != PendingScrollOperation.None)
             {
                 if (GetScrollTarget() is double scrollTarget)
-                    Scroll.ScrollTo(scrollTarget - visibleHalfHeight + BleedTop, animated: DebugUtils.IsNUnitRunning && !PotatoMode.Active && scrollToSelection == PendingScrollOperation.Standard);
+                    Scroll.ScrollTo(scrollTarget - visibleHalfHeight + BleedTop, animated: !PotatoMode.UltraActive && scrollToSelection == PendingScrollOperation.Standard);
 
                 scrollToSelection = PendingScrollOperation.None;
             }
@@ -1129,7 +1129,7 @@ namespace osu.Game.Graphics.Carousel
                 Scroll.Add(drawable);
             }
 
-            if (toDisplay.Any() && DebugUtils.IsNUnitRunning && !PotatoMode.Active)
+            if (toDisplay.Any() && !PotatoMode.UltraActive)
             {
                 // To make transitions of items appearing in the flow look good, do a pass and make sure newly added items spawn from
                 // just beneath the *current interpolated position* of the previous panel.

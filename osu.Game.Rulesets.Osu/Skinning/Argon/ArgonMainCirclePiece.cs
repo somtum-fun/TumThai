@@ -1,5 +1,6 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
+// Optimisation concept credited to Morasooma (https://github.com/morasooma/mosu) / GooGuTeam.
 
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -10,6 +11,7 @@ using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
+using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Performance;
@@ -18,6 +20,7 @@ using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Skinning.Default;
+using osu.Game.Screens.Edit;
 using osuTK;
 using osuTK.Graphics;
 
@@ -50,9 +53,21 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
         private Bindable<bool> configHitLighting = null!;
 
         private static readonly Vector2 circle_size = OsuHitObject.OBJECT_DIMENSIONS;
+        private static readonly string[] cached_combo_numbers = buildComboNumberTable(64);
+
+        private static string[] buildComboNumberTable(int count)
+        {
+            string[] table = new string[count];
+            for (int i = 0; i < count; i++)
+                table[i] = (i + 1).ToString();
+            return table;
+        }
 
         [Resolved]
         private DrawableHitObject drawableObject { get; set; } = null!;
+
+        [Resolved(canBeNull: true)]
+        private IBeatmap? beatmap { get; set; }
 
         public ArgonMainCirclePiece(bool withOuterFill)
         {
@@ -91,14 +106,9 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
                 },
                 kiaiContainer = new CircularContainer
                 {
-                    Masking = true,
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
                     Size = circle_size,
-                    Child = new KiaiFlash
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                    }
                 },
                 number = new OsuSpriteText
                 {
@@ -122,13 +132,33 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
             indexInCurrentCombo.BindTo(drawableOsuObject.IndexInCurrentComboBindable);
 
             configHitLighting = config.GetBindable<bool>(OsuSetting.HitLighting);
+
+            // Skip instantiating KiaiFlash (a per-frame BeatSyncedContainer) and enabling masking on kiaiContainer
+            // when the beatmap has no kiai sections (except in the editor or standalone skin/test scenes).
+            if (!PotatoMode.UltraActive && (beatmap == null || beatmap is EditorBeatmap || beatmap.ControlPointInfo.HasKiaiMode))
+            {
+                kiaiContainer.Masking = true;
+                kiaiContainer.Child = new KiaiFlash
+                {
+                    RelativeSizeAxes = Axes.Both,
+                };
+            }
         }
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
-            indexInCurrentCombo.BindValueChanged(index => number.Text = (index.NewValue + 1).ToString(), true);
+            indexInCurrentCombo.BindValueChanged(index =>
+            {
+                int comboIndex = index.NewValue;
+                string label = (uint)comboIndex < (uint)cached_combo_numbers.Length
+                    ? cached_combo_numbers[comboIndex]
+                    : (comboIndex + 1).ToString();
+
+                if (!number.Text.Equals(label))
+                    number.Text = label;
+            }, true);
 
             accentColour.BindValueChanged(colour =>
             {

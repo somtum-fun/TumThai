@@ -1,5 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
+// Optimisation concept credited to Morasooma (https://github.com/morasooma/mosu) / GooGuTeam.
 
 using System;
 using System.Collections.Generic;
@@ -9,6 +10,8 @@ using System.Threading.Tasks;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.IO.Stores;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats;
+using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 
 namespace osu.Game.Beatmaps
@@ -37,13 +40,42 @@ namespace osu.Game.Beatmaps
 
         public TextureUpload Get(string name)
         {
-            var textureUpload = textureStore?.Get(name);
-
-            // NRT not enabled on framework side classes (IResourceStore / TextureLoaderStore).
-            if (textureUpload == null)
+            if (textureStore == null)
                 return null!;
 
-            return makeThumbnail(textureUpload);
+            PanelThumbnailDecodeLimiter.Gate.Wait();
+
+            try
+            {
+                using (var stream = textureStore.GetStream(name))
+                {
+                    if (stream is { CanSeek: true })
+                    {
+                        var info = Image.Identify(stream);
+
+                        if (info != null && info.Width > 0 && info.Height > 0)
+                        {
+                            stream.Position = 0;
+                            var image = Image.Load<Rgba32>(createDecoderOptions(info.Size), stream);
+                            return cropToThumbnail(image);
+                        }
+                    }
+                }
+
+                var textureUpload = textureStore.Get(name);
+                if (textureUpload == null)
+                    return null!;
+
+                return makeThumbnail(textureUpload);
+            }
+            catch (ImageFormatException)
+            {
+                return null!;
+            }
+            finally
+            {
+                PanelThumbnailDecodeLimiter.Gate.Release();
+            }
         }
 
         public async Task<TextureUpload> GetAsync(string name, CancellationToken cancellationToken = new CancellationToken())
@@ -51,12 +83,55 @@ namespace osu.Game.Beatmaps
             if (textureStore == null)
                 return null!;
 
-            var textureUpload = await textureStore.GetAsync(name, cancellationToken).ConfigureAwait(false);
+            await PanelThumbnailDecodeLimiter.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
-            if (textureUpload == null)
+            try
+            {
+                using (var stream = textureStore.GetStream(name))
+                {
+                    if (stream is { CanSeek: true })
+                    {
+                        var info = await Image.IdentifyAsync(stream, cancellationToken).ConfigureAwait(false);
+
+                        if (info != null && info.Width > 0 && info.Height > 0)
+                        {
+                            stream.Position = 0;
+                            var image = await Image.LoadAsync<Rgba32>(createDecoderOptions(info.Size), stream, cancellationToken).ConfigureAwait(false);
+                            return cropToThumbnail(image);
+                        }
+                    }
+                }
+
+                var textureUpload = await textureStore.GetAsync(name, cancellationToken).ConfigureAwait(false);
+                if (textureUpload == null)
+                    return null!;
+
+                return await Task.Run(() => makeThumbnail(textureUpload), cancellationToken).ConfigureAwait(false);
+            }
+            catch (ImageFormatException)
+            {
                 return null!;
+            }
+            finally
+            {
+                PanelThumbnailDecodeLimiter.Gate.Release();
+            }
+        }
 
-            return await Task.Run(() => makeThumbnail(textureUpload), cancellationToken).ConfigureAwait(false);
+        private static DecoderOptions createDecoderOptions(Size sourceSize)
+        {
+            double scale = Math.Min(1.0, Math.Max((double)width / sourceSize.Width, (double)height / sourceSize.Height));
+
+            if (scale >= 1.0)
+                return new DecoderOptions { SkipMetadata = true };
+
+            return new DecoderOptions
+            {
+                SkipMetadata = true,
+                TargetSize = new Size(
+                    Math.Max(1, (int)Math.Ceiling(sourceSize.Width * scale)),
+                    Math.Max(1, (int)Math.Ceiling(sourceSize.Height * scale))),
+            };
         }
 
         private static TextureUpload makeThumbnail(TextureUpload textureUpload)
@@ -66,14 +141,30 @@ namespace osu.Game.Beatmaps
             // The original texture upload will no longer be returned or used.
             textureUpload.Dispose();
 
-            // ResizeMode.Crop: scale to cover the 4:3 box, then trim what's left over (centred), as osu!stable's thumbnails.
-            image.Mutate(i => i.Resize(new ResizeOptions
-            {
-                Size = new Size(width, height),
-                Mode = ResizeMode.Crop,
-            }));
+            return cropToThumbnail(image);
+        }
 
-            return new TextureUpload(image);
+        private static TextureUpload cropToThumbnail(Image<Rgba32> image)
+        {
+            try
+            {
+                if (image.Width != width || image.Height != height)
+                {
+                    // ResizeMode.Crop: scale to cover the 4:3 box, then trim what's left over (centred), as osu!stable's thumbnails.
+                    image.Mutate(i => i.Resize(new ResizeOptions
+                    {
+                        Size = new Size(width, height),
+                        Mode = ResizeMode.Crop,
+                    }));
+                }
+
+                return new TextureUpload(image);
+            }
+            catch
+            {
+                image.Dispose();
+                throw;
+            }
         }
 
         public Stream? GetStream(string name) => textureStore?.GetStream(name);

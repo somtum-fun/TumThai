@@ -1,8 +1,11 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
+// Optimisation concept credited to Morasooma (https://github.com/morasooma/mosu) / GooGuTeam.
 
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Game.Rulesets.Objects.Drawables;
@@ -37,6 +40,36 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
 
             accentColour = drawableObject.AccentColour.GetBoundCopy();
             accentColour.BindValueChanged(colour => Colour = LegacyColourCompatibility.DisallowZeroAlpha(colour.NewValue), true);
+        }
+
+        protected override DrawNode CreateDrawNode() => new ApproachRingDrawNode(this);
+
+        /// <summary>
+        /// Renders the compiled-in approach circle ring texture (whose non-zero alpha occupies r = 0.873..1.017)
+        /// as a 16-segment annular band on the standard quad batch, skipping ~52% of transparent fill pixels.
+        /// </summary>
+        private class ApproachRingDrawNode : SpriteDrawNode
+        {
+            private const float inner_radius_ratio = 0.78f;
+
+            public ApproachRingDrawNode(DefaultApproachCircle source)
+                : base(source)
+            {
+            }
+
+            protected override void Blit(IRenderer renderer)
+            {
+                if (DrawRectangle.Width == 0 || DrawRectangle.Height == 0)
+                    return;
+
+                if (InflationAmount != Vector2.Zero)
+                {
+                    base.Blit(renderer);
+                    return;
+                }
+
+                renderer.DrawAnnularQuadRing(Texture, ScreenSpaceDrawQuad, DrawColourInfo.Colour, inner_radius_ratio, textureCoords: TextureCoords);
+            }
         }
     }
 }

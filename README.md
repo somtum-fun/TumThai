@@ -101,6 +101,7 @@ Where a change goes:
 **Projects TumThai learned from or builds on**
 - [Akatsuki](https://github.com/osuAkatsuki)'s [akatsuki-pp-rs](https://github.com/osuAkatsuki/akatsuki-pp-rs): how Relax and Autopilot pp are worked out.
 - [torii-osu](https://github.com/ShikkesoraSIM/torii-osu) (Torii): reference for the Relax/Autopilot private-server integration, and the idea behind the Torii-style results screen.
+- [mosu](https://github.com/morasooma/mosu) (Morasooma / GooGuTeam): performance research and optimisation ideas across gameplay, text glyph caching, and Song Select.
 - [g0v0-server](https://github.com/GooGuTeam/g0v0-server): reference for lazer private-server support.
 - [osu!droid](https://github.com/osudroid): the touch gameplay the osu!droid mode follows.
 - [rulesets.info](https://rulesets.info) and every custom ruleset's developers.

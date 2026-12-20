@@ -1,5 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
+// Optimisation concept credited to Morasooma (https://github.com/morasooma/mosu) / GooGuTeam.
 
 using System;
 using System.Collections.Generic;
@@ -24,7 +25,7 @@ namespace osu.Game.Overlays
     /// </summary>
     public partial class NotificationOverlayToastTray : CompositeDrawable
     {
-        public override bool IsPresent => toastContentBackground.Height > 0 || toastFlow.Count > 0;
+        public override bool IsPresent => toastContentBackground.Height > 0 || toastFlow.Count > 0 || InternalChildren.Count > 2;
 
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => toastFlow.ReceivePositionalInputAt(screenSpacePos);
 
@@ -46,6 +47,7 @@ namespace osu.Game.Overlays
         public int UnreadCount => Notifications.Count(n => !n.WasClosed && !n.Read);
 
         private int runningDepth;
+        private float dampedBackgroundHeight;
 
         [BackgroundDependencyLoader]
         private void load()
@@ -56,7 +58,15 @@ namespace osu.Game.Overlays
 
             InternalChildren = new Drawable[]
             {
-                toastContentBackground = (new Box
+                toastContentBackground = new BufferedContainer(cachedFrameBuffer: true)
+                {
+                    // Downscale 20px Gaussian blur FBO by 0.5x (with matching 0.5x sigma) and cache the drawn buffer
+                    // so stationary toasts do 0 blur FBO redraws instead of redrawing a 2-pass blur every frame.
+                    FrameBufferScale = new Vector2(0.5f),
+                    BlurSigma = new Vector2(10),
+                    RedrawOnScale = false,
+                    Padding = new MarginPadding(Blur.KernelSize(20)),
+                }.Wrap<BufferedContainer, Drawable>(new Box
                 {
                     Anchor = Anchor.TopRight,
                     Origin = Anchor.TopRight,
@@ -65,17 +75,13 @@ namespace osu.Game.Overlays
                         colourProvider.Background6.Opacity(0.5f)),
                     RelativeSizeAxes = Axes.Both,
                     Height = 0,
-                }.WithEffect(new BlurEffect
-                {
-                    PadExtent = true,
-                    Sigma = new Vector2(20),
                 }).With(postEffectDrawable =>
                 {
                     postEffectDrawable.Scale = new Vector2(1.5f, 1);
                     postEffectDrawable.Position += new Vector2(70, -50);
                     postEffectDrawable.AutoSizeAxes = Axes.None;
                     postEffectDrawable.RelativeSizeAxes = Axes.X;
-                })),
+                }),
                 toastFlow = new FillFlowContainer<Notification>
                 {
                     LayoutDuration = 150,
@@ -182,8 +188,15 @@ namespace osu.Game.Overlays
                 alpha = Math.Clamp(toastFlow.DrawHeight / 41, 0, 1) * maxNotificationAlpha;
             }
 
-            toastContentBackground.Height = (float)Interpolation.DampContinuously(toastContentBackground.Height, height, 10, Clock.ElapsedFrameTime);
-            toastContentBackground.Alpha = (float)Interpolation.DampContinuously(toastContentBackground.Alpha, alpha, 10, Clock.ElapsedFrameTime);
+            dampedBackgroundHeight = (float)Interpolation.DampContinuously(dampedBackgroundHeight, height, 10, Clock.ElapsedFrameTime);
+            float snappedHeight = height == 0 && dampedBackgroundHeight < 0.5f ? 0 : MathF.Round(dampedBackgroundHeight);
+
+            if (toastContentBackground.Height != snappedHeight)
+                toastContentBackground.Height = snappedHeight;
+
+            toastContentBackground.Alpha = height == 0 && snappedHeight == 0
+                ? 0
+                : (float)Interpolation.DampContinuously(toastContentBackground.Alpha, alpha, 10, Clock.ElapsedFrameTime);
         }
     }
 }

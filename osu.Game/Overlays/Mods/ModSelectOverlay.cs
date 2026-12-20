@@ -1,5 +1,6 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
+// Portions / optimisation concepts credited to Morasooma (https://github.com/morasooma/mosu) / GooGuTeam.
 
 using System;
 using System.Collections.Generic;
@@ -107,6 +108,8 @@ namespace osu.Game.Overlays.Mods
         protected virtual IReadOnlyList<Mod> ComputeActiveMods() => SelectedMods.Value;
 
         private readonly Bindable<Dictionary<ModType, IReadOnlyList<Mod>>> globalAvailableMods = new Bindable<Dictionary<ModType, IReadOnlyList<Mod>>>();
+        private Dictionary<ModType, IReadOnlyList<Mod>>? preClonedModsSource;
+        private Dictionary<ModType, IReadOnlyList<ModState>>? preClonedMods;
 
         public IEnumerable<ModState> AllAvailableMods => AvailableMods.Value.SelectMany(pair => pair.Value);
 
@@ -242,6 +245,11 @@ namespace osu.Game.Overlays.Mods
             });
 
             globalAvailableMods.BindTo(game.AvailableMods);
+
+            // Pre-clone the initial ruleset's mods on the background loader thread so Song Select's first Update frame
+            // does not pay ~45 reflection/DeepClone allocations inside LoadComplete.
+            preClonedModsSource = globalAvailableMods.Value;
+            preClonedMods = cloneAvailableMods(preClonedModsSource);
 
             textSearchStartsActive = configManager.GetBindable<bool>(OsuSetting.ModSelectTextSearchStartsActive);
             interfaceTheme = configManager.GetBindable<InterfaceTheme>(OsuSetting.InterfaceTheme);
@@ -448,23 +456,39 @@ namespace osu.Game.Overlays.Mods
             return new ColumnDimContainer(column);
         }
 
+        private static Dictionary<ModType, IReadOnlyList<ModState>> cloneAvailableMods(Dictionary<ModType, IReadOnlyList<Mod>> source)
+        {
+            var cloned = new Dictionary<ModType, IReadOnlyList<ModState>>(source.Count);
+
+            foreach (var (modType, mods) in source)
+            {
+                cloned[modType] = mods.SelectMany(ModUtils.FlattenMod)
+                                      .Select(mod => new ModState(mod.DeepClone()))
+                                      .ToArray();
+            }
+
+            return cloned;
+        }
+
         private void createLocalMods()
         {
-            var newLocalAvailableMods = new Dictionary<ModType, IReadOnlyList<ModState>>();
+            Dictionary<ModType, IReadOnlyList<ModState>> newLocalAvailableMods;
 
-            foreach (var (modType, mods) in globalAvailableMods.Value)
+            if (preClonedMods != null && ReferenceEquals(globalAvailableMods.Value, preClonedModsSource))
+                newLocalAvailableMods = preClonedMods;
+            else
+                newLocalAvailableMods = cloneAvailableMods(globalAvailableMods.Value);
+
+            preClonedMods = null;
+            preClonedModsSource = null;
+
+            foreach (var modStates in newLocalAvailableMods.Values)
             {
-                var modStates = mods.SelectMany(ModUtils.FlattenMod)
-                                    .Select(mod => new ModState(mod.DeepClone()))
-                                    .ToArray();
-
                 foreach (var modState in modStates)
                 {
                     modState.Active.Value = SelectedMods.Value.Any(selected => selected.GetType() == modState.Mod.GetType());
                     modState.Active.BindValueChanged(_ => updateFromInternalSelection());
                 }
-
-                newLocalAvailableMods[modType] = modStates;
             }
 
             AvailableMods.Value = newLocalAvailableMods;

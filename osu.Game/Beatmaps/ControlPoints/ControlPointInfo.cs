@@ -1,5 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
+// Portions / optimisation concepts credited to Morasooma (https://github.com/morasooma/mosu) / GooGuTeam.
 
 #nullable disable
 
@@ -31,6 +32,39 @@ namespace osu.Game.Beatmaps.ControlPoints
         /// Used by per-frame consumers (e.g. <c>BeatSyncedContainer</c>) to validate cached lookups in O(1).
         /// </summary>
         internal int Version { get; private set; }
+
+        private int cachedKiaiVersion = -1;
+        private bool cachedHasKiaiMode;
+
+        /// <summary>
+        /// Whether any <see cref="EffectControlPoint"/> in this <see cref="ControlPointInfo"/> enables kiai mode.
+        /// Cached against <see cref="Version"/> in O(1).
+        /// </summary>
+        [JsonIgnore]
+        public bool HasKiaiMode
+        {
+            get
+            {
+                int currentVersion = Version;
+                if (cachedKiaiVersion == currentVersion)
+                    return cachedHasKiaiMode;
+
+                bool hasKiai = false;
+
+                for (int i = 0; i < effectPoints.Count; i++)
+                {
+                    if (effectPoints[i].KiaiMode)
+                    {
+                        hasKiai = true;
+                        break;
+                    }
+                }
+
+                cachedHasKiaiMode = hasKiai;
+                cachedKiaiVersion = currentVersion;
+                return hasKiai;
+            }
+        }
 
         private void raiseControlPointsChanged([CanBeNull] ControlPoint _ = null)
         {

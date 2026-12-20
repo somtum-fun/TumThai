@@ -1,5 +1,6 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
+// Portions / optimisation concepts credited to Morasooma (https://github.com/morasooma/mosu) / GooGuTeam.
 
 #nullable disable
 
@@ -641,7 +642,38 @@ namespace osu.Game
 
             var numericStore = new FontStore(Host.Renderer, new TimedExpiryGlyphStore(Resources, @"Fonts/Torus/Torus-Light-Numeric"), scaleAdjust: 600);
             Fonts.AddStore(numericStore);
+
+            if (!DebugUtils.IsNUnitRunning && !ThreadSafety.IsUpdateThread && !Performance.PotatoMode.UltraActive)
+            {
+                Fonts.WarmupGlyphPages(
+                    startup_warmup_fonts,
+                    startup_warmup_characters,
+                    RuntimeInfo.IsMobile ? 6 * 1024 * 1024 : 16 * 1024 * 1024);
+            }
         }
+
+        private static readonly string[] startup_warmup_fonts =
+        {
+            @"Fonts/Torus/Torus-Regular",
+            @"Fonts/Torus/Torus-Light",
+            @"Fonts/Torus/Torus-SemiBold",
+            @"Fonts/Torus/Torus-Bold",
+            @"Fonts/Torus-Alternate/Torus-Alternate-Regular",
+            @"Fonts/Torus-Alternate/Torus-Alternate-SemiBold",
+            @"Fonts/Torus-Alternate/Torus-Alternate-Bold",
+            @"Fonts/Venera/Venera-Light",
+            @"Fonts/Venera/Venera-Bold",
+            @"Fonts/Venera/Venera-Black",
+            @"Fonts/Inter/Inter-Regular",
+            @"Fonts/Inter/Inter-SemiBold",
+            @"Fonts/Inter/Inter-Bold",
+            @"Fonts/Noto/Noto-Basic",
+            @"Fonts/Noto/Noto-Thai",
+        };
+
+        private const string startup_warmup_characters =
+            " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~…•×±–—"
+            + "กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรฤลฦวศษสหฬอฮฯะัาำิีึืุูเแโใไๅๆ็่้๊๋์";
 
         protected override void LoadComplete()
         {

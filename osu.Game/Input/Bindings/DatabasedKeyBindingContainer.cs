@@ -1,5 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
+// Optimisation concept credited to Morasooma (https://github.com/morasooma/mosu) / GooGuTeam.
 
 #nullable disable
 
@@ -73,12 +74,16 @@ namespace osu.Game.Input.Bindings
         protected virtual void ReloadMappings(IQueryable<RealmKeyBinding> realmKeyBindings)
         {
             var defaults = DefaultKeyBindings.ToList();
+            var priorityOrder = new Dictionary<int, int>(defaults.Count);
+
+            for (int i = 0; i < defaults.Count; i++)
+                priorityOrder.TryAdd((int)defaults[i].Action, i);
 
             List<RealmKeyBinding> newBindings = realmKeyBindings.AsEnumerable().Detach()
                                                                 // this ordering is important to ensure that we read entries from the database in the order
                                                                 // enforced by DefaultKeyBindings. allow for song select to handle actions that may otherwise
                                                                 // have been eaten by the music controller due to query order.
-                                                                .OrderBy(b => defaults.FindIndex(d => (int)d.Action == b.ActionInt)).ToList();
+                                                                .OrderBy(b => priorityOrder.GetValueOrDefault(b.ActionInt, -1)).ToList();
 
             // In the case no bindings were found in the database, presume this usage is for a non-databased ruleset.
             // This actually should never be required and can be removed if it is ever deemed to cause a problem.

@@ -1,10 +1,12 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
+// Optimisation concept credited to Morasooma (https://github.com/morasooma/mosu) / GooGuTeam.
 
 #nullable disable
 
 using System;
 using System.Diagnostics;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -73,6 +75,22 @@ namespace osu.Game.Graphics.Backgrounds
 
             if (bufferedContainer != null)
                 transformBlurSigma(newBlurSigma, duration, easing);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // Once blur settles at zero (e.g. after Song Select -> 0%-blur Gameplay fade), unwrap the sprite
+            // and release the fullscreen BufferedContainer FBO so gameplay renders the sprite directly.
+            if (bufferedContainer != null && blurSigmaBacking == Vector2.Zero && !TransformsForTargetMember(nameof(blurSigma)).Any())
+            {
+                bufferedContainer.Remove(Sprite, false);
+                RemoveInternal(bufferedContainer, true);
+                bufferedContainer = null;
+                blurScale = Vector2.One;
+                AddInternal(Sprite);
+            }
         }
 
         private void transformBlurSigma(Vector2 newBlurSigma, double duration, Easing easing)

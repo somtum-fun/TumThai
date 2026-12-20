@@ -1,5 +1,6 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
+// Optimisation concept credited to Morasooma (https://github.com/morasooma/mosu) / GooGuTeam.
 
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
@@ -103,11 +104,18 @@ namespace osu.Game.Beatmaps.Drawables
 
         private void updateState()
         {
-            double duration = Animated ? animation_duration : 0;
+            double fadeDuration = Animated ? animation_duration : 0;
 
             if (Status == BeatmapOnlineStatus.None && !ShowUnknownStatus)
             {
-                this.FadeOut(duration, Easing.OutQuint);
+                if (fadeDuration == 0)
+                {
+                    ClearTransforms(targetMember: nameof(Alpha));
+                    Alpha = 0;
+                }
+                else
+                    this.FadeOut(fadeDuration, Easing.OutQuint);
+
                 return;
             }
 
@@ -116,16 +124,21 @@ namespace osu.Game.Beatmaps.Drawables
             // after we have a valid size.
             if (Height > 0)
             {
-                AutoSizeDuration = (float)duration;
+                AutoSizeDuration = (float)fadeDuration;
                 AutoSizeEasing = Easing.OutQuint;
             }
 
-            this.FadeIn(duration, Easing.OutQuint);
-
             // Handle the case where transition from hidden to non-hidden may cause
             // a fade from a colour that doesn't make sense (due to not being able to see the previous colour).
-            if (Alpha == 0)
-                duration = 0;
+            double colourDuration = Alpha == 0 ? 0 : fadeDuration;
+
+            if (fadeDuration == 0)
+            {
+                ClearTransforms(targetMember: nameof(Alpha));
+                Alpha = 1;
+            }
+            else
+                this.FadeIn(fadeDuration, Easing.OutQuint);
 
             Color4 statusTextColour;
 
@@ -134,8 +147,21 @@ namespace osu.Game.Beatmaps.Drawables
             else
                 statusTextColour = status == BeatmapOnlineStatus.Graveyard ? colours.GreySeaFoamLight : Color4.Black;
 
-            statusText.FadeColour(statusTextColour, duration, Easing.OutQuint);
-            background.FadeColour(OsuColour.ForBeatmapSetOnlineStatus(Status) ?? colourProvider?.Light1 ?? colours.GreySeaFoamLighter, duration, Easing.OutQuint);
+            Color4 bgColour = OsuColour.ForBeatmapSetOnlineStatus(Status) ?? colourProvider?.Light1 ?? colours.GreySeaFoamLighter;
+
+            if (colourDuration == 0)
+            {
+                statusText.ClearTransforms(targetMember: nameof(Colour));
+                statusText.Colour = statusTextColour;
+
+                background.ClearTransforms(targetMember: nameof(Colour));
+                background.Colour = bgColour;
+            }
+            else
+            {
+                statusText.FadeColour(statusTextColour, colourDuration, Easing.OutQuint);
+                background.FadeColour(bgColour, colourDuration, Easing.OutQuint);
+            }
 
             statusText.Text = Status.GetLocalisableDescription().ToUpper();
         }
