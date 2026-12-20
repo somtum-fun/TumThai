@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Logging;
@@ -14,6 +15,7 @@ using osu.Game.Configuration;
 using osu.Game.Online.API;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
+using osu.Game.Screens.Play;
 
 namespace osu.Game.Database.LazerShare
 {
@@ -23,6 +25,9 @@ namespace osu.Game.Database.LazerShare
     public partial class LazerShareRunner : Component
     {
         public readonly LazerShareManager Manager;
+
+        [Resolved(canBeNull: true)]
+        private ILocalUserPlayInfo? localUserPlayInfo { get; set; }
 
         private readonly GameHost host;
         private readonly Storage storage;
@@ -44,6 +49,14 @@ namespace osu.Game.Database.LazerShare
             this.notifications = notifications;
 
             Manager = new LazerShareManager(realm, storage, config, api);
+
+            // Ensure any already-configured cross-drive shared client's files/ directory is registered for read-only fallback at startup.
+            if (Supported && (!string.IsNullOrEmpty(config.Get<string>(OsuSetting.LazerShareFolder)) || !string.IsNullOrEmpty(config.Get<string>(OsuSetting.LazerShareMarker))))
+            {
+                var existing = FindInstall();
+                if (existing != null && !Manager.CanHardLink(existing))
+                    SharedFileStorage.RegisterSource(storage, existing.FilesPath);
+            }
         }
 
         protected override void LoadComplete()
@@ -52,15 +65,26 @@ namespace osu.Game.Database.LazerShare
 
             if (Supported && config.Get<bool>(OsuSetting.LazerShareKeepInSync) && !config.Get<bool>(OsuSetting.ShowFirstRunSetup))
             {
-                // Let the game finish starting first.
-                Scheduler.AddDelayed(() =>
-                {
-                    var install = FindInstall();
-
-                    if (install != null)
-                        Start(install, quiet: true);
-                }, 10000);
+                // Let the game finish starting first, and defer if the player jumped straight into a map.
+                scheduleQuietStartupSync(10000);
             }
+        }
+
+        private void scheduleQuietStartupSync(double delayMs)
+        {
+            Scheduler.AddDelayed(() =>
+            {
+                if (localUserPlayInfo != null && localUserPlayInfo.PlayingState.Value != LocalUserPlayingState.NotPlaying)
+                {
+                    scheduleQuietStartupSync(15000);
+                    return;
+                }
+
+                var install = FindInstall();
+
+                if (install != null)
+                    Start(install, quiet: true);
+            }, delayMs);
         }
 
         /// <summary>
@@ -178,6 +202,50 @@ namespace osu.Game.Database.LazerShare
                 finally
                 {
                     Interlocked.Exchange(ref running, 0);
+                }
+            }, TaskCreationOptions.LongRunning);
+        }
+
+        /// <summary>
+        /// Reclaims standalone duplicated files in TumThai's local <c>files/</c> folder that exist identically in <paramref name="install"/>.
+        /// </summary>
+        public void ReclaimDuplicates(LazerInstall install, Action? onComplete = null)
+        {
+            if (Interlocked.CompareExchange(ref running, 1, 0) != 0)
+                return;
+
+            var notification = new ProgressNotification
+            {
+                Text = $"Freeing duplicated files already in {install.DisplayName}...",
+                State = ProgressNotificationState.Active,
+            };
+
+            notifications?.Post(notification);
+
+            Task.Factory.StartNew(() =>
+            {
+                try
+                {
+                    var (removed, freed) = Manager.ReclaimDuplicatedFiles(install, notification.CancellationToken);
+                    notification.CompletionText = removed > 0
+                        ? $"Freed {FormatBytes(freed)} ({removed:N0} duplicated files; now read directly from {install.DisplayName})."
+                        : $"No duplicated files to free.";
+                    notification.State = ProgressNotificationState.Completed;
+                }
+                catch (OperationCanceledException)
+                {
+                    notification.State = ProgressNotificationState.Cancelled;
+                }
+                catch (Exception e)
+                {
+                    notification.Text = $"Couldn't free duplicated files: {e.Message}";
+                    notification.State = ProgressNotificationState.Cancelled;
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref running, 0);
+                    if (onComplete != null)
+                        Schedule(onComplete);
                 }
             }, TaskCreationOptions.LongRunning);
         }

@@ -16,6 +16,7 @@ namespace osu.Game.Performance
         private int activeSessions;
 
         private GCLatencyMode originalGCMode;
+        private GCLatencyMode? sessionGCMode;
 
         public IDisposable BeginSession()
         {
@@ -34,10 +35,20 @@ namespace osu.Game.Performance
             Logger.Log("Starting high performance session");
 
             originalGCMode = GCSettings.LatencyMode;
-            GCSettings.LatencyMode = GCLatencyMode.LowLatency;
+            sessionGCMode = null;
 
-            // Without doing this, the new GC mode won't kick in until the next GC, which could be at a more noticeable point in time.
-            GC.Collect(0);
+            try
+            {
+                // Workstation GC's LowLatency mode shrinks the Gen 0 allocation budget and disables background
+                // concurrent Gen 2 sweeps, causing 7-50 ms stop-the-world GC freezes mid-song in Unlimited mode.
+                // SustainedLowLatency suppresses blocking Gen 2 pauses while keeping background concurrent Gen 2 active.
+                GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
+                sessionGCMode = GCSettings.LatencyMode;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, $"Failed to set GC LatencyMode to {GCLatencyMode.SustainedLowLatency}");
+            }
         }
 
         private void exitSession()
@@ -50,10 +61,19 @@ namespace osu.Game.Performance
 
             Logger.Log("Ending high performance session");
 
-            if (GCSettings.LatencyMode == GCLatencyMode.LowLatency)
-                GCSettings.LatencyMode = originalGCMode;
+            if (sessionGCMode.HasValue && GCSettings.LatencyMode == sessionGCMode.Value)
+            {
+                try
+                {
+                    GCSettings.LatencyMode = originalGCMode;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex, $"Failed to restore GC LatencyMode to {originalGCMode}");
+                }
+            }
 
-            // No GC.Collect() as we were already collecting at a higher frequency in the old mode.
+            // No GC.Collect() as we were already collecting concurrently during gameplay.
         }
     }
 }

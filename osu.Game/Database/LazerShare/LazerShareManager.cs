@@ -8,6 +8,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using osu.Framework.Extensions;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.Beatmaps;
@@ -49,9 +50,16 @@ namespace osu.Game.Database.LazerShare
         private readonly Storage fileStore;
 
         /// <summary>
-        /// For tests: <c>false</c> forces the copy fallback (as on another drive or a FAT/exFAT one).
+        /// For tests: <c>false</c> forces the cross-drive fallback (as on another drive or a FAT/exFAT one).
         /// </summary>
         internal bool AllowHardLinks { get; set; } = true;
+
+        /// <summary>
+        /// When <c>false</c> (the default) and hard links cannot cross drives, TumThai registers <see cref="LazerInstall.FilesPath"/>
+        /// in <see cref="SharedFileStorage"/> and reads shared files directly in place (0 bytes copied). Set <c>true</c> only in tests
+        /// that explicitly exercise the legacy physical file-copy fallback.
+        /// </summary>
+        internal bool CopyWhenHardLinksUnavailable { get; set; }
 
         public LazerShareManager(RealmAccess realmAccess, Storage storage, OsuConfigManager config, IAPIProvider? api)
         {
@@ -98,7 +106,8 @@ namespace osu.Game.Database.LazerShare
                     plan.Collections = lazer.GetCollectionCount();
                 });
 
-                plan.HardLinksAvailable = canHardLink(install);
+                plan.HardLinksAvailable = CanHardLink(install);
+                plan.DirectReferenceAvailable = !CopyWhenHardLinksUnavailable;
                 return plan;
             }
         }
@@ -115,7 +124,10 @@ namespace osu.Game.Database.LazerShare
 
             using (var lazer = openCopy(install))
             {
-                bool hardLinks = canHardLink(install);
+                bool hardLinks = CanHardLink(install);
+
+                if (!hardLinks && !CopyWhenHardLinksUnavailable)
+                    SharedFileStorage.RegisterSource(storage, install.FilesPath);
 
                 List<Guid> setIds = null!;
                 List<Guid> skinIds = null!;
@@ -445,7 +457,7 @@ namespace osu.Game.Database.LazerShare
         /// Whether files can be hard-linked from lazer's store into TumThai's: tried on one of lazer's own files, linked into
         /// TumThai's folder and removed again. Nothing is written into lazer's folder.
         /// </summary>
-        private bool canHardLink(LazerInstall install)
+        public bool CanHardLink(LazerInstall install)
         {
             if (!AllowHardLinks)
                 return false;
@@ -487,18 +499,130 @@ namespace osu.Game.Database.LazerShare
                     continue;
                 }
 
-                string destination = fileStore.GetFullPath(path, true);
-
-                if (hardLinks && HardLinkHelper.TryCreateHardLink(destination, source))
+                if (hardLinks)
                 {
-                    result.LinkedFiles++;
+                    string destination = fileStore.GetFullPath(path, true);
+
+                    if (HardLinkHelper.TryCreateHardLink(destination, source))
+                    {
+                        result.LinkedFiles++;
+                        continue;
+                    }
+                }
+
+                if (!CopyWhenHardLinksUnavailable)
+                {
+                    result.ReferencedFiles++;
                     continue;
                 }
 
-                File.Copy(source, destination);
+                string copyDestination = fileStore.GetFullPath(path, true);
+                File.Copy(source, copyDestination);
                 result.CopiedFiles++;
-                result.CopiedBytes += new System.IO.FileInfo(destination).Length;
+                result.CopiedBytes += new System.IO.FileInfo(copyDestination).Length;
             }
+        }
+
+        /// <summary>
+        /// Counts standalone (non-hardlinked) files inside TumThai's local <c>files/</c> folder that duplicate identical
+        /// content-addressed files in <paramref name="install"/> (e.g. left over from an earlier cross-drive copy).
+        /// </summary>
+        public (int DuplicateFiles, long DuplicateBytes) CountDuplicatedLocalFiles(LazerInstall install, CancellationToken cancellationToken = default)
+        {
+            string localRoot = fileStore.GetFullPath(string.Empty);
+            if (!Directory.Exists(localRoot) || !Directory.Exists(install.FilesPath) || LazerInstall.IsSameFolder(localRoot, install.FilesPath))
+                return (0, 0);
+
+            int count = 0;
+            long bytes = 0;
+
+            foreach (string localFile in Directory.EnumerateFiles(localRoot, @"*", SearchOption.AllDirectories))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                string hash = Path.GetFileName(localFile);
+                if (hash.Length != 64)
+                    continue;
+
+                // Hard-linked files already share the same inode/MFT record and use 0 extra space; never touch them.
+                if (HardLinkHelper.GetFileLinkCount(localFile) != 1)
+                    continue;
+
+                string relPath = Path.GetRelativePath(localRoot, localFile);
+                string extFile = Path.Combine(install.FilesPath, relPath);
+                if (!File.Exists(extFile))
+                    continue;
+
+                try
+                {
+                    long localLen = new System.IO.FileInfo(localFile).Length;
+                    if (new System.IO.FileInfo(extFile).Length == localLen)
+                    {
+                        count++;
+                        bytes += localLen;
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            return (count, bytes);
+        }
+
+        /// <summary>
+        /// Registers <paramref name="install"/> as a direct read-only file source and deletes standalone (non-hardlinked) copies in
+        /// TumThai's local <c>files/</c> folder after verifying each external file's SHA-256 matches its content-addressed hash.
+        /// </summary>
+        public (int RemovedFiles, long FreedBytes) ReclaimDuplicatedFiles(LazerInstall install, CancellationToken cancellationToken = default)
+        {
+            string localRoot = fileStore.GetFullPath(string.Empty);
+            if (!Directory.Exists(localRoot) || !Directory.Exists(install.FilesPath) || LazerInstall.IsSameFolder(localRoot, install.FilesPath))
+                return (0, 0);
+
+            SharedFileStorage.RegisterSource(storage, install.FilesPath);
+
+            int removed = 0;
+            long freed = 0;
+
+            foreach (string localFile in Directory.EnumerateFiles(localRoot, @"*", SearchOption.AllDirectories))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                string hash = Path.GetFileName(localFile);
+                if (hash.Length != 64)
+                    continue;
+
+                if (HardLinkHelper.GetFileLinkCount(localFile) != 1)
+                    continue;
+
+                string relPath = Path.GetRelativePath(localRoot, localFile);
+                string extFile = Path.Combine(install.FilesPath, relPath);
+                if (!File.Exists(extFile))
+                    continue;
+
+                try
+                {
+                    long localLen = new System.IO.FileInfo(localFile).Length;
+                    if (new System.IO.FileInfo(extFile).Length != localLen)
+                        continue;
+
+                    using (var extStream = new FileStream(extFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    {
+                        if (!string.Equals(extStream.ComputeSHA2Hash(), hash, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                    }
+
+                    File.Delete(localFile);
+                    removed++;
+                    freed += localLen;
+                }
+                catch
+                {
+                }
+            }
+
+            return (removed, freed);
         }
 
         private static void remapFiles(Realm r, IList<RealmNamedFileUsage> usages, Dictionary<string, RealmFile> files)
@@ -1175,11 +1299,12 @@ namespace osu.Game.Database.LazerShare
         public int Collections;
         public long MissingBytes;
         public bool HardLinksAvailable;
+        public bool DirectReferenceAvailable = true;
 
         /// <summary>
-        /// The disk space a sync takes: none with hard links, the files' size without.
+        /// The disk space a sync takes: none with hard links or direct cross-drive file lookup, the files' size only when forced to copy.
         /// </summary>
-        public long SpaceNeeded => HardLinksAvailable ? 0 : MissingBytes;
+        public long SpaceNeeded => HardLinksAvailable || DirectReferenceAvailable ? 0 : MissingBytes;
 
         public LazerSharePlan(LazerInstall install)
         {
@@ -1195,6 +1320,7 @@ namespace osu.Game.Database.LazerShare
         public int Skins;
         public int Collections;
         public int LinkedFiles;
+        public int ReferencedFiles;
         public int CopiedFiles;
         public long CopiedBytes;
         public int MissingFiles;
@@ -1203,7 +1329,7 @@ namespace osu.Game.Database.LazerShare
 
         public override string ToString() =>
             $"{BeatmapSets} sets ({Beatmaps} difficulties, {SkippedSets} skipped), {Skins} skins, {Collections} collections; "
-            + $"{LinkedFiles} files linked, {CopiedFiles} copied ({CopiedBytes / 1048576.0:N1} MB), {MissingFiles} missing; {Elapsed.TotalSeconds:N1} s";
+            + $"{LinkedFiles} files linked, {ReferencedFiles} referenced in-place, {CopiedFiles} copied ({CopiedBytes / 1048576.0:N1} MB), {MissingFiles} missing; {Elapsed.TotalSeconds:N1} s";
     }
 
     public enum LazerShareFailure

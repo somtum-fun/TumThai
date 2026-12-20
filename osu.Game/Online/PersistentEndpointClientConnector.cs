@@ -62,10 +62,11 @@ namespace osu.Game.Online
             started = true;
         }
 
-        public Task Reconnect()
+        public async Task Reconnect()
         {
             Logger.Log($"{ClientName} reconnecting...", LoggingTarget.Network);
-            return Task.Run(connectIfPossible);
+            await disconnect(true).ConfigureAwait(false);
+            await connectIfPossible().ConfigureAwait(false);
         }
 
         private async Task connectIfPossible()
@@ -170,13 +171,24 @@ namespace osu.Game.Online
 
             await disconnect(true).ConfigureAwait(false);
 
-            if (ex != null)
-                await handleErrorAndDelay(ex, CancellationToken.None).ConfigureAwait(false);
+            var delayToken = connectCancelSource.Token;
+
+            if (ex != null && !hasBeenCancelled)
+            {
+                try
+                {
+                    await handleErrorAndDelay(ex, delayToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+            }
             else
                 Logger.Log($"{ClientName} disconnected", LoggingTarget.Network);
 
             // make sure a disconnect wasn't triggered (and this is still the active connection).
-            if (!hasBeenCancelled)
+            if (!hasBeenCancelled && !delayToken.IsCancellationRequested)
                 await Task.Run(connect, CancellationToken.None).ConfigureAwait(false);
         }
 

@@ -12,6 +12,9 @@
     <Version>0.0.0</Version>
     <FileVersion>0.0.0</FileVersion>
     <CETCompat>false</CETCompat>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
   </PropertyGroup>
   <PropertyGroup Condition="'$(SomtumServer)' == 'dev'">
     <AssemblyTitle>TumThai Dev</AssemblyTitle>

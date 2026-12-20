@@ -8,6 +8,7 @@ using osu.Framework.Extensions;
 using osu.Framework.IO.Stores;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using osu.Game.Database.LazerShare;
 using osu.Game.Extensions;
 using osu.Game.IO;
 using osu.Game.Models;
@@ -21,6 +22,7 @@ namespace osu.Game.Database
     public class RealmFileStore
     {
         private readonly RealmAccess realm;
+        private readonly Storage localStorage;
 
         public readonly IResourceStore<byte[]> Store;
 
@@ -30,7 +32,8 @@ namespace osu.Game.Database
         {
             this.realm = realm;
 
-            Storage = storage.GetStorageForDirectory(@"files");
+            localStorage = storage.GetStorageForDirectory(@"files");
+            Storage = SharedFileStorage.ForFiles(storage, localStorage);
             Store = new StorageBackedResourceStore(Storage);
         }
 
@@ -63,13 +66,13 @@ namespace osu.Game.Database
             if (data is FileStream fs && preferHardLinks)
             {
                 // attempt to do a fast hard link rather than copy.
-                if (HardLinkHelper.TryCreateHardLink(Storage.GetFullPath(file.GetStoragePath(), true), fs.Name))
+                if (HardLinkHelper.TryCreateHardLink(localStorage.GetFullPath(file.GetStoragePath(), true), fs.Name))
                     return;
             }
 
             data.Seek(0, SeekOrigin.Begin);
 
-            using (var output = Storage.CreateFileSafely(file.GetStoragePath()))
+            using (var output = localStorage.CreateFileSafely(file.GetStoragePath()))
                 data.CopyTo(output);
 
             data.Seek(0, SeekOrigin.Begin);
@@ -80,11 +83,11 @@ namespace osu.Game.Database
             string path = file.GetStoragePath();
 
             // we may be re-adding a file to fix missing store entries.
-            if (!Storage.Exists(path))
+            if (!localStorage.Exists(path))
                 return false;
 
             // even if the file already exists, check the existing checksum for safety.
-            using (var stream = Storage.GetStream(path))
+            using (var stream = localStorage.GetStream(path))
                 return stream.ComputeSHA2Hash() == file.Hash;
         }
 
@@ -107,7 +110,7 @@ namespace osu.Game.Database
                     try
                     {
                         removedFiles++;
-                        Storage.Delete(file.GetStoragePath());
+                        localStorage.Delete(file.GetStoragePath());
                         r.Remove(file);
                     }
                     catch (Exception e)

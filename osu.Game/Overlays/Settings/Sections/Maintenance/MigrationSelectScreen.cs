@@ -11,6 +11,7 @@ using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
+using osu.Game.Configuration;
 using osu.Game.IO;
 using osu.Game.Localisation;
 using osu.Game.Overlays.Dialog;
@@ -31,6 +32,9 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
         [Resolved(canBeNull: true)]
         private Database.LazerShare.LazerShareRunner lazerShare { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private OsuConfigManager config { get; set; }
+
         protected override DirectoryInfo InitialPath => new DirectoryInfo(storage.GetFullPath(string.Empty)).Parent;
 
         public override bool AllowExternalScreenChange => false;
@@ -44,13 +48,26 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
         protected override void OnSelection(DirectoryInfo directory)
         {
         // TumThai: never osu!lazer's or another lazer fork's own folder (both games would write to one database). Offer sharing instead.
-        if (lazerShare?.IsLazerFolder(directory.FullName) == true)
+        var foreignInstall = Database.LazerShare.LazerInstall.FromFolder(directory.FullName);
+        string ownPath = storage.GetFullPath(string.Empty);
+        bool isExistingTumThaiFolder = foreignInstall != null
+                                       && (File.Exists(Path.Combine(foreignInstall.DataPath, @"tumthai-install-id"))
+                                           || foreignInstall.DisplayName.StartsWith(@"TumThai", StringComparison.OrdinalIgnoreCase));
+        bool isForeignLazerFolder = lazerShare?.IsLazerFolder(directory.FullName) == true
+                                    || (foreignInstall != null
+                                        && !isExistingTumThaiFolder
+                                        && !Database.LazerShare.LazerInstall.IsSameFolder(foreignInstall.DataPath, ownPath)
+                                        && !Database.LazerShare.LazerInstall.IsSameFolder(foreignInstall.Root, ownPath));
+
+        if (isForeignLazerFolder)
         {
-            var foundInstall = Database.LazerShare.LazerInstall.FromFolder(directory.FullName);
-            dialogOverlay?.Push(new LazerFolderDialog(foundInstall?.DisplayName ?? @"osu!lazer", () =>
+            dialogOverlay?.Push(new LazerFolderDialog(foreignInstall?.DisplayName ?? @"osu!lazer", () =>
             {
-                if (foundInstall != null)
-                    lazerShare.Start(foundInstall);
+                if (foreignInstall != null && lazerShare != null)
+                {
+                    config?.SetValue(OsuSetting.LazerShareFolder, foreignInstall.Root);
+                    lazerShare.Start(foreignInstall);
+                }
 
                 this.Exit();
             }));
@@ -83,7 +100,7 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
 
                     // Not using CreateSubDirectory as it throws unexpectedly when attempting to create a directory when already at the root of a disk.
                     // See https://cs.github.com/dotnet/runtime/blob/f1bdd5a6182f43f3928b389b03f7bc26f826c8bc/src/libraries/System.Private.CoreLib/src/System/IO/DirectoryInfo.cs#L88-L94
-                    target = Directory.CreateDirectory(Path.Combine(target.FullName, @"osu-lazer"));
+                    target = Directory.CreateDirectory(Path.Combine(target.FullName, @"TumThai"));
                 }
             }
             catch (Exception e)
