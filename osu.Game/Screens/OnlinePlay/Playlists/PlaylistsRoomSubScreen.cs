@@ -51,16 +51,6 @@ namespace osu.Game.Screens.OnlinePlay.Playlists
     public partial class PlaylistsRoomSubScreen : OnlinePlaySubScreen, IPreviewTrackOwner
     {
         /// <summary>
-        /// Footer height.
-        /// </summary>
-        private const float footer_height = ScreenFooter.HEIGHT;
-
-        /// <summary>
-        /// Padding between content and footer.
-        /// </summary>
-        private const float footer_padding = 30;
-
-        /// <summary>
         /// Internal padding of the content.
         /// </summary>
         private const float content_padding = 20;
@@ -191,11 +181,7 @@ namespace osu.Game.Screens.OnlinePlay.Playlists
                         new Container
                         {
                             RelativeSizeAxes = Axes.Both,
-                            Padding = new MarginPadding
-                            {
-                                Horizontal = 30,
-                                Bottom = footer_height + footer_padding
-                            },
+                            Padding = new MarginPadding(30),
                             Children = new[]
                             {
                                 roomContent = new GridContainer
@@ -609,7 +595,10 @@ namespace osu.Game.Screens.OnlinePlay.Playlists
         /// </summary>
         private void startPlay()
         {
-            if (!this.IsCurrentScreen() || SelectedItem.Value == null)
+            // fallback is to allow this class to operate when there is no parent OnlineScreen (testing purposes).
+            var targetScreen = (Screen?)parentScreen ?? this;
+
+            if (!targetScreen.IsCurrentScreen() || SelectedItem.Value == null)
                 return;
 
             if (Mods.Value.FirstOrDefault(m => !m.UserPlayable && m is IDeviceOnlyMod) is IDeviceOnlyMod deviceOnly)
@@ -631,8 +620,6 @@ namespace osu.Game.Screens.OnlinePlay.Playlists
 
             sampleStart?.Play();
 
-            // fallback is to allow this class to operate when there is no parent OnlineScreen (testing purposes).
-            var targetScreen = (Screen?)parentScreen ?? this;
             targetScreen.Push(new PlayerLoader(() => new PlaylistsPlayer(room, gameplayItem)
             {
                 Exited = () => leaderboard.RefetchScores()

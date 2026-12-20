@@ -119,7 +119,7 @@ namespace osu.Game.Graphics.UserInterface
             {
                 // Handle case where a click is triggered via TriggerClick().
                 if (!IsHovered)
-                    hover.FadeOutFromOne(1600);
+                    hover.FadeOutFromOne(1600, Easing.OutQuint);
 
                 hover.FlashColour(FlashColour, 800, Easing.OutQuint);
             }

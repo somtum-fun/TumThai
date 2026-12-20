@@ -384,8 +384,8 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
             dangerousUnlimitedNoCap.BindValueChanged(v =>
             {
                 dangerousUnlimitedNote.Value = v.NewValue
-                    ? new SettingsNote.Data("Unsafe mode enabled: Unlimited can now uncap update/input/audio too. Disable this first if audio starts doubling, popping, or stuttering.", SettingsNote.Type.Warning)
-                    : new SettingsNote.Data("Recommended: leave this off. Unlimited will still uncap rendering, but keeps audio/input/update protected.", SettingsNote.Type.Informational);
+                    ? new SettingsNote.Data("Unsafe mode enabled: Unlimited can now uncap input and audio scheduling too. Disable this first if audio starts doubling, popping, or stuttering.", SettingsNote.Type.Warning)
+                    : new SettingsNote.Data("Recommended: leave this off. Unlimited uncapped rendering still keeps input and audio scheduling protected.", SettingsNote.Type.Informational);
             }, true);
 
             bool isDeferredRenderer(RendererType t) =>

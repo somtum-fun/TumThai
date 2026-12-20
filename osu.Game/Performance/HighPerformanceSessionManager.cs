@@ -14,18 +14,22 @@ namespace osu.Game.Performance
     {
         public bool IsSessionActive => activeSessions > 0;
 
-        private const long low_ram_threshold_bytes = (long)(6.5 * 1024 * 1024 * 1024);
-
         private int activeSessions;
 
         private GCLatencyMode originalGCMode;
-        private GCLatencyMode appliedGCMode;
+        private GCLatencyMode? appliedGCMode;
 
         public IDisposable BeginSession()
         {
             enterSession();
             return new InvokeOnDisposal<HighPerformanceSessionManager>(this, static m => m.exitSession());
         }
+
+        /// <summary>
+        /// Retained for platform subclass compatibility; <see cref="HighPerformanceSessionManager"/> now always uses
+        /// <see cref="GCLatencyMode.SustainedLowLatency"/> across gameplay sessions.
+        /// </summary>
+        protected virtual bool PreferSustainedLowLatencyGC => true;
 
         /// <summary>
         /// Invoked on the transition from zero to one active high-performance session so platform
@@ -54,28 +58,27 @@ namespace osu.Game.Performance
 
             Logger.Log("Starting high performance session");
 
-            // Flush beatmap, skin, and sample loading allocations across all generations while still in PlayerLoader
-            // (before gameplay starts) so the Gen 2 heap begins clean and avoids emergency mid-combo collections.
             if (PotatoMode.UltraActive)
             {
                 GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
                 GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             }
-            else
-            {
-                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
-            }
 
             originalGCMode = GCSettings.LatencyMode;
+            appliedGCMode = null;
 
-            // On memory-tight mobile devices (e.g. <= 6 GB RAM) or in Ultra Ultimate Potato Mode, SustainedLowLatency
-            // suppresses blocking Gen 2 pauses while still permitting concurrent background Gen 2 sweeps on marathon maps
-            // instead of hitting a sudden stop-the-world OOM collection mid-song.
-            long totalMemory = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
-            bool useSustainedMode = PotatoMode.UltraActive || (RuntimeInfo.IsMobile && totalMemory > 0 && totalMemory < low_ram_threshold_bytes);
-
-            appliedGCMode = useSustainedMode ? GCLatencyMode.SustainedLowLatency : GCLatencyMode.LowLatency;
-            GCSettings.LatencyMode = appliedGCMode;
+            try
+            {
+                // Workstation GC's LowLatency mode shrinks the Gen 0 allocation budget drastically and forbids
+                // background concurrent Gen 2 sweeps, causing 7-50 ms stop-the-world freezes mid-map in Unlimited mode.
+                // SustainedLowLatency suppresses blocking Gen 2 pauses while permitting concurrent background Gen 2 sweeps.
+                GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
+                appliedGCMode = GCSettings.LatencyMode;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, $"Failed to set GC LatencyMode to {GCLatencyMode.SustainedLowLatency}");
+            }
 
             try
             {
@@ -106,8 +109,17 @@ namespace osu.Game.Performance
                 Logger.Log($"Platform high-performance session hook failed on exit: {ex.Message}", LoggingTarget.Performance);
             }
 
-            if (GCSettings.LatencyMode == appliedGCMode)
-                GCSettings.LatencyMode = originalGCMode;
+            if (appliedGCMode.HasValue && GCSettings.LatencyMode == appliedGCMode.Value)
+            {
+                try
+                {
+                    GCSettings.LatencyMode = originalGCMode;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex, $"Failed to restore GC LatencyMode to {originalGCMode}");
+                }
+            }
 
             if (PotatoMode.UltraActive)
                 GC.Collect(1, GCCollectionMode.Optimized, blocking: false);

@@ -114,7 +114,9 @@ namespace osu.Game.Overlays.FirstRunSetup
 
                 string space = plan.HardLinksAvailable
                     ? "It takes no extra disk space."
-                    : $"{found.DisplayName} is on another drive, so files are copied into TumThai's folder: about {LazerShareRunner.FormatBytes(plan.SpaceNeeded)}.";
+                    : plan.SpaceNeeded == 0
+                        ? $"It takes no extra disk space ({found.DisplayName} is on another drive, so TumThai reads its files directly in place without copying them)."
+                        : $"{found.DisplayName} is on another drive, so files are copied into TumThai's folder: about {LazerShareRunner.FormatBytes(plan.SpaceNeeded)}.";
 
                 description.Text = plan.BeatmapSets + plan.Skins == 0
                     ? $"Found {found.DisplayName} at {found.DataPath}. TumThai already has everything in it."

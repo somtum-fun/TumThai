@@ -97,7 +97,7 @@ namespace osu.Game.Skinning
             this.host = host;
             this.resources = resources;
 
-            userFiles = new StorageBackedResourceStore(storage.GetStorageForDirectory("files"));
+            userFiles = new RealmFileStore(realm, storage).Store;
 
             skinImporter = new SkinImporter(storage, realm, this)
             {

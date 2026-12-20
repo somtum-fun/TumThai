@@ -109,6 +109,104 @@ namespace osu.Game.Tests.Database
         }
 
         [Test]
+        public void TestZeroByteCrossDriveReferenceModeAndReadOnlyCleanup()
+        {
+            RunTestWithRealm((realm, storage) =>
+            {
+                using (new RealmRulesetStore(realm, storage))
+                {
+                    var install = createLazer(storage, withSkinAndCollection: true);
+                    var before = hashFolder(install.DataPath);
+                    var manager = new LazerShareManager(realm, storage, new OsuConfigManager(storage), null) { AllowHardLinks = false };
+
+                    var plan = manager.Inspect(install);
+                    Assert.That(plan.HardLinksAvailable, Is.False);
+                    Assert.That(plan.SpaceNeeded, Is.Zero, "cross-drive sharing reads files in place without copying");
+
+                    var result = manager.Sync(install);
+                    Assert.That(result.LinkedFiles, Is.Zero);
+                    Assert.That(result.CopiedFiles, Is.Zero);
+                    Assert.That(result.CopiedBytes, Is.Zero);
+                    Assert.That(result.ReferencedFiles, Is.GreaterThan(0));
+
+                    var localFiles = storage.GetStorageForDirectory(@"files");
+                    var realmStore = new RealmFileStore(realm, storage);
+
+                    realm.Run(r =>
+                    {
+                        var set = r.All<BeatmapSetInfo>().Single(s => !s.Protected);
+                        foreach (var usage in set.Files)
+                        {
+                            string rel = usage.File.GetStoragePath();
+                            Assert.That(localFiles.Exists(rel), Is.False, "zero duplicate files written to TumThai's local files/ folder");
+                            Assert.That(realmStore.Storage.Exists(rel), Is.True, "RealmFileStore resolves cross-drive shared file");
+                            Assert.That(realmStore.Store.Get(rel), Is.Not.Empty);
+
+                            string resolvedFull = realmStore.Storage.GetFullPath(rel);
+                            using (var stream = realmStore.Storage.GetStream(resolvedFull))
+                                Assert.That(stream, Is.Not.Null, "BeginExternalEditing full-path GetStream resolves cleanly");
+                        }
+
+                        var skin = r.All<SkinInfo>().Single(s => s.Name == "Lazer skin");
+                        foreach (var usage in skin.Files)
+                            Assert.That(realmStore.Store.Get(usage.File.GetStoragePath()), Is.Not.Empty);
+                    });
+
+                    // Deleting shared models in TumThai and running RealmFileStore.Cleanup() must NEVER delete files in osu!lazer's folder.
+                    realm.Write(r =>
+                    {
+                        r.RemoveRange(r.All<BeatmapSetInfo>().Where(s => !s.Protected));
+                        r.RemoveRange(r.All<SkinInfo>().Where(s => s.Name == "Lazer skin"));
+                    });
+                    realmStore.Cleanup();
+
+                    Assert.That(hashFolder(install.DataPath), Is.EquivalentTo(before), "cleanup never modifies or deletes anything in the shared lazer folder");
+                }
+            });
+        }
+
+        [Test]
+        public void TestReclaimDuplicatedFilesFreesCopiedSpaceSafely()
+        {
+            RunTestWithRealm((realm, storage) =>
+            {
+                using (new RealmRulesetStore(realm, storage))
+                {
+                    var install = createLazer(storage, withSkinAndCollection: true);
+                    var before = hashFolder(install.DataPath);
+
+                    // Simulate a previous cross-drive physical copy onto TumThai's drive.
+                    var copyManager = new LazerShareManager(realm, storage, new OsuConfigManager(storage), null)
+                    {
+                        AllowHardLinks = false,
+                        CopyWhenHardLinksUnavailable = true,
+                    };
+                    var copied = copyManager.Sync(install);
+                    Assert.That(copied.CopiedFiles, Is.GreaterThan(0));
+                    Assert.That(copied.CopiedBytes, Is.GreaterThan(0));
+
+                    var (dupCount, dupBytes) = copyManager.CountDuplicatedLocalFiles(install);
+                    Assert.That(dupCount, Is.EqualTo(copied.CopiedFiles));
+                    Assert.That(dupBytes, Is.EqualTo(copied.CopiedBytes));
+
+                    var (removed, freed) = copyManager.ReclaimDuplicatedFiles(install);
+                    Assert.That(removed, Is.EqualTo(copied.CopiedFiles));
+                    Assert.That(freed, Is.EqualTo(copied.CopiedBytes));
+                    Assert.That(copyManager.CountDuplicatedLocalFiles(install).DuplicateFiles, Is.Zero);
+
+                    // Every beatmap & skin file continues resolving directly from install.FilesPath, and install.DataPath is untouched.
+                    var realmStore = new RealmFileStore(realm, storage);
+                    realm.Run(r =>
+                    {
+                        var set = r.All<BeatmapSetInfo>().Single(s => !s.Protected);
+                        Assert.That(set.Files.All(f => realmStore.Store.Get(f.File.GetStoragePath())?.Length > 0), Is.True);
+                    });
+                    Assert.That(hashFolder(install.DataPath), Is.EquivalentTo(before));
+                }
+            });
+        }
+
+        [Test]
         public void TestCopyFallbackReportsSpace()
         {
             RunTestWithRealm((realm, storage) =>
@@ -116,7 +214,11 @@ namespace osu.Game.Tests.Database
                 using (new RealmRulesetStore(realm, storage))
                 {
                     var install = createLazer(storage);
-                    var manager = new LazerShareManager(realm, storage, new OsuConfigManager(storage), null) { AllowHardLinks = false };
+                    var manager = new LazerShareManager(realm, storage, new OsuConfigManager(storage), null)
+                    {
+                        AllowHardLinks = false,
+                        CopyWhenHardLinksUnavailable = true,
+                    };
 
                     var plan = manager.Inspect(install);
                     Assert.That(plan.HardLinksAvailable, Is.False);
@@ -395,6 +497,9 @@ namespace osu.Game.Tests.Database
                 makeDummyClient(Path.Combine(roaming, "osu"));
                 makeDummyClient(Path.Combine(roaming, "torii-osu"));
                 makeDummyClient(Path.Combine(roaming, "g0v0"));
+                makeDummyClient(Path.Combine(roaming, "mosu"));
+                makeDummyClient(Path.Combine(roaming, "brand-new-lazer-fork"));
+                makeDummyClient(Path.Combine(roaming, "TumThaiDev")); // own folder: must be ignored
                 makeDummyClient(Path.Combine(local, "osu-tachyon"));
                 makeDummyClient(Path.Combine(linuxHome, ".var", "app", "sh.ppy.osu", "data", "osu"));
 
@@ -415,6 +520,8 @@ namespace osu.Game.Tests.Database
                     "osu!(tachyon)",
                     "Torii",
                     "g0v0",
+                    "Morasooma",
+                    "brand-new-lazer-fork",
                     "mcosu-lazer",
                 }));
 

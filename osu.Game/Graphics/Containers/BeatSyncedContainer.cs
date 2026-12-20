@@ -28,6 +28,15 @@ namespace osu.Game.Graphics.Containers
 
         private TimingControlPoint? lastTimingPoint { get; set; }
 
+        private ControlPointInfo? cachedControlPoints;
+        private int cachedControlPointsVersion = -1;
+        private TimingControlPoint cachedTimingPoint = TimingControlPoint.DEFAULT;
+        private double cachedTimingStart = double.NaN;
+        private double cachedTimingEnd = double.NaN;
+        private EffectControlPoint cachedEffectPoint = EffectControlPoint.DEFAULT;
+        private double cachedEffectStart = double.NaN;
+        private double cachedEffectEnd = double.NaN;
+
         protected bool IsKiaiTime { get; private set; }
 
         /// <summary>
@@ -129,8 +138,47 @@ namespace osu.Game.Graphics.Containers
 
                 currentTrackTime = BeatSyncSource.Clock.CurrentTime + early;
 
-                TimingPoint = BeatSyncSource.ControlPoints?.TimingPointAt(currentTrackTime) ?? TimingControlPoint.DEFAULT;
-                EffectPoint = BeatSyncSource.ControlPoints?.EffectPointAt(currentTrackTime) ?? EffectControlPoint.DEFAULT;
+                var controlPoints = BeatSyncSource.ControlPoints;
+
+                if (controlPoints == null)
+                {
+                    TimingPoint = TimingControlPoint.DEFAULT;
+                    EffectPoint = EffectControlPoint.DEFAULT;
+                }
+                else
+                {
+                    int version = controlPoints.Version;
+
+                    if (!ReferenceEquals(controlPoints, cachedControlPoints) || version != cachedControlPointsVersion)
+                    {
+                        cachedControlPoints = controlPoints;
+                        cachedControlPointsVersion = version;
+                        cachedTimingStart = double.NaN;
+                        cachedTimingEnd = double.NaN;
+                        cachedEffectStart = double.NaN;
+                        cachedEffectEnd = double.NaN;
+                    }
+
+                    if (currentTrackTime >= cachedTimingStart && currentTrackTime < cachedTimingEnd)
+                    {
+                        TimingPoint = cachedTimingPoint;
+                    }
+                    else
+                    {
+                        cachedTimingPoint = controlPoints.TimingPointAtWithBounds(currentTrackTime, out cachedTimingStart, out cachedTimingEnd);
+                        TimingPoint = cachedTimingPoint;
+                    }
+
+                    if (currentTrackTime >= cachedEffectStart && currentTrackTime < cachedEffectEnd)
+                    {
+                        EffectPoint = cachedEffectPoint;
+                    }
+                    else
+                    {
+                        cachedEffectPoint = controlPoints.EffectPointAtWithBounds(currentTrackTime, out cachedEffectStart, out cachedEffectEnd);
+                        EffectPoint = cachedEffectPoint;
+                    }
+                }
             }
             else
             {

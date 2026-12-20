@@ -106,7 +106,7 @@ namespace osu.Game.Graphics.Containers
             }
 
             [Resolved(canBeNull: true)]
-            private OsuGame? game { get; set; }
+            private IScalingContainerDrawSizeSource? drawSizeSource { get; set; }
 
             [BackgroundDependencyLoader]
             private void load(OsuConfigManager osuConfig)
@@ -129,8 +129,8 @@ namespace osu.Game.Graphics.Containers
 
             protected override void Update()
             {
-                if (game != null)
-                    TargetDrawSize = game.ScalingContainerTargetDrawSize;
+                if (drawSizeSource != null)
+                    TargetDrawSize = drawSizeSource.ScalingContainerTargetDrawSize;
                 Scale = new Vector2(CurrentScale);
                 Size = new Vector2(1 / CurrentScale);
 

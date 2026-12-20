@@ -53,26 +53,36 @@ namespace osu.Game.Online.Spectator
             }
         }
 
-        protected override async Task<bool> BeginPlayingInternal(long? scoreToken, SpectatorState state)
+        protected override Task<bool> BeginPlayingInternal(long? scoreToken, SpectatorState state)
+            => beginPlayingInternal(scoreToken, state, allowReconnectRetry: true);
+
+        private async Task<bool> beginPlayingInternal(long? scoreToken, SpectatorState state, bool allowReconnectRetry)
         {
             if (!IsConnected.Value)
-                return false;
+            {
+                if (allowReconnectRetry && connector != null)
+                    _ = Task.Run(connector.Reconnect);
 
-            Debug.Assert(connection != null);
+                return false;
+            }
+
+            if (connection is not { } currentConnection)
+                return false;
 
             try
             {
-                await connection.InvokeAsync(nameof(ISpectatorServer.BeginPlaySessionV2), scoreToken, state).ConfigureAwait(false);
+                await currentConnection.InvokeAsync(nameof(ISpectatorServer.BeginPlaySessionV2), scoreToken, state).ConfigureAwait(false);
                 return true;
             }
             catch (Exception exception)
             {
-                if (exception.GetHubExceptionMessage() == HubClientConnector.SERVER_SHUTDOWN_MESSAGE)
-                {
-                    Debug.Assert(connector != null);
+                string? hubError = exception.GetHubExceptionMessage();
 
+                if (allowReconnectRetry && connector != null && (hubError == null || hubError == HubClientConnector.SERVER_SHUTDOWN_MESSAGE))
+                {
+                    Logger.Log($"{nameof(OnlineSpectatorClient)}.{nameof(BeginPlayingInternal)} reconnecting after broken socket ({exception.Message})...", LoggingTarget.Network);
                     await connector.Reconnect().ConfigureAwait(false);
-                    return await BeginPlayingInternal(scoreToken, state).ConfigureAwait(false);
+                    return await beginPlayingInternal(scoreToken, state, allowReconnectRetry: false).ConfigureAwait(false);
                 }
 
                 // Exceptions can occur if, for instance, the locally played beatmap doesn't have a server-side counterpart.
@@ -85,12 +95,10 @@ namespace osu.Game.Online.Spectator
 
         protected override Task SendFramesInternal(long? scoreToken, FrameDataBundle bundle)
         {
-            if (!IsConnected.Value)
-                return Task.CompletedTask;
+            if (!IsConnected.Value || connection is not { } currentConnection)
+                return Task.FromException(new InvalidOperationException("Spectator hub is not connected."));
 
-            Debug.Assert(connection != null);
-
-            return connection.SendAsync(nameof(ISpectatorServer.SendFrameDataV2), scoreToken, bundle);
+            return currentConnection.SendAsync(nameof(ISpectatorServer.SendFrameDataV2), scoreToken, bundle);
         }
 
         protected override Task EndPlayingInternal(long? scoreToken, SpectatedUserState finalState)

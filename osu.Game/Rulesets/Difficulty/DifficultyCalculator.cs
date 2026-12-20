@@ -128,6 +128,8 @@ namespace osu.Game.Rulesets.Difficulty
 
             foreach (var obj in Beatmap.HitObjects)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 progressiveBeatmap.HitObjects.Add(obj);
 
                 while (currentIndex < difficultyObjects.Length && difficultyObjects[currentIndex].BaseObject.GetEndTime() <= obj.GetEndTime())

@@ -4,6 +4,8 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -14,6 +16,7 @@ using osu.Game.Database.LazerShare;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Screens;
 
@@ -31,6 +34,12 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
 
         [Resolved]
         private INotificationOverlay? notifications { get; set; }
+
+        [Resolved]
+        private IDialogOverlay? dialogOverlay { get; set; }
+
+        private CancellationTokenSource? duplicateScanCancellation;
+        private SettingsButtonV2 reclaimButton = null!;
 
         private readonly Bindable<string> folder = new Bindable<string>();
         private readonly Bindable<string> selectedClient = new Bindable<string>();
@@ -62,13 +71,19 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
                     Current = selectedClient,
                 })
                 {
-                    Keywords = new[] { @"lazer", @"fork", @"torii", @"g0v0", @"tachyon", @"client" },
+                    Keywords = new[] { @"lazer", @"fork", @"torii", @"g0v0", @"tachyon", @"morasooma", @"mosu", @"nekosu", @"client" },
                 },
                 syncButton = new SettingsButtonV2
                 {
                     Text = @"Sync with osu!lazer or fork now",
-                    Keywords = new[] { @"lazer", @"fork", @"torii", @"g0v0", @"tachyon", @"share", @"sync", @"import", @"beatmaps", @"skins" },
+                    Keywords = new[] { @"lazer", @"fork", @"torii", @"g0v0", @"tachyon", @"morasooma", @"mosu", @"nekosu", @"share", @"sync", @"import", @"beatmaps", @"skins" },
                     Action = syncNow,
+                },
+                reclaimButton = new SettingsButtonV2
+                {
+                    Text = @"Free duplicated files in TumThai",
+                    Keywords = new[] { @"lazer", @"fork", @"space", @"duplicate", @"disk", @"clean" },
+                    Alpha = 0,
                 },
                 new SettingsItemV2(new FormCheckBox
                 {
@@ -82,7 +97,7 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
                 new SettingsButtonV2
                 {
                     Text = @"Choose client folder...",
-                    Keywords = new[] { @"lazer", @"fork", @"torii", @"g0v0", @"tachyon", @"folder" },
+                    Keywords = new[] { @"lazer", @"fork", @"torii", @"g0v0", @"tachyon", @"morasooma", @"mosu", @"folder" },
                     Action = () => performer?.PerformFromScreen(menu => menu.Push(new LazerDirectorySelectScreen(folder))),
                 },
             });
@@ -142,9 +157,73 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
                 ? $"Sync with {install.DisplayName} now"
                 : @"Sync with osu!lazer or fork now";
 
-            status.Text = install != null
-                ? $"Shares {install.DisplayName}'s beatmaps, skins and collections from {install.DataPath}, read-only and without using extra disk space. Supports osu!lazer and lazer-based clients (Torii, g0v0, Tachyon, etc.): nothing is written to its folder, and its scores and settings aren't taken."
-                : "No osu!lazer or lazer-based client (Torii, g0v0, Tachyon, etc.) was found on this computer. If one is installed somewhere else, choose its folder below.";
+            if (install != null)
+            {
+                bool sameDriveHardLinks = runner?.Manager.CanHardLink(install) != false;
+                string modeNote = sameDriveHardLinks
+                    ? $"Shares {install.DisplayName}'s beatmaps, skins and collections from {install.DataPath}, read-only and without using extra disk space (hard-linked)."
+                    : $"{install.DisplayName} is on another drive ({install.DataPath}), so TumThai reads its beatmap and skin files directly in place without copying them or using extra disk space (you can also move TumThai's folder to the same drive above to use hard links).";
+
+                status.Text = $"{modeNote} Supports osu!lazer and lazer-based clients (Torii, g0v0, Tachyon, Morasooma, etc.): nothing is written to its folder, and its scores and settings aren't taken.";
+            }
+            else
+            {
+                status.Text = "No osu!lazer or lazer-based client (Torii, g0v0, Tachyon, Morasooma, etc.) was found on this computer. If one is installed somewhere else, choose its folder below.";
+            }
+
+            refreshDuplicateSpaceButton(install);
+        }
+
+        private void refreshDuplicateSpaceButton(LazerInstall? install)
+        {
+            duplicateScanCancellation?.Cancel();
+            reclaimButton.Alpha = 0;
+            reclaimButton.Action = null;
+
+            if (runner == null || install == null)
+                return;
+
+            var cts = duplicateScanCancellation = new CancellationTokenSource();
+            var token = cts.Token;
+            var targetInstall = install;
+
+            Task.Run(() =>
+            {
+                var (dupFiles, dupBytes) = runner.Manager.CountDuplicatedLocalFiles(targetInstall, token);
+                if (token.IsCancellationRequested || dupFiles <= 0 || dupBytes <= 0)
+                    return;
+
+                Schedule(() =>
+                {
+                    if (token.IsCancellationRequested)
+                        return;
+
+                    string sizeText = LazerShareRunner.FormatBytes(dupBytes);
+                    reclaimButton.Text = $"Free duplicated files in TumThai ({sizeText})";
+                    reclaimButton.Alpha = 1;
+                    reclaimButton.Action = () =>
+                    {
+                        void runReclaim() => runner.ReclaimDuplicates(targetInstall, updateStatus);
+
+                        if (dialogOverlay != null)
+                        {
+                            dialogOverlay.Push(new ConfirmDialog(
+                                $"Free {sizeText} ({dupFiles:N0} duplicated files) from TumThai's folder? TumThai will verify each file in {targetInstall.DisplayName} ({targetInstall.DataPath}) and read it directly from there.",
+                                runReclaim));
+                        }
+                        else
+                        {
+                            runReclaim();
+                        }
+                    };
+                });
+            }, token);
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            duplicateScanCancellation?.Cancel();
+            base.Dispose(isDisposing);
         }
 
         private void syncNow()

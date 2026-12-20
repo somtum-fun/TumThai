@@ -8,6 +8,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Platform;
+using osu.Game.Database.LazerShare;
 using osu.Game.Extensions;
 using osu.Game.IO;
 using osu.Game.Localisation;
@@ -49,7 +50,7 @@ namespace osu.Game.Database
         protected LegacyExporter(Storage storage)
         {
             ExportStorage = (storage as OsuStorage)?.GetExportStorage() ?? storage.GetStorageForDirectory(@"exports");
-            UserFileStorage = storage.GetStorageForDirectory(@"files");
+            UserFileStorage = SharedFileStorage.ForFiles(storage);
         }
 
         /// <summary>

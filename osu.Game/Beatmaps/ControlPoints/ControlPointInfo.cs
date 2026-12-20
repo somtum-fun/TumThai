@@ -26,7 +26,17 @@ namespace osu.Game.Beatmaps.ControlPoints
         [CanBeNull]
         public event Action ControlPointsChanged;
 
-        private void raiseControlPointsChanged([CanBeNull] ControlPoint _ = null) => ControlPointsChanged?.Invoke();
+        /// <summary>
+        /// Monotonic version counter bumped on any structural or value change to control points.
+        /// Used by per-frame consumers (e.g. <c>BeatSyncedContainer</c>) to validate cached lookups in O(1).
+        /// </summary>
+        internal int Version { get; private set; }
+
+        private void raiseControlPointsChanged([CanBeNull] ControlPoint _ = null)
+        {
+            Version++;
+            ControlPointsChanged?.Invoke();
+        }
 
         /// <summary>
         /// All control points grouped by time.
@@ -66,6 +76,10 @@ namespace osu.Game.Beatmaps.ControlPoints
         [NotNull]
         public EffectControlPoint EffectPointAt(double time) => BinarySearchWithFallback(EffectPoints, time, EffectControlPoint.DEFAULT);
 
+        [NotNull]
+        internal EffectControlPoint EffectPointAtWithBounds(double time, out double validStart, out double validEnd)
+            => binarySearchWithBounds(EffectPoints, time, EffectControlPoint.DEFAULT, out validStart, out validEnd);
+
         /// <summary>
         /// Finds the timing control point that is active at <paramref name="time"/>.
         /// </summary>
@@ -73,6 +87,30 @@ namespace osu.Game.Beatmaps.ControlPoints
         /// <returns>The timing control point.</returns>
         [NotNull]
         public TimingControlPoint TimingPointAt(double time) => BinarySearchWithFallback(TimingPoints, time, TimingPoints.Count > 0 ? TimingPoints[0] : TimingControlPoint.DEFAULT);
+
+        [NotNull]
+        internal TimingControlPoint TimingPointAtWithBounds(double time, out double validStart, out double validEnd)
+            => binarySearchWithBounds(TimingPoints, time, TimingPoints.Count > 0 ? TimingPoints[0] : TimingControlPoint.DEFAULT, out validStart, out validEnd);
+
+        private static T binarySearchWithBounds<T>(IReadOnlyList<T> list, double time, T fallback, out double validStart, out double validEnd)
+            where T : class, IControlPoint
+        {
+            int index = BinarySearch(list, time, EqualitySelection.Rightmost);
+
+            if (index < 0)
+                index = ~index - 1;
+
+            if (index < 0)
+            {
+                validStart = double.NegativeInfinity;
+                validEnd = list.Count > 0 ? list[0].Time : double.PositiveInfinity;
+                return fallback;
+            }
+
+            validStart = list[index].Time;
+            validEnd = index + 1 < list.Count ? list[index + 1].Time : double.PositiveInfinity;
+            return list[index];
+        }
 
         /// <summary>
         /// Finds the first timing point that is active strictly after <paramref name="time"/>, or null if no such point exists.
@@ -109,6 +147,7 @@ namespace osu.Game.Beatmaps.ControlPoints
             groups.Clear();
             timingPoints.Clear();
             effectPoints.Clear();
+            Version++;
         }
 
         /// <summary>

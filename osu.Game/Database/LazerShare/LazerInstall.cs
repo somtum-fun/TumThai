@@ -18,6 +18,7 @@ namespace osu.Game.Database.LazerShare
         private static readonly string[] known_client_folder_names =
         {
             @"osu",
+            @"osu-lazer",
             @"osu-tachyon",
             @"tachyon",
             @"torii",
@@ -25,6 +26,24 @@ namespace osu.Game.Database.LazerShare
             @"osu-torii",
             @"g0v0",
             @"osu-g0v0",
+            @"morasooma",
+            @"Morasooma",
+            @"mosu",
+            @"osu-morasooma",
+            @"nekosu",
+            @"osu-nekosu",
+            @"osu-relazer",
+            @"relazer",
+        };
+
+        private static readonly string[] own_folder_names =
+        {
+            @"TumThai",
+            @"TumThaiDev",
+            @"TumThaiFreedomdive",
+            @"tumthai",
+            @"tumthai-dev",
+            @"tumthai-fd",
         };
 
         /// <summary>
@@ -101,6 +120,35 @@ namespace osu.Game.Database.LazerShare
             {
                 foreach (string root in roots)
                     yield return Path.Combine(root, folderName);
+            }
+
+            // Generic 1-level sibling discovery: automatically finds any other lazer-based fork in %AppData%, %LocalAppData%, or ~/.local/share
+            // that contains client.realm + files/ (or a storage.ini pointing to one), excluding TumThai's own folders.
+            foreach (string root in roots)
+            {
+                if (!Directory.Exists(root))
+                    continue;
+
+                string[] subdirs;
+
+                try
+                {
+                    subdirs = Directory.GetDirectories(root);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                foreach (string subdir in subdirs)
+                {
+                    string leaf = getFolderLeafName(subdir);
+                    if (string.IsNullOrEmpty(leaf) || own_folder_names.Any(own => leaf.Equals(own, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+
+                    if (File.Exists(Path.Combine(subdir, DATABASE_FILENAME)) || File.Exists(Path.Combine(subdir, @"storage.ini")))
+                        yield return subdir;
+                }
             }
         }
 
@@ -284,6 +332,17 @@ namespace osu.Game.Database.LazerShare
 
             if (leaf.Contains(@"g0v0", StringComparison.OrdinalIgnoreCase))
                 return @"g0v0";
+
+            if (leaf.Contains(@"morasooma", StringComparison.OrdinalIgnoreCase)
+                || leaf.Equals(@"mosu", StringComparison.OrdinalIgnoreCase)
+                || leaf.Equals(@"osu-mosu", StringComparison.OrdinalIgnoreCase))
+                return @"Morasooma";
+
+            if (leaf.Contains(@"nekosu", StringComparison.OrdinalIgnoreCase))
+                return @"Nekosu";
+
+            if (leaf.Contains(@"relazer", StringComparison.OrdinalIgnoreCase))
+                return @"osu!relazer";
 
             return null;
         }

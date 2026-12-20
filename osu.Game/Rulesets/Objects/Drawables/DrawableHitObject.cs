@@ -726,7 +726,16 @@ namespace osu.Game.Rulesets.Objects.Drawables
         protected void ApplyResult<T>(Action<JudgementResult, T> application, T state)
         {
             if (Result.HasResult)
+            {
+                // TumThai: some third-party custom rulesets (e.g. touhosu's DrawableConstantMovingProjectile) call
+                // base.CheckForResult() (applying MinResult on player collision) and then fall through to ApplyResult(MaxResult)
+                // without checking Judged when timeOffset >= duration on the same frame. Ignore duplicate results for
+                // non-official custom rulesets so the first genuine result stands instead of crashing gameplay.
+                if (isThirdPartyCustomRulesetType(GetType()))
+                    return;
+
                 throw new InvalidOperationException("Cannot apply result on a hitobject that already has a result.");
+            }
 
             application?.Invoke(Result, state);
 
@@ -748,6 +757,20 @@ namespace osu.Game.Rulesets.Objects.Drawables
                 UpdateState(Result.IsHit ? ArmedState.Hit : ArmedState.Miss);
 
             OnNewResult?.Invoke(this, Result);
+        }
+
+        private static bool isThirdPartyCustomRulesetType(Type drawableType)
+        {
+            string asmName = drawableType.Assembly.GetName().Name;
+            if (string.IsNullOrEmpty(asmName))
+                return false;
+
+            return !string.Equals(asmName, @"osu.Game", StringComparison.OrdinalIgnoreCase)
+                   && !string.Equals(asmName, @"osu.Game.Rulesets.Osu", StringComparison.OrdinalIgnoreCase)
+                   && !string.Equals(asmName, @"osu.Game.Rulesets.Taiko", StringComparison.OrdinalIgnoreCase)
+                   && !string.Equals(asmName, @"osu.Game.Rulesets.Catch", StringComparison.OrdinalIgnoreCase)
+                   && !string.Equals(asmName, @"osu.Game.Rulesets.Mania", StringComparison.OrdinalIgnoreCase)
+                   && !asmName.StartsWith(@"osu.Game.Tests", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

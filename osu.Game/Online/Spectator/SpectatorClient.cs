@@ -99,7 +99,10 @@ namespace osu.Game.Online.Spectator
 
         private Task? lastSend;
 
+        private bool playSessionBegun;
+
         private const int max_pending_frames = 30;
+        private const int max_pending_bundles = 1024;
 
         [BackgroundDependencyLoader]
         private void load()
@@ -119,13 +122,13 @@ namespace osu.Game.Online.Spectator
                             WatchUser(user);
                     }
 
-                    // re-send state in case it wasn't received
+                    // re-send state in case it wasn't received, then flush any buffered replay bundles.
                     if (isPlaying)
-                        // TODO: this is likely sent out of order after a reconnect scenario. needs further consideration.
-                        BeginPlayingInternal(currentScoreToken, currentState);
+                        beginPlayingSession(currentScoreToken, currentState);
                 }
                 else
                 {
+                    playSessionBegun = false;
                     watchedUserStates.Clear();
                     watchingUsers.Clear();
                 }
@@ -222,25 +225,47 @@ namespace osu.Game.Online.Spectator
 
                 setStateForScore(scoreToken, state, score);
 
-                BeginPlayingInternal(currentScoreToken, currentState).ContinueWith(t =>
+                if (!IsConnected.Value)
                 {
-                    bool success = t.GetResultSafely();
+                    // TumThai: after OS sleep/wake, SignalR may still be reconnecting; keep recording frames locally and
+                    // trigger an immediate reconnect so BeginPlaySessionV2 + buffered frames flush as soon as connected.
+                    Reconnect().FireAndForget();
+                    return;
+                }
 
-                    if (!success)
+                beginPlayingSession(currentScoreToken, currentState);
+            });
+        }
+
+        private void beginPlayingSession(long? scoreToken, SpectatorState state)
+        {
+            BeginPlayingInternal(scoreToken, state).ContinueWith(t =>
+            {
+                bool success = t.GetResultSafely();
+
+                Schedule(() =>
+                {
+                    if (!isPlaying || currentScoreToken != scoreToken)
+                        return;
+
+                    if (success)
                     {
-                        Schedule(() =>
-                        {
-                            if (IsConnected.Value)
-                                Logger.Log($"Clearing {nameof(SpectatorClient)} state due to failed {nameof(BeginPlayingInternal)} call.");
+                        playSessionBegun = true;
+                        sendNextBundleIfRequired();
+                        return;
+                    }
 
-                            clearScoreState();
+                    if (IsConnected.Value)
+                    {
+                        Logger.Log($"Clearing {nameof(SpectatorClient)} state due to failed {nameof(BeginPlayingInternal)} call.");
 
-                            currentState.BeatmapID = null;
-                            currentState.RulesetID = null;
-                            currentState.Mods = [];
-                            currentState.State = SpectatedUserState.Idle;
-                            currentState.MaximumStatistics = [];
-                        });
+                        clearScoreState();
+
+                        currentState.BeatmapID = null;
+                        currentState.RulesetID = null;
+                        currentState.Mods = [];
+                        currentState.State = SpectatedUserState.Idle;
+                        currentState.MaximumStatistics = [];
                     }
                 });
             });
@@ -295,6 +320,20 @@ namespace osu.Game.Online.Spectator
                 if (pendingFrames.Count > 0)
                     purgePendingFrames();
 
+                var inFlightSend = lastSend?.IsCompleted == false ? lastSend : null;
+                var inFlightBundle = inFlightSend != null && pendingFrameBundles.TryPeek(out var head) ? head : null;
+                var remainingBundles = pendingFrameBundles.ToArray();
+                pendingFrameBundles.Clear();
+                bool sessionWasBegun = playSessionBegun;
+                var sessionState = new SpectatorState
+                {
+                    BeatmapID = currentState.BeatmapID,
+                    RulesetID = currentState.RulesetID,
+                    Mods = currentState.Mods,
+                    State = SpectatedUserState.Playing,
+                    MaximumStatistics = currentState.MaximumStatistics,
+                };
+
                 clearScoreState();
 
                 SpectatedUserState finalState;
@@ -306,13 +345,74 @@ namespace osu.Game.Online.Spectator
                 else
                     finalState = SpectatedUserState.Quit;
 
-                EndPlayingInternal(scoreToken, finalState).FireAndForget();
+                flushAndEndPlayingAsync(scoreToken, sessionState, sessionWasBegun, inFlightSend, inFlightBundle, remainingBundles, finalState).FireAndForget();
             });
+        }
+
+        private async Task flushAndEndPlayingAsync(
+            long? scoreToken,
+            SpectatorState sessionState,
+            bool sessionWasBegun,
+            Task? inFlightSend,
+            FrameDataBundle? inFlightBundle,
+            FrameDataBundle[] remainingBundles,
+            SpectatedUserState finalState)
+        {
+            bool inFlightSucceeded = false;
+
+            if (inFlightSend != null)
+            {
+                try
+                {
+                    if (inFlightSend is Task<bool> sendResult)
+                        inFlightSucceeded = await sendResult.ConfigureAwait(false);
+                    else
+                    {
+                        await inFlightSend.ConfigureAwait(false);
+                        inFlightSucceeded = true;
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            if (remainingBundles.Length > 0 && IsConnected.Value)
+            {
+                if (!sessionWasBegun)
+                    sessionWasBegun = await BeginPlayingInternal(scoreToken, sessionState).ConfigureAwait(false);
+
+                if (sessionWasBegun)
+                {
+                    foreach (var bundle in remainingBundles)
+                    {
+                        if (inFlightSucceeded && ReferenceEquals(bundle, inFlightBundle))
+                            continue;
+
+                        if (!IsConnected.Value)
+                            break;
+
+                        try
+                        {
+                            await SendFramesInternal(scoreToken, bundle).ConfigureAwait(false);
+                        }
+                        catch
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            await EndPlayingInternal(scoreToken, finalState).ConfigureAwait(false);
         }
 
         private void setStateForScore(long? scoreToken, GameplayState state, Score score)
         {
             isPlaying = true;
+            playSessionBegun = false;
+            pendingFrames.Clear();
+            pendingFrameBundles.Clear();
 
             currentBeatmap = state.Beatmap;
             currentScore = score;
@@ -323,6 +423,7 @@ namespace osu.Game.Online.Spectator
         private void clearScoreState()
         {
             isPlaying = false;
+            playSessionBegun = false;
 
             currentBeatmap = null;
             currentScore = null;
@@ -407,6 +508,9 @@ namespace osu.Game.Online.Spectator
             pendingFrames.Clear();
             lastPurgeTime = Time.Current;
 
+            if (pendingFrameBundles.Count >= max_pending_bundles)
+                pendingFrameBundles.Dequeue();
+
             pendingFrameBundles.Enqueue(bundle);
 
             sendNextBundleIfRequired();
@@ -415,6 +519,9 @@ namespace osu.Game.Online.Spectator
         private void sendNextBundleIfRequired()
         {
             Debug.Assert(ThreadSafety.IsUpdateThread);
+
+            if (!IsConnected.Value || !playSessionBegun)
+                return;
 
             if (lastSend?.IsCompleted == false)
                 return;
@@ -434,7 +541,7 @@ namespace osu.Game.Online.Spectator
                 return Schedule(() =>
                 {
                     // If the last bundle send wasn't successful, try again without dequeuing.
-                    if (wasSuccessful)
+                    if (wasSuccessful && pendingFrameBundles.TryPeek(out var front) && ReferenceEquals(front, bundle))
                         pendingFrameBundles.Dequeue();
 
                     tcs.SetResult(wasSuccessful);

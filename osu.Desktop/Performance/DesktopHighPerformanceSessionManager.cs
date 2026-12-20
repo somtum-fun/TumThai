@@ -31,9 +31,16 @@ namespace osu.Desktop.Performance
         private bool timerPeriodActive;
 
         private IntPtr audioMmcssHandle;
-        private IntPtr inputMmcssHandle;
-        private IntPtr updateMmcssHandle;
-        private IntPtr drawMmcssHandle;
+
+        private const double standard_rate_threshold_hz = 1000;
+
+        // High-rate update/draw modes (> 1000 Hz or uncapped 0, such as 2000+ Hz competitive polling or Unlimited mode)
+        // allocate fast enough over a multi-minute beatmap to exceed CoreCLR's LowLatency threshold and trigger
+        // 7-50 ms synchronous stop-the-world Gen 2 pauses. SustainedLowLatency suppresses blocking Gen 2 pauses
+        // while permitting concurrent background Gen 2 sweeps on a separate core.
+        protected override bool PreferSustainedLowLatencyGC =>
+            host != null && (host.MaximumUpdateHz <= 0 || host.MaximumUpdateHz > standard_rate_threshold_hz
+                             || host.MaximumDrawHz <= 0 || host.MaximumDrawHz > standard_rate_threshold_hz);
 
         public void AttachHost(GameHost gameHost)
         {
@@ -54,10 +61,13 @@ namespace osu.Desktop.Performance
             if (OperatingSystem.IsWindows())
                 enterWindowsGameplayMode();
 
+            // Keep Audio/Input above Draw/Update without elevating CPU-bound Draw/Update threads above Normal
+            // (WindowsGameHost already elevates active process priority; boosting saturated uncapped Draw/Update
+            // threads starves DWM and GPU driver worker threads, causing multi-ms frame stalls).
             setManagedThreadPriority(host?.AudioThread, ThreadPriority.Highest);
-            setManagedThreadPriority(host?.InputThread, ThreadPriority.Highest);
-            setManagedThreadPriority(host?.DrawThread, ThreadPriority.AboveNormal);
-            setManagedThreadPriority(host?.UpdateThread, ThreadPriority.AboveNormal);
+            setManagedThreadPriority(host?.InputThread, ThreadPriority.AboveNormal);
+            setManagedThreadPriority(host?.DrawThread, ThreadPriority.Normal);
+            setManagedThreadPriority(host?.UpdateThread, ThreadPriority.Normal);
         }
 
         protected override void OnSessionEnded()
@@ -155,18 +165,16 @@ namespace osu.Desktop.Performance
             {
             }
 
+            // Only register the periodic, low-duty-cycle AudioThread with MMCSS ("Pro Audio").
+            // Never register DrawThread/UpdateThread/InputThread with MMCSS ("Games"): Windows MMCSS enforces a
+            // SystemResponsiveness CPU quota (default 20% reserved per 10 ms), so saturated uncapped threads in
+            // Unlimited mode exhaust the quota and get forcibly demoted below Normal priority, causing 7-50 ms freezes.
             registerMmcssOnThread(host?.AudioThread, "Pro Audio", elevatePriority: true, h => audioMmcssHandle = h, () => audioMmcssHandle);
-            registerMmcssOnThread(host?.InputThread, "Games", elevatePriority: true, h => inputMmcssHandle = h, () => inputMmcssHandle);
-            registerMmcssOnThread(host?.DrawThread, "Games", elevatePriority: false, h => drawMmcssHandle = h, () => drawMmcssHandle);
-            registerMmcssOnThread(host?.UpdateThread, "Games", elevatePriority: false, h => updateMmcssHandle = h, () => updateMmcssHandle);
         }
 
         [SupportedOSPlatform("windows")]
         private void exitWindowsGameplayMode()
         {
-            revertMmcssOnThread(host?.UpdateThread, () => updateMmcssHandle, h => updateMmcssHandle = h);
-            revertMmcssOnThread(host?.DrawThread, () => drawMmcssHandle, h => drawMmcssHandle = h);
-            revertMmcssOnThread(host?.InputThread, () => inputMmcssHandle, h => inputMmcssHandle = h);
             revertMmcssOnThread(host?.AudioThread, () => audioMmcssHandle, h => audioMmcssHandle = h);
 
             if (savedProcessPriority.HasValue)

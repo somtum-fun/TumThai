@@ -305,6 +305,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             private Vector2 cursorScale;
 
             private readonly TrailPart[] parts = new TrailPart[max_sprites];
+            private int livePartCount;
             private Vector2 originPosition;
 
             private IVertexBatch<TexturedTrailVertex> vertexBatch;
@@ -337,7 +338,38 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                 else if (Source.TrailOrigin.HasFlag(Anchor.y2))
                     originPosition.Y = 1f;
 
-                Source.parts.CopyTo(parts, 0);
+                // Only copy the live trail window instead of memcpy'ing all 2048 slots (~57 KB) every frame.
+                // Parts are written chronologically into Source.parts as a ring buffer, so walking backwards from
+                // the most recent slot stops at the first expired or uninitialised entry.
+                var sourceParts = Source.parts;
+                int newest = (Source.currentIndex - 1 + max_sprites) % max_sprites;
+                int count = 0;
+
+                for (int i = 0; i < max_sprites; i++)
+                {
+                    int idx = newest - i;
+                    if (idx < 0)
+                        idx += max_sprites;
+
+                    var part = sourceParts[idx];
+                    if (part.InvalidationID == -1 || time - part.Time >= 1)
+                        break;
+
+                    count++;
+                }
+
+                livePartCount = count;
+
+                if (count > 0)
+                {
+                    int start = (Source.currentIndex - count + max_sprites) % max_sprites;
+                    int firstChunk = Math.Min(count, max_sprites - start);
+                    Array.Copy(sourceParts, start, parts, 0, firstChunk);
+
+                    int remaining = count - firstChunk;
+                    if (remaining > 0)
+                        Array.Copy(sourceParts, 0, parts, firstChunk, remaining);
+                }
             }
 
             private IUniformBuffer<CursorTrailParameters> cursorTrailParameters;
@@ -345,6 +377,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             protected override void Draw(IRenderer renderer)
             {
                 base.Draw(renderer);
+
+                if (livePartCount == 0)
+                    return;
 
                 vertexBatch ??= renderer.CreateQuadBatch<TexturedTrailVertex>(max_sprites, 1);
 
@@ -367,13 +402,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                 float sin = MathF.Sin(angle);
                 float cos = MathF.Cos(angle);
 
-                foreach (var part in parts)
+                for (int i = 0; i < livePartCount; i++)
                 {
-                    if (part.InvalidationID == -1)
-                        continue;
-
-                    if (time - part.Time >= 1)
-                        continue;
+                    ref readonly var part = ref parts[i];
 
                     vertexBatch.Add(new TexturedTrailVertex
                     {
