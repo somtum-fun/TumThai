@@ -78,6 +78,7 @@ namespace osu.Game.Overlays
             {
                 Name = details.Title,
                 InternalName = details.Slug,
+                CoverUrl = details.CoverUrl,
                 Description = details.Description,
             };
 

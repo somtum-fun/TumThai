@@ -144,5 +144,34 @@ namespace osu.Game.Tests.Online
             Assert.That(endpoints.APIClientID, Is.EqualTo("42"));
             Assert.That(endpoints.APIClientSecret, Is.EqualTo("secret123"));
         }
+
+        [Test]
+        public void TestMedalImageUrlResolution()
+        {
+            Assert.That(
+                SomtumEndpointConfiguration.ResolveMedalImageUrl(null, "bookie"),
+                Is.EqualTo($"https://{SomtumEndpointConfiguration.ASSETS_HOST}/medals/client/bookie@2x.png"));
+            Assert.That(
+                SomtumEndpointConfiguration.ResolveMedalImageUrl("https://osu.somtum.fun", "bookie"),
+                Is.EqualTo("https://assets.somtum.fun/medals/client/bookie@2x.png"));
+            Assert.That(
+                SomtumEndpointConfiguration.ResolveMedalImageUrl("https://osu.blueskychan.dev", "custom-123"),
+                Is.EqualTo("https://assets.blueskychan.dev/medals/client/custom-123@2x.png"));
+            Assert.That(
+                SomtumEndpointConfiguration.ResolveMedalImageUrl("https://osu.example.com", "my-medal"),
+                Is.EqualTo("https://assets.example.com/medals/client/my-medal@2x.png"));
+            Assert.That(
+                SomtumEndpointConfiguration.ResolveMedalImageUrl("https://osu.somtum.fun", "bookie", "https://assets.somtum.fun/medals/client/bookie.png"),
+                Is.EqualTo("https://assets.somtum.fun/medals/client/bookie@2x.png"));
+            Assert.That(
+                SomtumEndpointConfiguration.ResolveMedalImageUrl("https://osu.somtum.fun", "bookie", "https://assets.somtum.fun/medals/client/bookie@2x.png"),
+                Is.EqualTo("https://assets.somtum.fun/medals/client/bookie@2x.png"));
+            Assert.That(
+                SomtumEndpointConfiguration.ResolveMedalImageUrl("https://dev.ppy.sh", "osu-skill-pass-1"),
+                Is.EqualTo("https://s.ppy.sh/images/medals-client/osu-skill-pass-1@2x.png"));
+            Assert.That(
+                SomtumEndpointConfiguration.ResolveMedalImageUrl("http://localhost", "osu-skill-pass-1"),
+                Is.EqualTo("https://s.ppy.sh/images/medals-client/osu-skill-pass-1@2x.png"));
+        }
     }
 }

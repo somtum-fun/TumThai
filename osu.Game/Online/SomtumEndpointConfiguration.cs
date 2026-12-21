@@ -42,6 +42,15 @@ namespace osu.Game.Online
 #endif
 
         /// <summary>
+        /// The host serving server assets (medal icons, profile badges, banners).
+        /// </summary>
+#if SOMTUM_DEV
+        public const string ASSETS_HOST = @"assets.blueskychan.dev";
+#else
+        public const string ASSETS_HOST = @"assets.somtum.fun";
+#endif
+
+        /// <summary>
         /// Where installed TumThai builds look for updates (a Velopack feed made by <c>vpk pack</c>).
         /// </summary>
 #if SOMTUM_DEV
@@ -145,6 +154,46 @@ namespace osu.Game.Online
             string? domain = ServerHost.RegistrableDomain(customApiServer);
 
             return domain == null ? AVATAR_HOST : $@"a.{domain}";
+        }
+
+        /// <summary>
+        /// The official osu! medal icon URL used as a fallback when a server does not host its own medal assets.
+        /// </summary>
+        public static string OfficialMedalImageUrl(string slug) =>
+            $@"https://s.ppy.sh/images/medals-client/{slug}@2x.png";
+
+        /// <summary>
+        /// Resolves the retina medal image URL for a medal slug against the configured API server.
+        /// Prefers an explicit <paramref name="coverUrl"/> from the server when provided (upgrading <c>.png</c>
+        /// to <c>@2x.png</c>); otherwise resolves to <c>https://assets.&lt;domain&gt;/medals/client/{slug}@2x.png</c>
+        /// so both custom and official medals load from the active server.
+        /// </summary>
+        public static string ResolveMedalImageUrl(string? apiUrl, string slug, string? coverUrl = null)
+        {
+            if (!string.IsNullOrWhiteSpace(coverUrl)
+                && Uri.TryCreate(coverUrl.Trim(), UriKind.Absolute, out var coverUri)
+                && (coverUri.Scheme == Uri.UriSchemeHttp || coverUri.Scheme == Uri.UriSchemeHttps))
+            {
+                string trimmed = coverUri.AbsoluteUri;
+                if (trimmed.EndsWith(@".png", StringComparison.OrdinalIgnoreCase)
+                    && !trimmed.EndsWith(@"@2x.png", StringComparison.OrdinalIgnoreCase))
+                    return string.Concat(trimmed.AsSpan(0, trimmed.Length - 4), @"@2x.png");
+
+                return trimmed;
+            }
+
+            if (string.IsNullOrWhiteSpace(apiUrl) || ServerHost.IsBlockedPpyHost(apiUrl))
+                return $@"https://{ASSETS_HOST}/medals/client/{slug}@2x.png";
+
+            string normalisedApi = ServerHost.Normalise(apiUrl);
+            if (normalisedApi.Equals(@"dev.ppy.sh", StringComparison.OrdinalIgnoreCase)
+                || normalisedApi.EndsWith(@".dev.ppy.sh", StringComparison.OrdinalIgnoreCase))
+                return OfficialMedalImageUrl(slug);
+
+            string? domain = ServerHost.RegistrableDomain(apiUrl);
+            return domain == null
+                ? OfficialMedalImageUrl(slug)
+                : $@"https://assets.{domain}/medals/client/{slug}@2x.png";
         }
 
         /// <summary>
