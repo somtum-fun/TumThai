@@ -31,6 +31,7 @@ namespace osu.Game.Tests.Online
 
             Assert.That(store.IsTrusted(SomtumEndpointConfiguration.API_HOST), Is.True);
             Assert.That(store.IsTrusted(SomtumEndpointConfiguration.AVATAR_HOST), Is.True);
+            Assert.That(store.IsTrusted(SomtumEndpointConfiguration.ASSETS_HOST), Is.True);
             Assert.That(store.IsTrusted(SomtumEndpointConfiguration.SPECTATOR_HOST), Is.True);
         }
 

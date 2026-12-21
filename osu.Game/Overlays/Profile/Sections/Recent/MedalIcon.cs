@@ -1,11 +1,14 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
+using osu.Game.Online;
+using osu.Game.Online.API;
 
 namespace osu.Game.Overlays.Profile.Sections.Recent
 {
@@ -15,7 +18,8 @@ namespace osu.Game.Overlays.Profile.Sections.Recent
         private readonly string slug;
         private readonly Sprite sprite;
 
-        private string url => $@"https://s.ppy.sh/images/medals-client/{slug}@2x.png";
+        [Resolved(canBeNull: true)]
+        private IAPIProvider? api { get; set; }
 
         public MedalIcon(string slug)
         {
@@ -32,7 +36,17 @@ namespace osu.Game.Overlays.Profile.Sections.Recent
         [BackgroundDependencyLoader]
         private void load(LargeTextureStore textures)
         {
-            sprite.Texture = textures.Get(url);
+            string primaryUrl = SomtumEndpointConfiguration.ResolveMedalImageUrl(api?.Endpoints.APIUrl, slug);
+            var texture = textures.Get(primaryUrl);
+
+            if (texture == null)
+            {
+                string fallbackUrl = SomtumEndpointConfiguration.OfficialMedalImageUrl(slug);
+                if (!string.Equals(primaryUrl, fallbackUrl, StringComparison.OrdinalIgnoreCase))
+                    texture = textures.Get(fallbackUrl);
+            }
+
+            sprite.Texture = texture;
         }
     }
 }

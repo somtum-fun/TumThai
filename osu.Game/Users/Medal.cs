@@ -3,13 +3,16 @@
 
 #nullable disable
 
+using osu.Game.Online;
+
 namespace osu.Game.Users
 {
     public class Medal
     {
         public string Name { get; set; }
         public string InternalName { get; set; }
-        public string ImageUrl => $@"https://s.ppy.sh/images/medals-client/{InternalName}@2x.png";
+        public string CoverUrl { get; set; }
+        public string ImageUrl => SomtumEndpointConfiguration.ResolveMedalImageUrl(null, InternalName, CoverUrl);
         public string Description { get; set; }
     }
 }

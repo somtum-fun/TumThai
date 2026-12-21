@@ -15,6 +15,8 @@ using osu.Framework.Graphics.Textures;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Online;
+using osu.Game.Online.API;
 using osu.Game.Users;
 
 namespace osu.Game.Overlays.MedalSplash
@@ -34,6 +36,9 @@ namespace osu.Game.Overlays.MedalSplash
         private readonly OsuSpriteText unlocked, name;
         private readonly TextFlowContainer description;
         private DisplayState state;
+
+        [Resolved(canBeNull: true)]
+        private IAPIProvider api { get; set; }
 
         public DrawableMedal(Medal medal)
         {
@@ -119,7 +124,20 @@ namespace osu.Game.Overlays.MedalSplash
         [BackgroundDependencyLoader]
         private void load(OsuColour colours, TextureStore textures, LargeTextureStore largeTextures)
         {
-            medalSprite.Texture = largeTextures.Get(medal.ImageUrl);
+            string primaryUrl = SomtumEndpointConfiguration.ResolveMedalImageUrl(api?.Endpoints.APIUrl, medal.InternalName, medal.CoverUrl);
+            Texture texture = largeTextures.Get(primaryUrl);
+
+            if (texture == null && !string.IsNullOrWhiteSpace(medal.CoverUrl) && !string.Equals(primaryUrl, medal.CoverUrl, StringComparison.OrdinalIgnoreCase))
+                texture = largeTextures.Get(medal.CoverUrl);
+
+            if (texture == null)
+            {
+                string fallbackUrl = SomtumEndpointConfiguration.OfficialMedalImageUrl(medal.InternalName);
+                if (!string.Equals(primaryUrl, fallbackUrl, StringComparison.OrdinalIgnoreCase))
+                    texture = largeTextures.Get(fallbackUrl);
+            }
+
+            medalSprite.Texture = texture;
             medalGlow.Texture = textures.Get(@"MedalSplash/medal-glow");
             description.Colour = colours.BlueLight;
         }
