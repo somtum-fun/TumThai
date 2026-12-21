@@ -97,9 +97,7 @@ namespace osu.Game.IO
 
                 case RuntimeInfo.Platform.Linux:
                 case RuntimeInfo.Platform.macOS:
-                    if (stat(filePath, out var statbuf) == 0)
-                        result = (int)statbuf.st_nlink;
-
+                    result = getUnixFileLinkCount(filePath);
                     break;
             }
 
@@ -152,35 +150,62 @@ namespace osu.Game.IO
         [DllImport("libc", SetLastError = true)]
         public static extern int link(string oldpath, string newpath);
 
-        [DllImport("libc", SetLastError = true)]
-        private static extern int stat(string pathname, out Stat statbuf);
+        [DllImport("libc", EntryPoint = "stat", SetLastError = true)]
+        private static extern int stat_unix(string pathname, [Out] byte[] statbuf);
 
-        // ReSharper disable once InconsistentNaming
-        // Struct layout is likely non-portable across unices. Tread with caution.
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Stat
-        {
-            public readonly long st_dev;
-            public readonly long st_ino;
-            public readonly long st_nlink;
-            public readonly int st_mode;
-            public readonly int st_uid;
-            public readonly int st_gid;
-            public readonly long st_rdev;
-            public readonly long st_size;
-            public readonly long st_blksize;
-            public readonly long st_blocks;
-            public readonly Timespec st_atim;
-            public readonly Timespec st_mtim;
-            public readonly Timespec st_ctim;
-        }
+        [DllImport("libc", EntryPoint = "__xstat", SetLastError = true)]
+        private static extern int xstat_linux(int ver, string pathname, [Out] byte[] statbuf);
 
-        // ReSharper disable once InconsistentNaming
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Timespec
+        [DllImport("libc", EntryPoint = "stat$INODE64", SetLastError = true)]
+        private static extern int stat_macos_x64(string pathname, [Out] byte[] statbuf);
+
+        /// <summary>
+        /// Reads <c>st_nlink</c> into a 256-byte buffer (larger than every Unix <c>struct stat</c>: Linux x64 is 144 B,
+        /// Linux arm64 is 128 B, macOS <c>__DARWIN_STRUCT_STAT64</c> is 144 B) so <c>stat(2)</c> can never overflow
+        /// the caller's stack frame, and extracts <c>st_nlink</c> at the exact platform ABI offset.
+        /// </summary>
+        private static int getUnixFileLinkCount(string filePath)
         {
-            public readonly long tv_sec;
-            public readonly long tv_nsec;
+            byte[] buf = new byte[256];
+
+            try
+            {
+                if (RuntimeInfo.OS == RuntimeInfo.Platform.macOS)
+                {
+                    int rc = RuntimeInformation.ProcessArchitecture == Architecture.X64
+                        ? stat_macos_x64(filePath, buf)
+                        : stat_unix(filePath, buf);
+
+                    return rc == 0 ? BitConverter.ToUInt16(buf, 6) : 0;
+                }
+
+                int linuxRc;
+
+                try
+                {
+                    linuxRc = stat_unix(filePath, buf);
+                }
+                catch (EntryPointNotFoundException)
+                {
+                    // Legacy glibc (< 2.33): _STAT_VER_LINUX = 1 on x86_64, _STAT_VER_KERNEL = 0 on arm64.
+                    int ver = RuntimeInformation.ProcessArchitecture == Architecture.X64 ? 1 : 0;
+                    linuxRc = xstat_linux(ver, filePath, buf);
+                }
+
+                if (linuxRc != 0)
+                    return 0;
+
+                return RuntimeInformation.ProcessArchitecture switch
+                {
+                    Architecture.X64 => (int)BitConverter.ToUInt64(buf, 16),
+                    Architecture.Arm64 => (int)BitConverter.ToUInt32(buf, 20),
+                    _ => 0,
+                };
+            }
+            catch
+            {
+                return 0;
+            }
         }
 
 #pragma warning restore IDE1006

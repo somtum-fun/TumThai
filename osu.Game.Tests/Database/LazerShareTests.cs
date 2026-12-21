@@ -687,6 +687,43 @@ namespace osu.Game.Tests.Database
             }
         }
 
+        [Test]
+        public void TestHardLinkHelperGetFileLinkCountIsStackSafe()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "tumthai-hl-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+
+            try
+            {
+                string src = Path.Combine(dir, "src.bin");
+                string dst = Path.Combine(dir, "dst.bin");
+                File.WriteAllBytes(src, new byte[] { 1, 2, 3, 4 });
+
+                // Exercise on a ThreadPool worker across many iterations to guard against Unix struct stat stack overflow.
+                Task.Run(() =>
+                {
+                    for (int i = 0; i < 64; i++)
+                        Assert.That(IO.HardLinkHelper.GetFileLinkCount(src), Is.EqualTo(1));
+
+                    Assert.That(IO.HardLinkHelper.TryCreateHardLink(dst, src), Is.True);
+
+                    for (int i = 0; i < 64; i++)
+                    {
+                        Assert.That(IO.HardLinkHelper.GetFileLinkCount(src), Is.EqualTo(2));
+                        Assert.That(IO.HardLinkHelper.GetFileLinkCount(dst), Is.EqualTo(2));
+                    }
+
+                    File.Delete(dst);
+                    Assert.That(IO.HardLinkHelper.GetFileLinkCount(src), Is.EqualTo(1));
+                }).GetAwaiter().GetResult();
+            }
+            finally
+            {
+                if (Directory.Exists(dir))
+                    Directory.Delete(dir, true);
+            }
+        }
+
         // Every regular file. Realm's named pipes (client.realm.note, .management/) are left out: opening one blocks.
         private static Dictionary<string, string> hashFolder(string folder) =>
             Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
