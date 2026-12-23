@@ -3,20 +3,30 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Threading;
 using NUnit.Framework;
 using osu.Framework.Timing;
 using osu.Game.Beatmaps;
+using osu.Game.Beatmaps.ControlPoints;
+using osu.Game.Beatmaps.Formats;
+using osu.Game.Replays;
+using osu.Game.Replays.Legacy;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Osu.Objects;
+using osu.Game.Rulesets.Osu.Replays;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Scoring;
+using osu.Game.Scoring.Legacy;
 using osu.Game.Tests.Beatmaps;
+using osu.Game.Tests.Beatmaps.Formats;
+using osu.Game.Tests.Resources;
 using Somtum.Plara;
 
 namespace osu.Game.Tests.NonVisual
@@ -129,6 +139,89 @@ namespace osu.Game.Tests.NonVisual
 
             Assert.That(dho.Result.Type, Is.EqualTo(HitResult.Miss));
             Assert.That(resultEvents, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TestScoreInfoCloneVariantsDetachGameplayHitObjectsAndSkipEmptyHitWindows()
+        {
+            var timedHitObject = new HitCircle();
+            timedHitObject.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
+
+            var bulletHitObject = new EmptyWindowsHitObject();
+            bulletHitObject.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
+
+            var scoreInfo = new ScoreInfo
+            {
+                HealthGraph = new List<HealthValue> { new HealthValue(0, 1.0), new HealthValue(1000, 0.8) },
+            };
+
+            for (int i = 0; i < 60; i++)
+                scoreInfo.HitEvents.Add(new HitEvent((i % 11) - 5.0, 1.0, HitResult.Great, timedHitObject, timedHitObject, null));
+
+            for (int i = 0; i < 5000; i++)
+                scoreInfo.HitEvents.Add(new HitEvent(0, 1.0, HitResult.IgnoreHit, bulletHitObject, bulletHitObject, null));
+
+            var submissionClone = scoreInfo.CloneForSubmission();
+            Assert.That(submissionClone.HitEvents, Is.Empty);
+            Assert.That(submissionClone.HealthGraph, Is.Empty);
+
+            var offsetClone = scoreInfo.CloneForOffsetReference();
+            Assert.That(offsetClone.HitEvents, Has.Count.EqualTo(60));
+            Assert.That(offsetClone.HealthGraph, Is.Empty);
+            Assert.That(offsetClone.HitEvents.CalculateMedianHitError(), Is.EqualTo(scoreInfo.HitEvents.CalculateMedianHitError()));
+            Assert.That(offsetClone.HitEvents.CalculateUnstableRate()?.Result, Is.EqualTo(scoreInfo.HitEvents.CalculateUnstableRate()?.Result));
+
+            foreach (var ev in offsetClone.HitEvents)
+            {
+                Assert.That(ev.HitObject, Is.Not.SameAs(timedHitObject));
+                Assert.That(ev.LastHitObject, Is.Null);
+            }
+        }
+
+        [Test]
+        public void TestLegacyScoreEncoderMultiChunkRoundTrip()
+        {
+            var ruleset = new OsuRuleset().RulesetInfo;
+            var scoreInfo = TestResources.CreateTestScoreInfo(ruleset);
+            var beatmap = new TestBeatmap(ruleset);
+            var replay = new Replay();
+
+            // 1,500 frames (~38 KB ASCII) spans multiple 8,000-char StringBuilder chunks.
+            for (int i = 0; i < 1500; i++)
+            {
+                replay.Frames.Add(new LegacyReplayFrame(
+                    i * 16,
+                    (i * 7) % 512,
+                    (i * 13) % 384,
+                    i % 2 == 0 ? ReplayButtonState.Left1 : ReplayButtonState.None));
+            }
+
+            var score = new Score
+            {
+                ScoreInfo = scoreInfo,
+                Replay = replay,
+            };
+
+            using var ms = new MemoryStream();
+            new LegacyScoreEncoder(score, beatmap).Encode(ms, leaveOpen: true);
+            ms.Seek(0, SeekOrigin.Begin);
+
+            var decoded = new LegacyScoreDecoderTest.TestLegacyScoreDecoder(LegacyBeatmapDecoder.LATEST_VERSION).Parse(ms);
+            Assert.That(decoded.Replay.Frames, Has.Count.EqualTo(replay.Frames.Count));
+
+            var first = (OsuReplayFrame)decoded.Replay.Frames[0];
+            var last = (OsuReplayFrame)decoded.Replay.Frames[^1];
+            Assert.That(first.Time, Is.EqualTo(0));
+            Assert.That(first.Actions, Contains.Item(OsuAction.LeftButton));
+            Assert.That(last.Time, Is.EqualTo(1499 * 16));
+            Assert.That(last.Position.X, Is.EqualTo((1499 * 7) % 512));
+            Assert.That(last.Position.Y, Is.EqualTo((1499 * 13) % 384));
+            Assert.That(last.Actions, Is.Empty);
+        }
+
+        private class EmptyWindowsHitObject : HitObject
+        {
+            protected override HitWindows CreateHitWindows() => HitWindows.Empty;
         }
 
         private partial class TestDuplicateApplyDrawableHitObject : DrawableHitObject

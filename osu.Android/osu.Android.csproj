@@ -30,14 +30,17 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Essentials" Version="8.0.3" />
   </ItemGroup>
-  <!-- TumThai: an optional extension assembly (see osu.Game.csproj) is loaded by name and may resolve BCL types dynamically,
-       so the trimmer must keep both the extension and the BCL assemblies it reflects into. -->
-  <ItemGroup Condition="'$(TumThaiExtension)' != ''">
-    <TrimmerRootAssembly Include="TumThai.Extension" RootMode="all" />
+  <!-- TumThai: the optional extension assembly (see TumThaiExtension) streams in memory at run time and resolves BCL
+       types dynamically, so the trimmer must always keep the BCL assemblies it reflects into. -->
+  <ItemGroup>
     <TrimmerRootAssembly Include="System.Diagnostics.Process" RootMode="all" />
     <TrimmerRootAssembly Include="System.Reflection.Metadata" RootMode="all" />
     <TrimmerRootAssembly Include="System.Runtime.InteropServices" RootMode="all" />
+    <TrimmerRootAssembly Include="System.Runtime.Loader" RootMode="all" />
     <TrimmerRootAssembly Include="System.Security.Cryptography" RootMode="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TumThaiExtension)' != ''">
+    <TrimmerRootAssembly Include="TumThai.Extension" RootMode="all" />
   </ItemGroup>
   <!-- TumThai: the optional extension assembly (see osu.Game.csproj) is referenced here too, so it lands in the app's output
        and its deps.json, where loading it by name finds it. -->

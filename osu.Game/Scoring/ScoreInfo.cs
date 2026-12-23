@@ -8,12 +8,14 @@ using JetBrains.Annotations;
 using Newtonsoft.Json;
 using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
+using osu.Game.Beatmaps.ControlPoints;
 using osu.Game.Database;
 using osu.Game.Models;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring.Legacy;
 using osu.Game.Users;
@@ -234,13 +236,60 @@ namespace osu.Game.Scoring
         [Ignored]
         public List<HealthValue> HealthGraph { get; set; } = new List<HealthValue>();
 
-        public ScoreInfo DeepClone()
+        private static readonly HitObject offset_reference_hit_object = createOffsetReferenceHitObject();
+
+        private static HitObject createOffsetReferenceHitObject()
+        {
+            var hitObject = new HitObject();
+            hitObject.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
+            return hitObject;
+        }
+
+        public ScoreInfo DeepClone() => deepClone(cloneHitEvents: true, detachHitObjects: false);
+
+        internal ScoreInfo CloneForSubmission() => deepClone(cloneHitEvents: false, detachHitObjects: false);
+
+        internal ScoreInfo CloneForOffsetReference() => deepClone(cloneHitEvents: true, detachHitObjects: true);
+
+        private ScoreInfo deepClone(bool cloneHitEvents, bool detachHitObjects)
         {
             var clone = (ScoreInfo)this.Detach().MemberwiseClone();
 
             clone.Statistics = new Dictionary<HitResult, int>(clone.Statistics);
             clone.MaximumStatistics = new Dictionary<HitResult, int>(clone.MaximumStatistics);
-            clone.HitEvents = new List<HitEvent>(clone.HitEvents);
+
+            if (!cloneHitEvents)
+            {
+                clone.HitEvents = new List<HitEvent>();
+                clone.HealthGraph = new List<HealthValue>();
+            }
+            else if (detachHitObjects)
+            {
+                var sourceEvents = clone.HitEvents;
+                int timedCount = 0;
+
+                for (int i = 0; i < sourceEvents.Count; i++)
+                {
+                    if (sourceEvents[i].HitObject != null && HitEventExtensions.AffectsUnstableRate(sourceEvents[i]))
+                        timedCount++;
+                }
+
+                var filtered = new List<HitEvent>(timedCount);
+
+                for (int i = 0; i < sourceEvents.Count; i++)
+                {
+                    HitEvent ev = sourceEvents[i];
+                    if (ev.HitObject != null && HitEventExtensions.AffectsUnstableRate(ev))
+                        filtered.Add(new HitEvent(ev.TimeOffset, ev.GameplayRate, ev.Result, offset_reference_hit_object, null, null));
+                }
+
+                clone.HitEvents = filtered;
+                clone.HealthGraph = new List<HealthValue>();
+            }
+            else
+            {
+                clone.HitEvents = new List<HitEvent>(clone.HitEvents);
+            }
 
             // Ensure we have fresh mods to avoid any references (ie. after gameplay).
             clone.clearAllMods();
