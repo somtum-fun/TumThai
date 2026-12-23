@@ -28,7 +28,6 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
-using osu.Game.Screens.Ranking;
 
 namespace osu.Game.Screens.Play
 {
@@ -422,11 +421,5 @@ namespace osu.Game.Screens.Play
                     return exception.Message;
             }
         }
-
-        protected override ResultsScreen CreateResults(ScoreInfo score) => new SoloResultsScreen(score)
-        {
-            AllowRetry = true,
-            IsLocalPlay = true,
-        };
     }
 }

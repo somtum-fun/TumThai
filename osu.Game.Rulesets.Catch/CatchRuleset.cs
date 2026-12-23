@@ -303,11 +303,20 @@ namespace osu.Game.Rulesets.Catch
 
         public override ExtendedRankingRulesetContent CreateStatisticsForResults(IScoreInfo score, IBeatmap playableBeatmap)
         {
+            IEnumerable<Drawable> leftColumn()
+            {
+                yield return new PerformanceBreakdownChartV2();
+            }
+
             IEnumerable<Drawable> rightColumn()
             {
                 if (score is not IScoreWithReplayData scoreWithReplayData || scoreWithReplayData.HitEvents.Count == 0)
                 {
-                    yield return new MessagePlaceholder(ResultsScreenStrings.NoReplayDataPlaceholder);
+                    yield return new MessagePlaceholder(ResultsScreenStrings.NoReplayDataPlaceholder)
+                    {
+                        AutoSizeAxes = Axes.None,
+                        Height = 300,
+                    };
 
                     yield break;
                 }
@@ -316,10 +325,7 @@ namespace osu.Game.Rulesets.Catch
             }
 
             return new ExtendedRankingRulesetContent(
-                LeftColumn: () =>
-                [
-                    // TODO: performance breakdown
-                ],
+                LeftColumn: leftColumn,
                 RightColumn: rightColumn);
         }
 

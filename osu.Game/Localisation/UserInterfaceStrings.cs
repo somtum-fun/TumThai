@@ -80,6 +80,21 @@ namespace osu.Game.Localisation
         public static LocalisableString SeasonalBackgrounds => new TranslatableString(getKey(@"seasonal_backgrounds"), @"Seasonal backgrounds");
 
         /// <summary>
+        /// "Multiple times throughout the year, we showcase fanart on the main menu. This setting allows overriding the current seasonal display to always display the last showcase, or never show any."
+        /// </summary>
+        public static LocalisableString SeasonalBackgroundsDescription => new TranslatableString(getKey(@"seasonal_backgrounds_description"), @"Multiple times throughout the year, we showcase fanart on the main menu. This setting allows overriding the current seasonal display to always display the last showcase, or never show any.");
+
+        /// <summary>
+        /// "Festive theming"
+        /// </summary>
+        public static LocalisableString FestiveTheming => new TranslatableString(getKey(@"festive_theming"), @"Festive theming");
+
+        /// <summary>
+        /// "During festive periods, osu! will dress itself up. Disable this if you don&#39;t like fun."
+        /// </summary>
+        public static LocalisableString FestiveThemingDescription => new TranslatableString(getKey(@"festive_theming_description"), @"During festive periods, osu! will dress itself up. Disable this if you don't like fun.");
+
+        /// <summary>
         /// "Changes to this setting will only apply with an active Somtum Supporter Tag."
         /// </summary>
         public static LocalisableString NotSupporterNote => new TranslatableString(getKey(@"somtum_not_supporter_note"), @"Changes to this setting will only apply with an active Somtum Supporter Tag."); // TumThai
@@ -210,46 +225,6 @@ namespace osu.Game.Localisation
         public static LocalisableString UserSearch => new TranslatableString(getKey(@"user_search"), @"User search");
 
         /// <summary>
-        /// "Results screen"
-        /// </summary>
-        public static LocalisableString ResultsScreenStyle => new TranslatableString(getKey(@"results_screen_style"), @"Results screen");
-
-        /// <summary>
-        /// "How a play's results look. Automatic follows the interface theme."
-        /// </summary>
-        public static LocalisableString ResultsScreenStyleDescription => new TranslatableString(getKey(@"results_screen_style_description"), @"How a play's results look. Automatic follows the interface theme.");
-
-        /// <summary>
-        /// "Automatic"
-        /// </summary>
-        public static LocalisableString ResultsStyleAuto => new TranslatableString(getKey(@"results_style_auto"), @"Automatic");
-
-        /// <summary>
-        /// "osu!lazer"
-        /// </summary>
-        public static LocalisableString ResultsStyleLazer => new TranslatableString(getKey(@"results_style_lazer"), @"osu!lazer");
-
-        /// <summary>
-        /// "Torii-style (score ring)"
-        /// </summary>
-        public static LocalisableString ResultsStyleV2 => new TranslatableString(getKey(@"results_style_v2"), @"Torii-style (score ring)");
-
-        /// <summary>
-        /// "osu!stable"
-        /// </summary>
-        public static LocalisableString ResultsStyleStable => new TranslatableString(getKey(@"results_style_stable"), @"osu!stable");
-
-        /// <summary>
-        /// "Rev 11 (community design)"
-        /// </summary>
-        public static LocalisableString ResultsStyleRev11 => new TranslatableString(getKey(@"results_style_rev11"), @"Rev 11 (community design)");
-
-        /// <summary>
-        /// "Spotlight (map in the ring)"
-        /// </summary>
-        public static LocalisableString ResultsStyleSpotlight => new TranslatableString(getKey(@"results_style_spotlight"), @"Spotlight (map in the ring)");
-
-        /// <summary>
         /// "Interface theme"
         /// </summary>
         public static LocalisableString InterfaceThemeHeader => new TranslatableString(getKey(@"interface_theme_header"), @"Interface theme"); // TumThai
@@ -274,11 +249,55 @@ namespace osu.Game.Localisation
         /// "Results"
         /// </summary>
         public static LocalisableString ResultsHeader => new TranslatableString(getKey(@"results_header"), @"Results");
+        /// <summary>
+        /// "Results screen"
+        /// </summary>
+        public static LocalisableString ResultsScreenStyle => new TranslatableString(getKey(@"results_screen_style"), @"Results screen");
+        /// <summary>
+        /// "How a play's results look. Automatic follows the interface theme."
+        /// </summary>
+        public static LocalisableString ResultsScreenStyleDescription => new TranslatableString(getKey(@"results_screen_style_description"), @"How a play's results look. Automatic follows the interface theme.");
+        /// <summary>
+        /// "Automatic"
+        /// </summary>
+        public static LocalisableString ResultsStyleAuto => new TranslatableString(getKey(@"results_style_auto"), @"Automatic");
+        /// <summary>
+        /// "osu!lazer"
+        /// </summary>
+        public static LocalisableString ResultsStyleLazer => new TranslatableString(getKey(@"results_style_lazer"), @"osu!lazer");
+        /// <summary>
+        /// "Torii-style (score ring)"
+        /// </summary>
+        public static LocalisableString ResultsStyleV2 => new TranslatableString(getKey(@"results_style_v2"), @"Torii-style (score ring)");
+        /// <summary>
+        /// "osu!stable"
+        /// </summary>
+        public static LocalisableString ResultsStyleStable => new TranslatableString(getKey(@"results_style_stable"), @"osu!stable");
+
+        /// <summary>
+        /// "Rev 11 (community design)"
+        /// </summary>
+        public static LocalisableString ResultsStyleRev11 => new TranslatableString(getKey(@"results_style_rev11"), @"Rev 11 (community design)");
+
+        /// <summary>
+        /// "Spotlight (map in the ring)"
+        /// </summary>
+        public static LocalisableString ResultsStyleSpotlight => new TranslatableString(getKey(@"results_style_spotlight"), @"Spotlight (map in the ring)");
 
         /// <summary>
         /// "osu!droid"
         /// </summary>
         public static LocalisableString ThemeOsuDroid => new TranslatableString(getKey(@"theme_osu_droid"), @"osu!droid"); // TumThai
+
+        /// <summary>
+        /// "Use new results screen"
+        /// </summary>
+        public static LocalisableString UseNewResultsScreen => new TranslatableString(getKey(@"use_new_results_screen"), @"Use new results screen");
+
+        /// <summary>
+        /// "The new results screen is currently only usable in solo play and is not feature-complete yet. Feel free to submit feedback about it [on the forums]({0})!"
+        /// </summary>
+        public static LocalisableString UseNewResultsScreenDisclaimer(string forumThreadUrl) => new TranslatableString(getKey(@"use_new_results_screen_disclaimer"), @"The new results screen is currently only usable in solo play and is not feature-complete yet. Feel free to submit feedback about it [on the forums]({0})!", forumThreadUrl);
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

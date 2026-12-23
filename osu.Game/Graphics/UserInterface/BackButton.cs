@@ -22,7 +22,7 @@ namespace osu.Game.Graphics.UserInterface
         private readonly StableBackButton stableButton;
         private readonly Bindable<InterfaceTheme> interfaceTheme = new Bindable<InterfaceTheme>();
 
-        public BackButton(ScreenFooter.BackReceptor? receptor = null)
+        public BackButton(ScreenFooter.InputReceptor? receptor = null)
         {
             Size = TwoLayerButton.SIZE_EXTENDED;
 
@@ -48,10 +48,10 @@ namespace osu.Game.Graphics.UserInterface
             if (receptor == null)
             {
                 // if a receptor wasn't provided, create our own locally.
-                Add(receptor = new ScreenFooter.BackReceptor());
+                Add(receptor = new ScreenFooter.InputReceptor());
             }
 
-            receptor.OnBackPressed = () => button.TriggerClick();
+            receptor.OnBackPressed = () => button.TriggerClickWithSound();
         }
 
         [BackgroundDependencyLoader]

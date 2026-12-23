@@ -84,7 +84,7 @@ namespace osu.Game.Rulesets.Difficulty
                 OnlineID = score.OnlineID,
                 LegacyOnlineID = score.LegacyOnlineID,
                 IsLegacyScore = score.IsLegacyScore,
-                LegacyTotalScore = (score as ScoreInfo)?.LegacyTotalScore,
+                LegacyTotalScore = score.LegacyTotalScore,
                 TotalScore = score.TotalScore,
                 MaxCombo = score.MaxCombo,
                 Accuracy = score.Accuracy,
