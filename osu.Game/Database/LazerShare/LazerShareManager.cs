@@ -544,13 +544,13 @@ namespace osu.Game.Database.LazerShare
                 if (hash.Length != 64)
                     continue;
 
-                // Hard-linked files already share the same inode/MFT record and use 0 extra space; never touch them.
-                if (HardLinkHelper.GetFileLinkCount(localFile) != 1)
-                    continue;
-
                 string relPath = Path.GetRelativePath(localRoot, localFile);
                 string extFile = Path.Combine(install.FilesPath, relPath);
                 if (!File.Exists(extFile))
+                    continue;
+
+                // Hard-linked files already share the same inode/MFT record and use 0 extra space; never touch them.
+                if (HardLinkHelper.GetFileLinkCount(localFile) != 1)
                     continue;
 
                 try
@@ -593,12 +593,12 @@ namespace osu.Game.Database.LazerShare
                 if (hash.Length != 64)
                     continue;
 
-                if (HardLinkHelper.GetFileLinkCount(localFile) != 1)
-                    continue;
-
                 string relPath = Path.GetRelativePath(localRoot, localFile);
                 string extFile = Path.Combine(install.FilesPath, relPath);
                 if (!File.Exists(extFile))
+                    continue;
+
+                if (HardLinkHelper.GetFileLinkCount(localFile) != 1)
                     continue;
 
                 try

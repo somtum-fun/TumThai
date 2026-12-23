@@ -25,13 +25,13 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Akatsuki.Relax
         {
         }
 
-        protected override PerformanceAttributes CreatePerformanceAttributes(ScoreInfo score, DifficultyAttributes attributes)
+        protected override PerformanceAttributes CreatePerformanceAttributes(IScoreInfo score, Mod[] mods, DifficultyAttributes attributes)
         {
             var attrs = (AkatsukiRelaxDifficultyAttributes)attributes;
 
             var state = new State(
                 attrs,
-                score.Mods,
+                mods,
                 (uint)Math.Max(0, score.MaxCombo),
                 (uint)score.Statistics.GetValueOrDefault(HitResult.Great),
                 (uint)score.Statistics.GetValueOrDefault(HitResult.Ok),
