@@ -433,7 +433,7 @@ namespace osu.Game.Seasonal
                         float driftX = (RNG.NextSingle() - 0.5f) * 0.14f;
                         double fallDuration = 3400 + RNG.NextDouble() * 2600;
 
-                        var flake = new Circle
+                        var flake = new FastCircle
                         {
                             RelativePositionAxes = Axes.Both,
                             Position = new Vector2(startX, startY),
@@ -450,7 +450,7 @@ namespace osu.Game.Seasonal
                     }
                 }
 
-                private static void loopFlake(Circle flake, float baseX, float driftX, double duration)
+                private static void loopFlake(FastCircle flake, float baseX, float driftX, double duration)
                 {
                     flake.Loop(f => f
                         .MoveTo(new Vector2(baseX, -0.05f))

@@ -11,10 +11,12 @@ using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Localisation;
 using osu.Framework.Platform;
+using osu.Framework.Screens;
 using osu.Game.Configuration;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Localisation;
 using osu.Game.Overlays.Dialog;
+using osu.Game.Screens.Utility;
 
 namespace osu.Game.Overlays.Settings.Sections.Graphics
 {
@@ -26,6 +28,7 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
 
         private FormCheckBox? dangerousUnlimitedCheckbox;
         private readonly Bindable<SettingsNote.Data?> dangerousUnlimitedNote = new Bindable<SettingsNote.Data?>();
+        private readonly Bindable<SettingsNote.Data?> rendererNote = new Bindable<SettingsNote.Data?>();
         private readonly Bindable<SettingsNote.Data?> inputAudioHzNote = new Bindable<SettingsNote.Data?>();
         private readonly Bindable<SettingsNote.Data?> frameSyncNote = new Bindable<SettingsNote.Data?>();
         private readonly Bindable<SettingsNote.Data?> presetNote = new Bindable<SettingsNote.Data?>();
@@ -68,6 +71,7 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
                 })
                 {
                     Keywords = new[] { @"compatibility", @"directx", @"vulkan", @"opengl", @"metal" },
+                    Note = { BindTarget = rendererNote },
                 },
                 // TODO: this needs to be a custom dropdown at some point
                 new SettingsItemV2(new FormEnumDropdown<FrameSync>
@@ -97,6 +101,12 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
                 {
                     Keywords = new[] { @"preset", @"high", @"balanced", @"battery", @"potato", @"extreme", @"performance", @"power", @"heat" },
                     Note = { BindTarget = presetNote },
+                },
+                new SettingsButtonV2
+                {
+                    Text = "Run performance benchmark...",
+                    Keywords = new[] { @"benchmark", @"perf", @"fps", @"frame", @"gc", @"stress", @"preset" },
+                    Action = () => game?.PerformFromScreen(menu => menu.Push(new SomtumBenchmarkScreen())),
                 },
                 new SettingsItemV2(new FormEnumDropdown<MenuFrameRateMode>
                 {
@@ -248,7 +258,10 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
 
             Children = children;
 
-            var (recommendedPreset, recommendedReason) = PerformancePresetHelper.RecommendForCurrentDevice();
+            if (PerformancePresetHelper.DetectLinuxX11XfceCompositorWarning() is string xfceWarning)
+                rendererNote.Value = new SettingsNote.Data(xfceWarning, SettingsNote.Type.Warning);
+
+            var (recommendedPreset, recommendedReason) = PerformancePresetHelper.RecommendForCurrentDevice(host.Renderer.GpuAdapterDescription);
 
             void updatePresetNote()
             {

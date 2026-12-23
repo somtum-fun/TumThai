@@ -2,11 +2,14 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Text;
+using osu.Framework;
 using osu.Framework.Extensions;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Formats;
@@ -148,7 +151,7 @@ namespace osu.Game.Scoring.Legacy
         {
         }
 
-        private byte[] createReplayData() => compress(replayStringContent);
+        private byte[] createReplayData() => compress(buildReplayContent());
 
         private byte[] createScoreInfoData()
         {
@@ -168,56 +171,122 @@ namespace osu.Game.Scoring.Legacy
             return compress(soloScoreInfo.Serialize());
         }
 
+        private static LzmaEncoderProperties createLzmaProperties(long uncompressedBytes)
+        {
+            // Right-size the LZMA dictionary to the payload and cap mobile at 64 KiB so SharpCompress's
+            // BinTree/InWindow buffers don't allocate ~28 MiB of LOH arrays per stream (~56 MiB per .osr).
+            // The dictionary size is written into the 5-byte LZMA properties header, keeping full .osr compatibility.
+            int maxDictionary = RuntimeInfo.IsMobile ? (1 << 16) : (1 << 21);
+            int numFastBytes = RuntimeInfo.IsMobile ? 64 : 255;
+            uint clampedLength = (uint)Math.Clamp(uncompressedBytes, 1 << 12, maxDictionary);
+            int dictionarySize = (int)BitOperations.RoundUpToPowerOf2(clampedLength);
+
+            return new LzmaEncoderProperties(false, dictionarySize, numFastBytes);
+        }
+
         private byte[] compress(string data)
         {
-            byte[] content = new ASCIIEncoding().GetBytes(data);
+            int byteCount = Encoding.ASCII.GetByteCount(data);
+            byte[] rented = ArrayPool<byte>.Shared.Rent(Math.Max(byteCount, 1));
 
-            using (var outStream = new MemoryStream())
+            try
             {
-                using (var lzma = LzmaStream.Create(new LzmaEncoderProperties(false, 1 << 21, 255), false, outStream))
+                int written = Encoding.ASCII.GetBytes(data, 0, data.Length, rented, 0);
+
+                using (var outStream = new MemoryStream())
                 {
-                    outStream.Write(lzma.Properties);
+                    using (var lzma = LzmaStream.Create(createLzmaProperties(written), false, outStream))
+                    {
+                        outStream.Write(lzma.Properties);
 
-                    long fileSize = content.Length;
-                    for (int i = 0; i < 8; i++)
-                        outStream.WriteByte((byte)(fileSize >> (8 * i)));
+                        long fileSize = written;
+                        for (int i = 0; i < 8; i++)
+                            outStream.WriteByte((byte)(fileSize >> (8 * i)));
 
-                    lzma.Write(content);
+                        lzma.Write(rented, 0, written);
+                    }
+
+                    return outStream.ToArray();
                 }
-
-                return outStream.ToArray();
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(rented);
             }
         }
 
-        private string replayStringContent
+        private byte[] compress(StringBuilder data)
         {
-            get
+            long fileSize = 0;
+            int maxChunkChars = 0;
+
+            foreach (ReadOnlyMemory<char> chunk in data.GetChunks())
             {
-                StringBuilder replayData = new StringBuilder();
-
-                // As this is baked into hitobject timing (see `LegacyBeatmapDecoder`) we also need to apply this to replay frame timing.
-                double offset = beatmap?.BeatmapVersion < 5 ? -LegacyBeatmapDecoder.EARLY_VERSION_TIMING_OFFSET : 0;
-
-                int lastTime = 0;
-
-                if (score.Replay != null && !CustomActionReplaySupport.CanEncodeFrames(score.Replay.Frames))
-                {
-                    foreach (var f in score.Replay.Frames)
-                    {
-                        var legacyFrame = getLegacyFrame(f);
-
-                        // Rounding because stable could only parse integral values
-                        int time = (int)Math.Round(legacyFrame.Time + offset);
-                        replayData.Append(FormattableString.Invariant($"{time - lastTime}|{legacyFrame.MouseX ?? 0}|{legacyFrame.MouseY ?? 0}|{(int)legacyFrame.ButtonState},"));
-                        lastTime = time;
-                    }
-                }
-
-                // Warning: this is purposefully hardcoded as a string rather than interpolating, as in some cultures the minus sign is not encoded as the standard ASCII U+00C2 codepoint,
-                // which then would break decoding.
-                replayData.Append(@"-12345|0|0|0");
-                return replayData.ToString();
+                fileSize += Encoding.ASCII.GetByteCount(chunk.Span);
+                if (chunk.Length > maxChunkChars)
+                    maxChunkChars = chunk.Length;
             }
+
+            byte[] rented = ArrayPool<byte>.Shared.Rent(Math.Max(Encoding.ASCII.GetMaxByteCount(maxChunkChars), 1));
+
+            try
+            {
+                using (var outStream = new MemoryStream())
+                {
+                    using (var lzma = LzmaStream.Create(createLzmaProperties(fileSize), false, outStream))
+                    {
+                        outStream.Write(lzma.Properties);
+
+                        for (int i = 0; i < 8; i++)
+                            outStream.WriteByte((byte)(fileSize >> (8 * i)));
+
+                        foreach (ReadOnlyMemory<char> chunk in data.GetChunks())
+                        {
+                            if (chunk.IsEmpty)
+                                continue;
+
+                            int written = Encoding.ASCII.GetBytes(chunk.Span, rented);
+                            lzma.Write(rented, 0, written);
+                        }
+                    }
+
+                    return outStream.ToArray();
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+        }
+
+        private StringBuilder buildReplayContent()
+        {
+            // Cap initial chunk capacity at 8,000 chars so long replays chain non-LOH chunks instead of allocating a monolithic LOH char[] + string + byte[].
+            int initialCapacity = Math.Min((score.Replay?.Frames.Count ?? 0) * 24 + 16, 8000);
+            StringBuilder replayData = new StringBuilder(initialCapacity);
+
+            // As this is baked into hitobject timing (see `LegacyBeatmapDecoder`) we also need to apply this to replay frame timing.
+            double offset = beatmap?.BeatmapVersion < 5 ? -LegacyBeatmapDecoder.EARLY_VERSION_TIMING_OFFSET : 0;
+
+            int lastTime = 0;
+
+            if (score.Replay != null && !CustomActionReplaySupport.CanEncodeFrames(score.Replay.Frames))
+            {
+                foreach (var f in score.Replay.Frames)
+                {
+                    var legacyFrame = getLegacyFrame(f);
+
+                    // Rounding because stable could only parse integral values
+                    int time = (int)Math.Round(legacyFrame.Time + offset);
+                    replayData.Append(FormattableString.Invariant($"{time - lastTime}|{legacyFrame.MouseX ?? 0}|{legacyFrame.MouseY ?? 0}|{(int)legacyFrame.ButtonState},"));
+                    lastTime = time;
+                }
+            }
+
+            // Warning: this is purposefully hardcoded as a string rather than interpolating, as in some cultures the minus sign is not encoded as the standard ASCII U+00C2 codepoint,
+            // which then would break decoding.
+            replayData.Append(@"-12345|0|0|0");
+            return replayData;
         }
 
         private LegacyReplayFrame getLegacyFrame(ReplayFrame replayFrame)

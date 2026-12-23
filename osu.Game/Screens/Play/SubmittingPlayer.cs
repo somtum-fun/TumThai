@@ -277,7 +277,7 @@ namespace osu.Game.Screens.Play
         {
             bool exiting = base.OnExiting(e);
             submitFromFailOrQuit(Score);
-            statics.SetValue(Static.LastLocalUserScore, Score?.ScoreInfo.DeepClone());
+            statics.SetValue(Static.LastLocalUserScore, Score?.ScoreInfo.CloneForOffsetReference());
             return exiting;
         }
 
@@ -285,12 +285,25 @@ namespace osu.Game.Screens.Play
         {
             if (LoadedBeatmapSuccessfully)
             {
-                // compare: https://github.com/ppy/osu/blob/ccf1acce56798497edfaf92d3ece933469edcf0a/osu.Game/Screens/Play/Player.cs#L848-L851
-                var scoreCopy = score.DeepClone();
+                Task existingSubmission;
+
+                lock (scoreSubmissionLock)
+                    existingSubmission = scoreSubmissionSource?.Task;
+
+                // Skip cloning Replay.Frames (never read by submitScore) and skip cloning ScoreInfo altogether
+                // when submission already ran/started (e.g. normal completion or OnExiting right after ConcludeFailedScore)
+                // or when no submission token was issued.
+                Score scoreCopy = existingSubmission != null || token == null || score == null
+                    ? null
+                    : new Score { ScoreInfo = score.ScoreInfo.CloneForSubmission() };
 
                 Task.Run(async () =>
                 {
-                    await submitScore(scoreCopy).ConfigureAwait(false);
+                    if (scoreCopy != null)
+                        await submitScore(scoreCopy).ConfigureAwait(false);
+                    else if (existingSubmission != null)
+                        await existingSubmission.ConfigureAwait(false);
+
                     spectatorClient.EndPlaying(token, GameplayState);
                 }).FireAndForget();
             }

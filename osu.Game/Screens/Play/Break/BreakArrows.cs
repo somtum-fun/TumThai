@@ -5,6 +5,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
 using osu.Game.Graphics.Containers;
+using osu.Game.Performance;
 using osuTK;
 
 namespace osu.Game.Screens.Play.Break
@@ -24,39 +25,48 @@ namespace osu.Game.Screens.Play.Break
         private readonly GlowIcon leftGlowIcon;
         private readonly GlowIcon rightGlowIcon;
 
-        private readonly BlurredIcon leftBlurredIcon;
-        private readonly BlurredIcon rightBlurredIcon;
+        private readonly BlurredIcon? leftBlurredIcon;
+        private readonly BlurredIcon? rightBlurredIcon;
 
         public BreakArrows()
         {
             RelativeSizeAxes = Axes.Both;
+
+            var mainArrows = new ParallaxContainer
+            {
+                ParallaxAmount = -0.01f,
+                Children = new Drawable[]
+                {
+                    leftGlowIcon = new GlowIcon
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.CentreRight,
+                        X = -glow_icon_offscreen_offset,
+                        Icon = FontAwesome.Solid.ChevronRight,
+                        BlurSigma = new Vector2(glow_icon_blur_sigma),
+                        Size = new Vector2(glow_icon_size),
+                    },
+                    rightGlowIcon = new GlowIcon
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.CentreLeft,
+                        X = glow_icon_offscreen_offset,
+                        Icon = FontAwesome.Solid.ChevronLeft,
+                        BlurSigma = new Vector2(glow_icon_blur_sigma),
+                        Size = new Vector2(glow_icon_size),
+                    },
+                }
+            };
+
+            if (PotatoMode.Active)
+            {
+                InternalChild = mainArrows;
+                return;
+            }
+
             InternalChildren = new Drawable[]
             {
-                new ParallaxContainer
-                {
-                    ParallaxAmount = -0.01f,
-                    Children = new Drawable[]
-                    {
-                        leftGlowIcon = new GlowIcon
-                        {
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.CentreRight,
-                            X = -glow_icon_offscreen_offset,
-                            Icon = FontAwesome.Solid.ChevronRight,
-                            BlurSigma = new Vector2(glow_icon_blur_sigma),
-                            Size = new Vector2(glow_icon_size),
-                        },
-                        rightGlowIcon = new GlowIcon
-                        {
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.CentreLeft,
-                            X = glow_icon_offscreen_offset,
-                            Icon = FontAwesome.Solid.ChevronLeft,
-                            BlurSigma = new Vector2(glow_icon_blur_sigma),
-                            Size = new Vector2(glow_icon_size),
-                        },
-                    }
-                },
+                mainArrows,
                 new ParallaxContainer
                 {
                     ParallaxAmount = -0.02f,
@@ -92,8 +102,8 @@ namespace osu.Game.Screens.Play.Break
             leftGlowIcon.MoveToX(-glow_icon_final_offset, duration, Easing.OutQuint);
             rightGlowIcon.MoveToX(glow_icon_final_offset, duration, Easing.OutQuint);
 
-            leftBlurredIcon.MoveToX(-blurred_icon_final_offset, duration, Easing.OutQuint);
-            rightBlurredIcon.MoveToX(blurred_icon_final_offset, duration, Easing.OutQuint);
+            leftBlurredIcon?.MoveToX(-blurred_icon_final_offset, duration, Easing.OutQuint);
+            rightBlurredIcon?.MoveToX(blurred_icon_final_offset, duration, Easing.OutQuint);
         }
 
         public void Hide(double duration)
@@ -101,8 +111,8 @@ namespace osu.Game.Screens.Play.Break
             leftGlowIcon.MoveToX(-glow_icon_offscreen_offset, duration, Easing.OutQuint);
             rightGlowIcon.MoveToX(glow_icon_offscreen_offset, duration, Easing.OutQuint);
 
-            leftBlurredIcon.MoveToX(-blurred_icon_offscreen_offset, duration, Easing.OutQuint);
-            rightBlurredIcon.MoveToX(blurred_icon_offscreen_offset, duration, Easing.OutQuint);
+            leftBlurredIcon?.MoveToX(-blurred_icon_offscreen_offset, duration, Easing.OutQuint);
+            rightBlurredIcon?.MoveToX(blurred_icon_offscreen_offset, duration, Easing.OutQuint);
         }
     }
 }

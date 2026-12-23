@@ -6,6 +6,7 @@ using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Utils;
+using osu.Game.Performance;
 using osuTK;
 
 namespace osu.Game.Graphics.Sprites
@@ -15,7 +16,9 @@ namespace osu.Game.Graphics.Sprites
         // Inflate draw quad to prevent glow from trimming at the edges.
         // Padding won't suffice since it will affect drawable position in cases when it's not centered.
         protected override Quad ComputeScreenSpaceDrawQuad()
-            => base.ComputeScreenSpaceDrawQuad().AABBFloat.Inflate(new Vector2(Blur.KernelSize(BlurSigma.X), Blur.KernelSize(BlurSigma.Y)));
+            => BypassBuffer
+                ? base.ComputeScreenSpaceDrawQuad()
+                : base.ComputeScreenSpaceDrawQuad().AABBFloat.Inflate(new Vector2(Blur.KernelSize(BlurSigma.X), Blur.KernelSize(BlurSigma.Y)));
 
         public ColourInfo GlowColour
         {
@@ -33,6 +36,7 @@ namespace osu.Game.Graphics.Sprites
             AutoSizeAxes = Axes.Both;
             RedrawOnScale = false;
             DrawOriginal = true;
+            BypassBuffer = PotatoMode.Active;
             Child = CreateDrawable();
         }
 

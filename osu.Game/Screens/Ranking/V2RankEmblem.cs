@@ -12,6 +12,7 @@ using osu.Framework.Graphics.Textures;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Online.Leaderboards;
+using osu.Game.Performance;
 using osu.Game.Scoring;
 using osu.Game.Skinning;
 using osuTK;
@@ -30,7 +31,7 @@ namespace osu.Game.Screens.Ranking
         private readonly OsuSpriteText rankText;
         private readonly Sprite rankSprite;
         private readonly Container letterContainer;
-        private readonly BufferedContainer glowFlare;
+        private readonly BufferedContainer? glowFlare;
         private readonly Sprite? ghostSprite;
         private readonly Drawable? ghostLetter;
         private readonly Streak[] streaks;
@@ -113,33 +114,36 @@ namespace osu.Game.Screens.Ranking
                 letterGradientEnd = rev11;
             }
 
-            AddInternal(glowFlare = new BufferedContainer(cachedFrameBuffer: true)
+            if (!PotatoMode.Active)
             {
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
-                BlurSigma = new Vector2(40),
-                Size = new Vector2(400),
-                Blending = BlendingParameters.Additive,
-                Alpha = 0,
-                RedrawOnScale = false,
-                Children = new Drawable[]
+                AddInternal(glowFlare = new BufferedContainer(cachedFrameBuffer: true)
                 {
-                    new Circle
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    BlurSigma = new Vector2(40),
+                    Size = new Vector2(400),
+                    Blending = BlendingParameters.Additive,
+                    Alpha = 0,
+                    RedrawOnScale = false,
+                    Children = new Drawable[]
                     {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Size = new Vector2(160),
-                        Colour = flareColour,
+                        new FastCircle
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            Size = new Vector2(160),
+                            Colour = flareColour,
+                        },
+                        new FastCircle
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            Size = new Vector2(70),
+                            Colour = Colour4.White,
+                        },
                     },
-                    new Circle
-                    {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Size = new Vector2(70),
-                        Colour = Colour4.White,
-                    },
-                },
-            });
+                });
+            }
 
             streaks = new[]
             {
@@ -251,8 +255,8 @@ namespace osu.Game.Screens.Ranking
                 letterContainer.ScaleTo(1.4f).ScaleTo(1.0f, 600, Easing.OutQuint);
                 letterContainer.FadeInFromZero(100, Easing.OutQuint);
 
-                glowFlare.ScaleTo(0.85f).ScaleTo(1.3f, 700, Easing.OutQuint);
-                glowFlare.FadeTo(1.0f).FadeOut(700, Easing.OutQuint);
+                glowFlare?.ScaleTo(0.85f).ScaleTo(1.3f, 700, Easing.OutQuint);
+                glowFlare?.FadeTo(1.0f).FadeOut(700, Easing.OutQuint);
 
                 ghostLetter?.ScaleTo(1.0f).ScaleTo(1.25f, 1000, Easing.OutQuint);
                 ghostLetter?.FadeTo(0.9f).FadeOut(1000, Easing.OutQuint);
@@ -262,8 +266,8 @@ namespace osu.Game.Screens.Ranking
                 letterContainer.ScaleTo(1.35f).ScaleTo(1.0f, 500, Easing.OutQuint);
                 letterContainer.FadeInFromZero(100, Easing.OutQuint);
 
-                glowFlare.ScaleTo(0.85f).ScaleTo(1.2f, 550, Easing.OutQuint);
-                glowFlare.FadeTo(0.9f).FadeOut(550, Easing.OutQuint);
+                glowFlare?.ScaleTo(0.85f).ScaleTo(1.2f, 550, Easing.OutQuint);
+                glowFlare?.FadeTo(0.9f).FadeOut(550, Easing.OutQuint);
 
                 ghostLetter?.ScaleTo(1.0f).ScaleTo(1.18f, 800, Easing.OutQuint);
                 ghostLetter?.FadeTo(0.75f).FadeOut(800, Easing.OutQuint);
@@ -273,16 +277,16 @@ namespace osu.Game.Screens.Ranking
                 letterContainer.ScaleTo(1.25f).ScaleTo(1.0f, 400, Easing.OutBack);
                 letterContainer.FadeInFromZero(80, Easing.OutQuint);
 
-                glowFlare.ScaleTo(0.9f).ScaleTo(1.15f, 400, Easing.OutQuint);
-                glowFlare.FadeTo(0.8f).FadeOut(400, Easing.OutQuint);
+                glowFlare?.ScaleTo(0.9f).ScaleTo(1.15f, 400, Easing.OutQuint);
+                glowFlare?.FadeTo(0.8f).FadeOut(400, Easing.OutQuint);
             }
             else if (rank >= ScoreRank.C)
             {
                 letterContainer.MoveToY(-35).MoveToY(0, 450, Easing.OutBounce);
                 letterContainer.FadeInFromZero(80, Easing.OutQuint);
 
-                glowFlare.Delay(impactTime).FadeTo(0.45f).FadeOut(350, Easing.OutQuint);
-                glowFlare.Delay(impactTime).ScaleTo(0.9f).ScaleTo(1.1f, 350, Easing.OutQuint);
+                glowFlare?.Delay(impactTime).FadeTo(0.45f).FadeOut(350, Easing.OutQuint);
+                glowFlare?.Delay(impactTime).ScaleTo(0.9f).ScaleTo(1.1f, 350, Easing.OutQuint);
             }
             else
             {

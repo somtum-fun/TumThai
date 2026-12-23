@@ -12,6 +12,7 @@ using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game;
 using osu.Game.IPC;
+using osu.Game.Performance;
 using osu.Game.Tournament;
 using SDL;
 using Velopack;
@@ -112,16 +113,17 @@ namespace osu.Desktop
 
             // TumThai: the data folder was "osu-tumthai" before; move it to the new name first.
             gameName = DataFolderMigration.Migrate(oldGameName, gameName);
+            bool benchmarkMode = SomtumBenchmarkOptions.HasBenchmarkArg(args);
 
             var hostOptions = new HostOptions
             {
-                IPCPipeName = !tournamentClient ? OsuGame.IPC_PIPE_NAME : null,
+                IPCPipeName = !tournamentClient && !benchmarkMode ? OsuGame.IPC_PIPE_NAME : null,
                 FriendlyGameName = OsuGameBase.GAME_NAME,
             };
 
             using (DesktopGameHost host = Host.GetSuitableDesktopHost(gameName, hostOptions))
             {
-                if (!host.IsPrimaryInstance)
+                if (!host.IsPrimaryInstance && !benchmarkMode)
                 {
                     if (trySendIPCMessage(host, cwd, args))
                         return;
@@ -134,7 +136,7 @@ namespace osu.Desktop
                     }
                 }
 
-                if (host.IsPrimaryInstance)
+                if (host.IsPrimaryInstance && !benchmarkMode)
                 {
                     try
                     {

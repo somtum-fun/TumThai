@@ -8,6 +8,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Online.Leaderboards;
+using osu.Game.Performance;
 using osu.Game.Scoring;
 using osuTK;
 using osuTK.Graphics;
@@ -27,8 +28,8 @@ namespace osu.Game.Screens.Ranking.Expanded.Accuracy
         private readonly ScoreRank rank;
 
         private V2RankEmblem? emblem;
-        private BufferedContainer flash = null!;
-        private BufferedContainer superFlash = null!;
+        private BufferedContainer? flash;
+        private BufferedContainer? superFlash;
         private GlowingSpriteText rankText = null!;
 
         public RankText(ScoreRank rank)
@@ -51,18 +52,26 @@ namespace osu.Game.Screens.Ranking.Expanded.Accuracy
                 return;
             }
 
+            rankText = new GlowingSpriteText
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                GlowColour = OsuColour.ForRank(rank),
+                Spacing = new Vector2(-15, 0),
+                Text = DrawableRank.GetRankLetter(rank),
+                Font = OsuFont.Numeric.With(size: 76),
+                UseFullGlyphHeight = false
+            };
+
+            if (PotatoMode.Active)
+            {
+                InternalChild = rankText;
+                return;
+            }
+
             InternalChildren = new Drawable[]
             {
-                rankText = new GlowingSpriteText
-                {
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                    GlowColour = OsuColour.ForRank(rank),
-                    Spacing = new Vector2(-15, 0),
-                    Text = DrawableRank.GetRankLetter(rank),
-                    Font = OsuFont.Numeric.With(size: 76),
-                    UseFullGlyphHeight = false
-                },
+                rankText,
                 superFlash = new BufferedContainer(cachedFrameBuffer: true)
                 {
                     Anchor = Anchor.Centre,
@@ -136,19 +145,20 @@ namespace osu.Game.Screens.Ranking.Expanded.Accuracy
                 return;
             }
 
-            flash.Colour = OsuColour.ForRank(rank);
+            if (flash != null)
+                flash.Colour = OsuColour.ForRank(rank);
 
             if (rank >= ScoreRank.S)
                 rankText.ScaleTo(1.05f).ScaleTo(1, 3000, Easing.OutQuint);
 
             if (rank >= ScoreRank.X)
             {
-                flash.FadeOutFromOne(3000);
-                superFlash.FadeOutFromOne(800, Easing.OutQuint);
+                flash?.FadeOutFromOne(3000);
+                superFlash?.FadeOutFromOne(800, Easing.OutQuint);
             }
             else
             {
-                flash.FadeOutFromOne(1200, Easing.OutQuint);
+                flash?.FadeOutFromOne(1200, Easing.OutQuint);
             }
         }
     }

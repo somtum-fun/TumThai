@@ -89,7 +89,7 @@ namespace osu.Game.Screens.RankingV2.Extended
 
             for (int i = 0; i <= 4; ++i)
             {
-                graphContainer.Add(new Circle
+                graphContainer.Add(new FastCircle
                 {
                     RelativeSizeAxes = Axes.X,
                     Height = i % 2 == 0 ? 2 : 1.5f,

@@ -216,9 +216,9 @@ namespace osu.Game.Screens.Ranking.Statistics
 
             private float offsetAdjustment;
 
-            private Circle[] boxOriginals = null!;
+            private FastCircle[] boxOriginals = null!;
 
-            private Circle? boxAdjustment;
+            private FastCircle? boxAdjustment;
 
             private float? lastDrawHeight;
             private bool hasHitOffset;
@@ -243,7 +243,7 @@ namespace osu.Game.Screens.Ranking.Statistics
             {
                 if (values.Any())
                 {
-                    boxOriginals = values.Select((v, i) => new Circle
+                    boxOriginals = values.Select((v, i) => new FastCircle
                     {
                         RelativeSizeAxes = Axes.Both,
                         Anchor = Anchor.BottomCentre,
@@ -261,7 +261,7 @@ namespace osu.Game.Screens.Ranking.Statistics
                     // A bin with no value draws a grey dot instead.
                     InternalChildren = boxOriginals = new[]
                     {
-                        new Circle
+                        new FastCircle
                         {
                             RelativeSizeAxes = Axes.Both,
                             Anchor = Anchor.BottomCentre,
@@ -274,7 +274,7 @@ namespace osu.Game.Screens.Ranking.Statistics
 
                 if (isCentre)
                 {
-                    AddInternal(new Circle
+                    AddInternal(new FastCircle
                     {
                         RelativeSizeAxes = Axes.X,
                         Anchor = Anchor.TopCentre,
@@ -286,7 +286,7 @@ namespace osu.Game.Screens.Ranking.Statistics
                         Height = 4,
                     });
 
-                    AddInternal(new Circle
+                    AddInternal(new FastCircle
                     {
                         RelativeSizeAxes = Axes.X,
                         Anchor = Anchor.BottomCentre,
@@ -321,7 +321,7 @@ namespace osu.Game.Screens.Ranking.Statistics
             {
                 if (boxAdjustment == null)
                 {
-                    AddInternal(boxAdjustment = new Circle
+                    AddInternal(boxAdjustment = new FastCircle
                     {
                         RelativeSizeAxes = Axes.Both,
                         Anchor = Anchor.BottomCentre,

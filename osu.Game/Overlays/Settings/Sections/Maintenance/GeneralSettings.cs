@@ -44,6 +44,12 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
                 {
                     Text = LocalisableString.Interpolate($@"{DebugSettingsStrings.RunLatencyCertifier}..."),
                     Action = () => performer?.PerformFromScreen(menu => menu.Push(new LatencyCertifierScreen()))
+                },
+                new SettingsButtonV2
+                {
+                    Text = "Run performance benchmark...",
+                    Keywords = new[] { @"benchmark", @"perf", @"fps", @"latency", @"gc", @"frame", @"stress" },
+                    Action = () => performer?.PerformFromScreen(menu => menu.Push(new SomtumBenchmarkScreen()))
                 }
             });
         }

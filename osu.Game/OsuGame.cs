@@ -82,6 +82,7 @@ using osu.Game.Screens.Ranking;
 using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.Select;
 using osu.Game.Screens.Spectate;
+using osu.Game.Screens.Utility;
 using osu.Game.Seasonal;
 using osu.Game.Skinning;
 using osu.Game.Updater;
@@ -992,7 +993,22 @@ namespace osu.Game
             return importTask;
         }
 
-        protected virtual Loader CreateLoader() => new Loader();
+        protected virtual Loader CreateLoader()
+            => Performance.SomtumBenchmarkOptions.TryParse(args, out var benchmarkOptions)
+                ? new BenchmarkStartupLoader(benchmarkOptions)
+                : new Loader();
+
+        private partial class BenchmarkStartupLoader : Loader
+        {
+            private readonly Performance.SomtumBenchmarkOptions options;
+
+            public BenchmarkStartupLoader(Performance.SomtumBenchmarkOptions options)
+            {
+                this.options = options;
+            }
+
+            protected override OsuScreen CreateLoadableScreen() => new SomtumBenchmarkScreen(options);
+        }
 
         protected virtual UpdateManager CreateUpdateManager() => new UpdateManager();
 
@@ -1597,6 +1613,9 @@ namespace osu.Game
 
         private void handleStartupImport()
         {
+            if (Performance.SomtumBenchmarkOptions.HasBenchmarkArg(args))
+                return;
+
             if (args?.Length > 0)
             {
                 string[] paths = args.Where(a => !a.StartsWith('-')).ToArray();
@@ -2058,7 +2077,7 @@ namespace osu.Game
                 skinEditor.SetTarget(newOsuScreen);
             }
 
-            isGameplayScreen = newScreen is Player or PlayerLoader or Editor or SpectatorScreen;
+            isGameplayScreen = newScreen is Player or PlayerLoader or Editor or SpectatorScreen or LatencyCertifierScreen or SomtumBenchmarkScreen;
             updatePerformanceControls();
             updateForceLazerCursor();
         }

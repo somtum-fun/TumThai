@@ -3,15 +3,20 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
 using osu.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Configuration;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
 using osu.Framework.Platform;
+using osu.Framework.Screens;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
@@ -19,6 +24,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Localisation;
 using osu.Game.Overlays.Settings;
+using osu.Game.Performance;
 using osuTK;
 using osuTK.Graphics;
 
@@ -26,13 +32,23 @@ namespace osu.Game.Overlays.FirstRunSetup
 {
     /// <summary>
     /// TumThai!Next: recommends a performance preset (High / Balanced / Battery / Potato / Extreme Potato)
-    /// from device signals and an optional 5-second live benchmark. Never forced; changeable anytime in Settings.
+    /// from device signals and an optional ~5-second uncapped, multi-threaded live GPU/CPU benchmark.
+    /// Never forced; changeable anytime in Settings.
     /// </summary>
     [LocalisableDescription(typeof(FirstRunSetupOverlayStrings), nameof(FirstRunSetupOverlayStrings.Performance))]
     public partial class ScreenPerformance : WizardScreen
     {
-        private const double benchmark_duration_ms = 5000;
-        private const int benchmark_particle_count = 160;
+        private const double warmup_duration_ms = 500;
+        private const double stage_duration_ms = 2500;
+        private const int dense_object_count = 240;
+
+        private enum BenchmarkPhase
+        {
+            Idle,
+            Warmup,
+            GameplayDense,
+            FboOverdrawBlur,
+        }
 
         private Bindable<PerformancePreset> presetBindable = null!;
         private Bindable<MenuFrameRateMode> menuFrameRate = null!;
@@ -43,22 +59,38 @@ namespace osu.Game.Overlays.FirstRunSetup
         private Bindable<bool> ultraPotatoMode = null!;
 
         private readonly Dictionary<PerformancePreset, PresetRow> presetRows = new Dictionary<PerformancePreset, PresetRow>();
+        private readonly SomtumStageSampleCollector collector = new SomtumStageSampleCollector(16384);
+        private readonly List<SomtumBenchmarkStageResult> benchmarkStages = new List<SomtumBenchmarkStageResult>(2);
+        private readonly List<BufferedContainer> blurBuffers = new List<BufferedContainer>(2);
 
         private OsuSpriteText deviceInfoText = null!;
         private OsuSpriteText recommendationText = null!;
         private SettingsButton benchmarkButton = null!;
         private Container benchmarkStage = null!;
-        private Circle[] benchmarkParticles = Array.Empty<Circle>();
+        private Container denseLayer = null!;
+        private Container blurLayer = null!;
+        private Drawable[] denseObjects = Array.Empty<Drawable>();
         private OsuSpriteText benchmarkStatusText = null!;
 
-        private bool benchmarkRunning;
+        private BenchmarkPhase phase = BenchmarkPhase.Idle;
+        private double phaseStartTime;
         private double benchmarkStartTime;
-        private int benchmarkFrames;
-        private double benchmarkElapsedSum;
+        private double lastHudUpdateTime;
+        private volatile bool recordingDrawFrames;
+        private volatile int settleFramesRemaining;
+
+        private bool uncappedApplied;
+        private ExecutionMode savedExecutionMode;
+        private FrameSync savedFrameSync;
+        private double savedInactiveHz;
+        private PerformancePreset savedPresetBeforeRun;
         private PerformancePreset initialRecommendation;
 
         [Resolved]
         private GameHost host { get; set; } = null!;
+
+        [Resolved]
+        private FrameworkConfigManager frameworkConfig { get; set; } = null!;
 
         [Resolved]
         private OverlayColourProvider colourProvider { get; set; } = null!;
@@ -74,7 +106,7 @@ namespace osu.Game.Overlays.FirstRunSetup
             potatoMode = config.GetBindable<bool>(OsuSetting.PotatoMode);
             ultraPotatoMode = config.GetBindable<bool>(OsuSetting.UltraUltimatePotatoMode);
 
-            var (recommended, reason) = PerformancePresetHelper.RecommendForCurrentDevice();
+            var (recommended, reason) = PerformancePresetHelper.RecommendForCurrentDevice(host.Renderer.GpuAdapterDescription);
             initialRecommendation = recommended;
 
             long totalRamBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
@@ -99,7 +131,7 @@ namespace osu.Game.Overlays.FirstRunSetup
             benchmarkStage = new Container
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 90,
+                Height = 130,
                 Masking = true,
                 CornerRadius = 8,
                 Alpha = 0,
@@ -110,32 +142,103 @@ namespace osu.Game.Overlays.FirstRunSetup
                         RelativeSizeAxes = Axes.Both,
                         Colour = colourProvider.Background5,
                     },
-                    benchmarkStatusText = new OsuSpriteText
+                    denseLayer = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                    },
+                    blurLayer = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Alpha = 0,
+                    },
+                    new BenchmarkDrawProbe(onDrawFrameRendered),
+                    new Container
                     {
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
+                        AutoSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = 6,
                         Depth = -1,
-                        Font = OsuFont.Default.With(size: 16, weight: FontWeight.SemiBold),
-                        Text = "Running 5-second performance check...",
+                        Children = new Drawable[]
+                        {
+                            new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = new Color4(12, 15, 22, 200),
+                            },
+                            benchmarkStatusText = new OsuSpriteText
+                            {
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                Margin = new MarginPadding { Horizontal = 12, Vertical = 6 },
+                                Font = OsuFont.Default.With(size: 15, weight: FontWeight.SemiBold),
+                                Text = "Running uncapped multi-core performance check...",
+                            },
+                        },
                     },
                 },
             };
 
-            var particles = new Circle[benchmark_particle_count];
-            var rng = new Random(1337);
-            for (int i = 0; i < particles.Length; i++)
+            var objects = new Drawable[dense_object_count];
+            for (int i = 0; i < objects.Length; i++)
             {
-                particles[i] = new Circle
+                byte r = (byte)(90 + (i * 23) % 160);
+                byte g = (byte)(110 + (i * 41) % 140);
+                byte b = (byte)(160 + (i * 17) % 95);
+                bool additive = i % 3 == 0;
+
+                objects[i] = new CircularContainer
                 {
                     RelativePositionAxes = Axes.Both,
                     Origin = Anchor.Centre,
-                    Position = new Vector2((float)rng.NextDouble(), (float)rng.NextDouble()),
-                    Size = new Vector2(8 + (i % 14)),
-                    Colour = new Color4(0.4f + (i % 6) * 0.1f, 0.5f + (i % 5) * 0.1f, 0.95f, 0.45f),
+                    Size = new Vector2(18 + (i % 5) * 5),
+                    Masking = true,
+                    BorderThickness = 2.2f,
+                    BorderColour = Color4.White,
+                    Blending = additive ? BlendingParameters.Additive : BlendingParameters.Mixture,
+                    Child = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = new Color4(r, g, b, (byte)(additive ? 130 : 190)),
+                    },
                 };
-                benchmarkStage.Add(particles[i]);
+                denseLayer.Add(objects[i]);
             }
-            benchmarkParticles = particles;
+            denseObjects = objects;
+
+            for (int layer = 0; layer < 2; layer++)
+            {
+                var buffer = new BufferedContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    BlurSigma = new Vector2(6 + layer * 5),
+                    FrameBufferScale = new Vector2(0.75f),
+                    Blending = BlendingParameters.Additive,
+                    BypassBuffer = false,
+                };
+
+                for (int j = 0; j < 18; j++)
+                {
+                    int idx = layer * 18 + j;
+                    buffer.Add(new CircularContainer
+                    {
+                        RelativePositionAxes = Axes.Both,
+                        Origin = Anchor.Centre,
+                        Size = new Vector2(46 + (j % 4) * 18),
+                        Position = new Vector2(0.08f + ((idx * 17) % 84) * 0.01f, 0.14f + ((idx * 29) % 72) * 0.01f),
+                        Masking = true,
+                        Child = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = new Color4((byte)(75 + (idx * 29) % 155), (byte)(100 + (idx * 19) % 135), (byte)235, (byte)100),
+                        },
+                    });
+                }
+
+                blurBuffers.Add(buffer);
+                blurLayer.Add(buffer);
+            }
 
             Content.Children = new Drawable[]
             {
@@ -159,15 +262,13 @@ namespace osu.Game.Overlays.FirstRunSetup
                 },
                 benchmarkButton = new SettingsButton
                 {
-                    Text = "Run 5-second benchmark to refine suggestion",
+                    Text = "Run 5-second uncapped benchmark to refine suggestion",
                     Action = startBenchmark,
                 },
                 benchmarkStage,
                 presetFlow,
             };
         }
-
-        private double benchmarkMaxFrameMs;
 
         protected override void LoadComplete()
         {
@@ -178,6 +279,24 @@ namespace osu.Game.Overlays.FirstRunSetup
                 applyPreset(initialRecommendation);
             else
                 updateSelection();
+        }
+
+        public override void OnSuspending(ScreenTransitionEvent e)
+        {
+            cancelBenchmarkIfRunning();
+            base.OnSuspending(e);
+        }
+
+        public override bool OnExiting(ScreenExitEvent e)
+        {
+            cancelBenchmarkIfRunning();
+            return base.OnExiting(e);
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            restoreHostCaps();
+            base.Dispose(isDisposing);
         }
 
         private void addPresetRow(FillFlowContainer flow, PerformancePreset preset, string description)
@@ -207,89 +326,272 @@ namespace osu.Game.Overlays.FirstRunSetup
                 row.Selected = presetBindable.Value == preset;
         }
 
-        private void startBenchmark()
+        private void applyUncappedHostCaps()
         {
-            if (benchmarkRunning)
+            restoreHostCaps();
+
+            savedExecutionMode = frameworkConfig.Get<ExecutionMode>(FrameworkSetting.ExecutionMode);
+            savedFrameSync = frameworkConfig.Get<FrameSync>(FrameworkSetting.FrameSync);
+            savedInactiveHz = host.MaximumInactiveHz;
+            savedPresetBeforeRun = presetBindable.Value == PerformancePreset.Custom ? initialRecommendation : presetBindable.Value;
+
+            // Temporarily unlock multi-core + unlimited frame rate + 100% scale & full effects so 60 Hz menu caps
+            // or VSync never artificially clamp the benchmark.
+            menuFrameRate.Value = MenuFrameRateMode.SameAsGameplay;
+            idleFrameRateDrop.Value = false;
+            menuRenderScale.Value = 1.0f;
+            gameplayRenderScale.Value = 1.0f;
+            potatoMode.Value = false;
+            ultraPotatoMode.Value = false;
+
+            frameworkConfig.SetValue(FrameworkSetting.ExecutionMode, ExecutionMode.MultiThreaded);
+            host.AllowBenchmarkUnlimitedFrames = true;
+            host.DrawFrameRateCap.Value = 0;
+            frameworkConfig.SetValue(FrameworkSetting.FrameSync, FrameSync.UnlimitedNoCap);
+            host.MaximumInactiveHz = double.MaxValue;
+
+            if (host.AudioThread != null)
+                host.AudioThread.InactiveHz = host.AudioThread.ActiveHz;
+            if (host.InputThread != null)
+                host.InputThread.InactiveHz = host.InputThread.ActiveHz;
+
+            uncappedApplied = true;
+        }
+
+        private void restoreHostCaps()
+        {
+            recordingDrawFrames = false;
+
+            if (!uncappedApplied)
                 return;
 
-            benchmarkRunning = true;
+            host.AllowBenchmarkUnlimitedFrames = false;
+            frameworkConfig.SetValue(FrameworkSetting.FrameSync, savedFrameSync);
+            host.MaximumInactiveHz = savedInactiveHz;
+
+            // Keep MultiThreaded execution on 4+ core devices; restore previous mode on smaller CPUs.
+            if (Environment.ProcessorCount < 4)
+                frameworkConfig.SetValue(FrameworkSetting.ExecutionMode, savedExecutionMode);
+
+            uncappedApplied = false;
+        }
+
+        private void cancelBenchmarkIfRunning()
+        {
+            if (phase == BenchmarkPhase.Idle)
+                return;
+
+            phase = BenchmarkPhase.Idle;
+            restoreHostCaps();
+            blurLayer.Alpha = 0;
+            benchmarkStage.Alpha = 0;
+            benchmarkButton.Enabled.Value = true;
+            applyPreset(savedPresetBeforeRun);
+        }
+
+        private void startBenchmark()
+        {
+            if (phase != BenchmarkPhase.Idle)
+                return;
+
+            benchmarkStages.Clear();
+            applyUncappedHostCaps();
+
             benchmarkStartTime = Time.Current;
-            benchmarkFrames = 0;
-            benchmarkElapsedSum = 0;
-            benchmarkMaxFrameMs = 0;
+            lastHudUpdateTime = 0;
+            blurLayer.Alpha = 0;
 
             benchmarkButton.Enabled.Value = false;
             benchmarkStage.FadeIn(150, Easing.OutQuint);
+            enterPhase(BenchmarkPhase.Warmup);
+        }
+
+        private void enterPhase(BenchmarkPhase next)
+        {
+            recordingDrawFrames = false;
+            phase = next;
+            phaseStartTime = Time.Current;
+
+            switch (next)
+            {
+                case BenchmarkPhase.Warmup:
+                    blurLayer.Alpha = 0;
+                    benchmarkStatusText.Text = "Warming up multi-core threads & GPU pipeline...";
+                    break;
+
+                case BenchmarkPhase.GameplayDense:
+                    blurLayer.Alpha = 0;
+                    settleFramesRemaining = 4;
+                    recordingDrawFrames = true;
+                    break;
+
+                case BenchmarkPhase.FboOverdrawBlur:
+                    blurLayer.FadeIn(120, Easing.OutQuint);
+                    settleFramesRemaining = 4;
+                    recordingDrawFrames = true;
+                    break;
+            }
+        }
+
+        private void onDrawFrameRendered(double drawDeltaMs)
+        {
+            if (!recordingDrawFrames)
+                return;
+
+            int settle = Interlocked.Decrement(ref settleFramesRemaining);
+            if (settle >= 0)
+            {
+                if (settle == 0)
+                    collector.Begin();
+                return;
+            }
+
+            double drawHz = host.DrawThread?.Clock.FramesPerSecond ?? 0;
+            double updateHz = host.UpdateThread?.Clock.FramesPerSecond ?? 0;
+            collector.RecordFrame(drawDeltaMs, drawHz, updateHz);
         }
 
         protected override void Update()
         {
             base.Update();
 
-            if (!benchmarkRunning)
+            if (phase == BenchmarkPhase.Idle)
                 return;
 
-            double elapsed = Time.Current - benchmarkStartTime;
-            double frameMs = Time.Elapsed;
+            double totalElapsed = Time.Current - benchmarkStartTime;
+            double phaseElapsed = Time.Current - phaseStartTime;
+            float t = (float)(totalElapsed * 0.001);
 
-            if (frameMs > 0 && frameMs < 1000)
+            for (int i = 0; i < denseObjects.Length; i++)
             {
-                benchmarkFrames++;
-                benchmarkElapsedSum += frameMs;
-                if (frameMs > benchmarkMaxFrameMs)
-                    benchmarkMaxFrameMs = frameMs;
+                var d = denseObjects[i];
+                float angle = t * (1.35f + (i % 7) * 0.22f) + i * 0.31f;
+                d.X = 0.5f + 0.44f * MathF.Cos(angle);
+                d.Y = 0.5f + 0.36f * MathF.Sin(angle * 1.13f);
+                float pulse = 0.78f + 0.28f * (0.5f + 0.5f * MathF.Sin(t * 4.5f + i * 0.4f));
+                d.Scale = new Vector2(pulse);
             }
 
-            float t = (float)(elapsed / 1000.0);
-            for (int i = 0; i < benchmarkParticles.Length; i++)
+            if (phase == BenchmarkPhase.FboOverdrawBlur)
             {
-                var p = benchmarkParticles[i];
-                float phase = i * 0.37f;
-                p.X = 0.5f + 0.44f * MathF.Sin(t * (1.2f + (i % 5) * 0.3f) + phase);
-                p.Y = 0.5f + 0.38f * MathF.Cos(t * (1.5f + (i % 4) * 0.4f) + phase);
-                p.Rotation = t * 90f + i * 10f;
+                for (int i = 0; i < blurBuffers.Count; i++)
+                {
+                    var buf = blurBuffers[i];
+                    buf.X = MathF.Sin(t * (1.2f + i * 0.35f)) * 22f;
+                    buf.Y = MathF.Cos(t * (1.0f + i * 0.28f)) * 12f;
+                    float sigma = 5f + i * 4f + 1.8f * MathF.Sin(t * 2.4f + i);
+                    buf.BlurSigma = new Vector2(Math.Max(1f, sigma));
+                }
             }
 
-            double remaining = Math.Max(0, (benchmark_duration_ms - elapsed) / 1000.0);
-            double liveFps = benchmarkElapsedSum > 0 ? (benchmarkFrames * 1000.0 / benchmarkElapsedSum) : 0;
-            benchmarkStatusText.Text = $"Benchmarking... {remaining:0.0}s left ({liveFps:0} fps)";
+            if (Time.Current - lastHudUpdateTime >= 200)
+            {
+                lastHudUpdateTime = Time.Current;
+                double totalTargetMs = warmup_duration_ms + stage_duration_ms * 2;
+                double remaining = Math.Max(0, (totalTargetMs - totalElapsed) / 1000.0);
+                double drawFps = host.DrawThread?.Clock.FramesPerSecond ?? 0;
+                double updateHz = host.UpdateThread?.Clock.FramesPerSecond ?? 0;
+                string stageLabel = phase switch
+                {
+                    BenchmarkPhase.Warmup => "Warmup",
+                    BenchmarkPhase.GameplayDense => "Stage 1/2 Dense",
+                    BenchmarkPhase.FboOverdrawBlur => "Stage 2/2 FBO Blur",
+                    _ => "Benchmark",
+                };
+                benchmarkStatusText.Text = $"{stageLabel} · {remaining:0.0}s left · Draw {drawFps:0} fps · Update {updateHz:0} Hz";
+            }
 
-            if (elapsed >= benchmark_duration_ms)
-                finishBenchmark(liveFps);
+            double targetMs = phase == BenchmarkPhase.Warmup ? warmup_duration_ms : stage_duration_ms;
+            if (phaseElapsed < targetMs)
+                return;
+
+            switch (phase)
+            {
+                case BenchmarkPhase.Warmup:
+                    enterPhase(BenchmarkPhase.GameplayDense);
+                    break;
+
+                case BenchmarkPhase.GameplayDense:
+                    recordingDrawFrames = false;
+                    benchmarkStages.Add(collector.Finish("gameplay_dense", captureGlobalStatistics: false));
+                    enterPhase(BenchmarkPhase.FboOverdrawBlur);
+                    break;
+
+                case BenchmarkPhase.FboOverdrawBlur:
+                    recordingDrawFrames = false;
+                    benchmarkStages.Add(collector.Finish("fbo_overdraw_blur", captureGlobalStatistics: false));
+                    finishBenchmark();
+                    break;
+            }
         }
 
-        private void finishBenchmark(double avgFps)
+        private void finishBenchmark()
         {
-            benchmarkRunning = false;
-            benchmarkButton.Enabled.Value = true;
+            phase = BenchmarkPhase.Idle;
+            restoreHostCaps();
+            blurLayer.FadeOut(200, Easing.OutQuint);
             benchmarkStage.FadeOut(250, Easing.OutQuint);
+            benchmarkButton.Enabled.Value = true;
+            benchmarkButton.Text = "Re-run 5-second uncapped benchmark";
 
-            PerformancePreset suggested;
-            string reason;
-
-            if (avgFps < 45)
-            {
-                suggested = PerformancePreset.ExtremePotato;
-                reason = $"benchmark {avgFps:0} fps — Extreme Potato recommended";
-            }
-            else if (avgFps < 75)
-            {
-                suggested = PerformancePreset.Potato;
-                reason = $"benchmark {avgFps:0} fps — Potato recommended";
-            }
-            else if (RuntimeInfo.OS == RuntimeInfo.Platform.Android || RuntimeInfo.OS == RuntimeInfo.Platform.iOS || avgFps < 110)
-            {
-                suggested = PerformancePreset.Balanced;
-                reason = $"benchmark {avgFps:0} fps — Balanced recommended";
-            }
-            else
-            {
-                suggested = PerformancePreset.High;
-                reason = $"benchmark {avgFps:0} fps — High recommended";
-            }
-
-            recommendationText.Text = $"Benchmark result: {suggested.GetDescription()} ({reason}, worst frame {benchmarkMaxFrameMs:0.#} ms)";
+            var (suggested, reason) = SomtumBenchmarkAnalyzer.RecommendPreset(benchmarkStages);
+            recommendationText.Text = $"Benchmark result: {suggested.GetDescription()} ({reason})";
             applyPreset(suggested);
+        }
+
+        private sealed partial class BenchmarkDrawProbe : Drawable
+        {
+            private readonly Action<double> onDrawFrame;
+            private readonly ProbeSharedClock clock = new ProbeSharedClock();
+
+            public BenchmarkDrawProbe(Action<double> onDrawFrame)
+            {
+                this.onDrawFrame = onDrawFrame;
+                RelativeSizeAxes = Axes.Both;
+                AlwaysPresent = true;
+            }
+
+            protected override void Update()
+            {
+                base.Update();
+                Invalidate(Invalidation.DrawNode);
+            }
+
+            protected override DrawNode CreateDrawNode() => new ProbeDrawNode(this, onDrawFrame, clock);
+
+            private sealed class ProbeSharedClock
+            {
+                public long LastDrawTimestamp;
+            }
+
+            private sealed class ProbeDrawNode : DrawNode
+            {
+                private readonly Action<double> callback;
+                private readonly ProbeSharedClock clock;
+
+                public ProbeDrawNode(BenchmarkDrawProbe source, Action<double> callback, ProbeSharedClock clock)
+                    : base(source)
+                {
+                    this.callback = callback;
+                    this.clock = clock;
+                }
+
+                protected override void Draw(IRenderer renderer)
+                {
+                    base.Draw(renderer);
+
+                    long now = Stopwatch.GetTimestamp();
+                    long prev = clock.LastDrawTimestamp;
+                    clock.LastDrawTimestamp = now;
+
+                    if (prev > 0)
+                    {
+                        double deltaMs = Stopwatch.GetElapsedTime(prev, now).TotalMilliseconds;
+                        if (deltaMs > 0 && deltaMs < 2000)
+                            callback(deltaMs);
+                    }
+                }
+            }
         }
 
         private partial class PresetRow : OsuClickableContainer
