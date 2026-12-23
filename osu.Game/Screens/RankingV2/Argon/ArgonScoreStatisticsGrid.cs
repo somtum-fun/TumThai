@@ -5,9 +5,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Audio;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Audio;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
@@ -210,6 +212,7 @@ namespace osu.Game.Screens.RankingV2.Argon
             var ruleset = score.Ruleset.CreateInstance();
             var mods = score.Mods.Select(m => m.ToMod(ruleset)).ToArray();
             double? pp = performanceBreakdown?.Performance.Total ?? score.PP;
+            bool perfect = false;
 
             if (pp.HasValue)
             {
@@ -217,6 +220,9 @@ namespace osu.Game.Screens.RankingV2.Argon
                 {
                     ppCell.Value = ((int)Math.Round(pp.Value, MidpointRounding.AwayFromZero)).ToLocalisableString(@"N0");
                     ppCell.MaxValue = LocalisableString.Interpolate($@"{(int)Math.Round(maxPP, MidpointRounding.AwayFromZero):N0}pp");
+
+                    if (Precision.AlmostEquals(pp.Value, maxPP))
+                        perfect = true;
                 }
                 else
                 {
@@ -251,6 +257,8 @@ namespace osu.Game.Screens.RankingV2.Argon
                 ppCell.MaxValue = null;
                 ppCell.Alpha = 0.5f;
             }
+
+            ppCell.AccentColour = perfect ? ArgonTotalScorePanel.PERFECT_GRADIENT : null;
         }
 
         private static bool hasUnrankedMods(IEnumerable<Mod> modsToCheck, bool isLegacyScore)
@@ -269,7 +277,7 @@ namespace osu.Game.Screens.RankingV2.Argon
 
         #region IAnimatableSkinnable
 
-        [SettingSource(typeof(SkinnableComponentStrings), nameof(SkinnableComponentStrings.AnimationSequence))]
+        [SettingSource(typeof(SkinnableComponentStrings), nameof(SkinnableComponentStrings.ScreenAnimationGroup), nameof(SkinnableComponentStrings.ScreenAnimationGroupDescription))]
         public BindableInt GroupNumber { get; } = new BindableInt(2)
         {
             MinValue = 0,
@@ -362,11 +370,13 @@ namespace osu.Game.Screens.RankingV2.Argon
 
             private const float padding = 5;
 
+            private DrawableSample? cellAppearSample;
+
             [Resolved]
             private OverlayColourProvider colourProvider { get; set; } = null!;
 
             [BackgroundDependencyLoader]
-            private void load()
+            private void load(AudioManager audio)
             {
                 RelativeSizeAxes = Axes.X;
                 // constant height ensures correctness of transition playback
@@ -446,6 +456,11 @@ namespace osu.Game.Screens.RankingV2.Argon
                             ],
                         },
                         hoverLayer = new HoverLayer(),
+                        cellAppearSample = new DrawableSample(audio.Samples.Get(@"UI/item-swap"))
+                        {
+                            Balance = { Value = -OsuGameBase.SFX_STEREO_STRENGTH },
+                            Frequency = { Value = 1.25f },
+                        }
                     ]
                 };
             }
@@ -495,6 +510,13 @@ namespace osu.Game.Screens.RankingV2.Argon
                     content.FadeIn(cell_fade_in_time, Easing.OutQuint)
                            .MoveToOffset(new Vector2(offset, 0), cell_fade_in_time, Easing.OutElasticQuarter);
 
+                    Schedule(() =>
+                    {
+                        if (cellAppearSample == null) return;
+
+                        cellAppearSample.Frequency.Value += RNG.NextDouble(-0.25f, 0.25f);
+                        cellAppearSample.Play();
+                    });
                     return content.LatestTransformEndTime;
                 }
             }
@@ -511,8 +533,10 @@ namespace osu.Game.Screens.RankingV2.Argon
 
             private Container content = null!;
 
+            private DrawableSample? cellAppearSample;
+
             [BackgroundDependencyLoader]
-            private void load(OverlayColourProvider colourProvider)
+            private void load(OverlayColourProvider colourProvider, AudioManager audio)
             {
                 // constant height ensures correctness of transition playback
                 // (no jumps from sudden autosize adjustments once components become present)
@@ -561,6 +585,11 @@ namespace osu.Game.Screens.RankingV2.Argon
                             ],
                         },
                         new HoverLayer(),
+                        cellAppearSample = new DrawableSample(audio.Samples.Get(@"UI/item-swap"))
+                        {
+                            Balance = { Value = -OsuGameBase.SFX_STEREO_STRENGTH },
+                            Frequency = { Value = 1.25f },
+                        }
                     ]
                 };
             }
@@ -576,6 +605,12 @@ namespace osu.Game.Screens.RankingV2.Argon
                 {
                     content.FadeIn(cell_fade_in_time, Easing.OutQuint)
                            .MoveToOffset(new Vector2(offset, 0), cell_fade_in_time, Easing.OutElasticQuarter);
+
+                    Schedule(() =>
+                    {
+                        cellAppearSample?.Frequency.Value += RNG.NextDouble(-0.25f, 0.25f);
+                        cellAppearSample?.Play();
+                    });
 
                     return content.LatestTransformEndTime;
                 }

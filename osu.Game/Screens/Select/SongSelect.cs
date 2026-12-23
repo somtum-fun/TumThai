@@ -295,7 +295,7 @@ namespace osu.Game.Screens.Select
                                                             {
                                                                 // TODO: Not sure this is actually required. At very least, it doesn't seem to be correct since the new footer was added.
                                                                 BleedTop = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
-                                                                BleedBottom = 4 * ScreenFooter.HEIGHT + 5,
+                                                                BleedBottom = ScreenFooter.HEIGHT + 5,
                                                                 RelativeSizeAxes = Axes.Both,
                                                                 RequestPresentBeatmap = b => SelectAndRun(b, OnStart),
                                                                 RequestSelection = queueBeatmapSelection,
@@ -571,7 +571,8 @@ namespace osu.Game.Screens.Select
                 lastColumnDrawSize = DrawSize;
                 lastColumnIsStable = isStable;
 
-                float widescreenBonusWidth = Math.Max(0, DrawWidth / DrawHeight - 2f);
+                // constant adjustment here is manually fine tuned based on requirements.
+                float widescreenBonusWidth = Math.Max(0, DrawWidth / DrawHeight - 2.14f);
 
                 mainGridContainer.ColumnDimensions = new[]
                 {

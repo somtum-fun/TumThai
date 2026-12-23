@@ -25,7 +25,7 @@ namespace osu.Game.Graphics.Containers
     /// </summary>
     public partial class ScalingContainer : Container
     {
-        internal const float TRANSITION_DURATION = 500;
+        internal const float TRANSITION_DURATION = 300;
 
         private Bindable<float> sizeX = null!;
         private Bindable<float> sizeY = null!;
@@ -115,9 +115,18 @@ namespace osu.Game.Graphics.Containers
                 {
                     uiScale = osuConfig.GetBindable<float>(OsuSetting.UIScale);
                     interfaceTheme = osuConfig.GetBindable<InterfaceTheme>(OsuSetting.InterfaceTheme);
+                }
+            }
 
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+
+                if (uiScale != null && interfaceTheme != null)
+                {
                     uiScale.BindValueChanged(_ => updateScale());
-                    interfaceTheme.BindValueChanged(_ => updateScale(), true);
+                    interfaceTheme.BindValueChanged(_ => updateScale());
+                    CurrentScale = interfaceTheme.Value.IsThemed() ? 1f : uiScale.Value;
                 }
             }
 
@@ -142,28 +151,13 @@ namespace osu.Game.Graphics.Containers
         private void load(GameHost host, OsuConfigManager config, ISafeArea safeArea)
         {
             scalingMode = config.GetBindable<ScalingMode>(OsuSetting.Scaling);
-            scalingMode.ValueChanged += _ => Scheduler.AddOnce(updateSize);
-
             sizeX = config.GetBindable<float>(OsuSetting.ScalingSizeX);
-            sizeX.ValueChanged += _ => Scheduler.AddOnce(updateSize);
-
             sizeY = config.GetBindable<float>(OsuSetting.ScalingSizeY);
-            sizeY.ValueChanged += _ => Scheduler.AddOnce(updateSize);
-
             posX = config.GetBindable<float>(OsuSetting.ScalingPositionX);
-            posX.ValueChanged += _ => Scheduler.AddOnce(updateSize);
-
             posY = config.GetBindable<float>(OsuSetting.ScalingPositionY);
-            posY.ValueChanged += _ => Scheduler.AddOnce(updateSize);
-
             applySafeAreaPadding = config.GetBindable<bool>(OsuSetting.SafeAreaConsiderations);
-            applySafeAreaPadding.BindValueChanged(_ => Scheduler.AddOnce(updateSize));
-
             safeAreaPadding = safeArea.SafeAreaPadding.GetBoundCopy();
-            safeAreaPadding.BindValueChanged(_ => Scheduler.AddOnce(updateSize));
-
             scalingMenuBackgroundDim = config.GetBindable<float>(OsuSetting.ScalingBackgroundDim);
-            scalingMenuBackgroundDim.ValueChanged += _ => Scheduler.AddOnce(updateSize);
 
             tabletHandler = host.AvailableInputHandlers.OfType<ITabletHandler>().SingleOrDefault();
         }
@@ -174,6 +168,15 @@ namespace osu.Game.Graphics.Containers
 
             updateSize();
             sizableContainer.FinishTransforms();
+
+            scalingMode.ValueChanged += _ => Scheduler.AddOnce(updateSize);
+            sizeX.ValueChanged += _ => Scheduler.AddOnce(updateSize);
+            sizeY.ValueChanged += _ => Scheduler.AddOnce(updateSize);
+            posX.ValueChanged += _ => Scheduler.AddOnce(updateSize);
+            posY.ValueChanged += _ => Scheduler.AddOnce(updateSize);
+            scalingMenuBackgroundDim.ValueChanged += _ => Scheduler.AddOnce(updateSize);
+            applySafeAreaPadding.BindValueChanged(_ => Scheduler.AddOnce(updateSize));
+            safeAreaPadding.BindValueChanged(_ => Scheduler.AddOnce(updateSize));
         }
 
         private bool requiresBackgroundVisible => (scalingMode.Value == ScalingMode.Everything || scalingMode.Value == ScalingMode.ExcludeOverlays)

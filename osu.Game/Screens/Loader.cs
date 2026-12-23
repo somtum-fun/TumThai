@@ -6,15 +6,16 @@
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
-using osu.Framework.Development;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shaders;
-using osu.Game.Screens.Menu;
+using osu.Framework.Development;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
+using osu.Framework.Utils;
 using osu.Game.Configuration;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Screens.Menu;
 using osu.Game.Seasonal;
 
 namespace osu.Game.Screens
@@ -28,6 +29,8 @@ namespace osu.Game.Screens
 
         private OsuScreen loadableScreen;
         private ShaderPrecompiler precompiler;
+
+        private bool festiveTheming;
 
         private LoadingSpinner spinner;
         private ScheduledDelegate spinnerShow;
@@ -55,7 +58,7 @@ namespace osu.Game.Screens
         private IntroScreen getIntroSequence()
         {
             // Headless tests run too fast to load beat-synced intros cleanly without hitting the audio timeout notification.
-            if (SeasonalUIConfig.ENABLED && !DebugUtils.IsNUnitRunning)
+            if (festiveTheming && SeasonalUIConfig.Enabled && !DebugUtils.IsNUnitRunning)
                 return new IntroChristmas(() => new MainMenu());
 
             return new IntroTumThai(() => new MainMenu());
@@ -109,6 +112,7 @@ namespace osu.Game.Screens
         {
             showDisclaimer = game.IsDeployedBuild;
             showStartupWarning = config.Get<bool>(OsuSetting.ShowStartupWarning);
+            festiveTheming = config.Get<bool>(OsuSetting.FestiveTheming);
         }
 
         /// <summary>

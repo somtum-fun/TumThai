@@ -76,6 +76,7 @@ namespace osu.Game.Overlays
         private AudioFilter audioDuckFilter = null!;
 
         private readonly Bindable<RandomSelectAlgorithm> randomSelectAlgorithm = new Bindable<RandomSelectAlgorithm>();
+        private readonly Bindable<bool> festiveTheming = new Bindable<bool>();
 
         private readonly LinkedList<Live<BeatmapSetInfo>> randomHistory = new LinkedList<Live<BeatmapSetInfo>>();
         private LinkedListNode<Live<BeatmapSetInfo>>? currentRandomHistoryPosition;
@@ -88,6 +89,7 @@ namespace osu.Game.Overlays
             sampleVolume = audio.VolumeSample.GetBoundCopy();
 
             configManager.BindWith(OsuSetting.RandomSelectAlgorithm, randomSelectAlgorithm);
+            configManager.BindWith(OsuSetting.FestiveTheming, festiveTheming);
         }
 
         protected override void LoadComplete()
@@ -462,7 +464,7 @@ namespace osu.Game.Overlays
                  .AsEnumerable()
                  .Select(s => new RealmLive<BeatmapSetInfo>(s, realm))
                  .Where(i => (allowProtectedTracks || !i.Value.Protected)
-                             && (SeasonalUIConfig.ENABLED || i.Value.Hash != IntroChristmas.CHRISTMAS_BEATMAP_SET_HASH));
+                             && ((festiveTheming.Value && SeasonalUIConfig.Enabled) || i.Value.Hash != IntroChristmas.CHRISTMAS_BEATMAP_SET_HASH));
 
         private TrackChangeDirection getTrackChangeDirection(Guid currentSetId, Guid newSetId)
         {
@@ -471,7 +473,7 @@ namespace osu.Game.Overlays
 
             foreach (var set in realm.Realm.All<BeatmapSetInfo>().Where(s => !s.DeletePending))
             {
-                if (set.Protected || (!SeasonalUIConfig.ENABLED && set.Hash == IntroChristmas.CHRISTMAS_BEATMAP_SET_HASH))
+                if (set.Protected || (!SeasonalUIConfig.Enabled && set.Hash == IntroChristmas.CHRISTMAS_BEATMAP_SET_HASH))
                     continue;
 
                 if (set.ID == newSetId)

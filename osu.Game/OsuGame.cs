@@ -171,7 +171,7 @@ namespace osu.Game
 
         private Container topMostOverlayContent;
 
-        private Container footerBasedOverlayContent;
+        private Container footerOverlayContent;
 
         protected ScalingContainer ScreenContainer { get; private set; }
 
@@ -199,9 +199,6 @@ namespace osu.Game
         private TumThaiErrorReporter tumThaiErrorReporter;
 
         public virtual StableStorage GetStorageForStableInstall() => null;
-
-        private float toolbarOffset => (Toolbar?.Position.Y ?? 0) + (Toolbar?.DrawHeight ?? 0);
-        private float footerOffset => ScreenFooter.DrawHeight * (1 - (ScreenFooter.Y / ScreenFooterButton.HEIGHT));
 
         private IdleTracker idleTracker;
 
@@ -323,7 +320,7 @@ namespace osu.Game
             externalOverlays.Add(overlayContainer);
 
             if (overlayContainer is ShearedOverlayContainer)
-                footerBasedOverlayContent.Add(overlayContainer);
+                footerOverlayContent.Add(overlayContainer);
             else
                 overlayContent.Add(overlayContainer);
 
@@ -448,7 +445,8 @@ namespace osu.Game
         {
             sentryLogger.AttachUser(API.LocalUser);
 
-            if (SeasonalUIConfig.ENABLED)
+            if (SeasonalUIConfig.Enabled)
+                // Logo handles disabling dynamically if user changes festive setting, so unnecessary to apply any special handling here.
                 Dependencies.CacheAs(osuLogo = new OsuLogoChristmas { Alpha = 0 });
             else
                 Dependencies.CacheAs(osuLogo = new OsuLogo { Alpha = 0 });
@@ -1251,27 +1249,38 @@ namespace osu.Game
                             Origin = Anchor.Centre,
                             Children = new Drawable[]
                             {
-                                inputReceptor = new ScreenFooter.InputReceptor(),
-                                ScreenStack = new OsuScreenStack { RelativeSizeAxes = Axes.Both },
-                                logoContainer = new Container { RelativeSizeAxes = Axes.Both },
-                                footerBasedOverlayContent = new Container { RelativeSizeAxes = Axes.Both },
+                                mainContentFooterPaddingContainer = new Container
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    Children = new Drawable[]
+                                    {
+                                        inputReceptor = new ScreenFooter.InputReceptor(),
+                                        ScreenStack = new OsuScreenStack { RelativeSizeAxes = Axes.Both },
+                                        logoContainer = new Container { RelativeSizeAxes = Axes.Both },
+                                        footerOverlayContent = new Container
+                                        {
+                                            Depth = -1,
+                                            RelativeSizeAxes = Axes.Both,
+                                        },
+                                        footerContainer = new PopoverContainer
+                                        {
+                                            // Ensure the footer is displayed above any content and/or overlays.
+                                            Depth = -1,
+                                            RelativeSizeAxes = Axes.Both,
+                                            Child = screenStackFooter = new ScreenStackFooter(ScreenStack, inputReceptor)
+                                            {
+                                                // TODO: this is really really weird and should not exist.
+                                                RequestLogoInFront = inFront => mainContentFooterPaddingContainer.ChangeChildDepth(logoContainer, inFront ? float.MinValue : 0),
+                                                BackButtonPressed = handleBackButton
+                                            },
+                                        },
+                                    }
+                                },
                             }
                         },
                         },
                     }
                 },
-                new PopoverContainer
-                {
-                    // Ensure the footer is displayed above any content and/or overlays.
-                    RelativeSizeAxes = Axes.Both,
-                    Child = screenStackFooter = new ScreenStackFooter(ScreenStack, inputReceptor)
-                    {
-                        // TODO: this is really really weird and should not exist.
-                        RequestLogoInFront = inFront => ScreenContainer.ChangeChildDepth(logoContainer, inFront ? float.MinValue : 0),
-                        BackButtonPressed = handleBackButton
-                    },
-                },
-                logoContainer.CreateProxy(),
                 overlayOffsetContainer = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
@@ -1398,7 +1407,7 @@ namespace osu.Game
             // overlay elements
             // TumThai: sharing osu!lazer's beatmaps and skins (cached before first-run setup, which offers it).
             loadComponentSingleFile(new LazerShareRunner(Dependencies.Get<RealmAccess>(), Host, Storage, LocalConfig, API, Notifications), Add, true);
-            loadComponentSingleFile(FirstRunOverlay = new FirstRunSetupOverlay(), footerBasedOverlayContent.Add, true);
+            loadComponentSingleFile(FirstRunOverlay = new FirstRunSetupOverlay(), footerOverlayContent.Add, true);
             loadComponentSingleFile(new ManageCollectionsDialog(), overlayContent.Add, true);
             // TumThai: Settings > General > Custom rulesets opens it.
             loadComponentSingleFile(new SomtumCustomRulesetsDialog(), overlayContent.Add, true);
@@ -1965,12 +1974,15 @@ namespace osu.Game
         {
             base.UpdateAfterChildren();
 
-            ScreenOffsetContainer.Padding = new MarginPadding
-            {
-                Top = toolbarOffset,
-                Bottom = footerOffset,
-            };
+            float toolbarOffset = (Toolbar?.Position.Y ?? 0) + (Toolbar?.DrawHeight ?? 0);
+            float footerOffset = ScreenFooter.DrawHeight * (1 - (ScreenFooter.Y / ScreenFooterButton.HEIGHT));
+
+            ScreenOffsetContainer.Padding = new MarginPadding { Top = toolbarOffset };
             overlayOffsetContainer.Padding = new MarginPadding { Top = toolbarOffset };
+
+            mainContentFooterPaddingContainer.Padding = new MarginPadding { Bottom = footerOffset };
+            // The footer needs to be contained within the scaling container, so negative padding funny business ensues.
+            footerContainer.Padding = new MarginPadding { Bottom = -footerOffset };
 
             adjustGlobalScreenOffset();
 
@@ -1978,6 +1990,8 @@ namespace osu.Game
         }
 
         private float horizontalOffsetAdjust;
+        private PopoverContainer footerContainer;
+        private Container mainContentFooterPaddingContainer;
 
         /// <summary>
         /// When a screen-edge overlay is present, we push the game content slightly in its direction to create a sense of depth.

@@ -39,6 +39,7 @@ using osu.Game.Rulesets;
 using osu.Game.Screens.Backgrounds;
 using osu.Game.Screens.Edit;
 using osu.Game.Screens.OnlinePlay.DailyChallenge;
+using osu.Game.Screens.OnlinePlay.Matchmaking.Intro;
 using osu.Game.Screens.OnlinePlay.Multiplayer;
 using osu.Game.Screens.OnlinePlay.Playlists;
 using osu.Game.Screens.Select;
@@ -99,6 +100,7 @@ namespace osu.Game.Screens.Menu
         private Bindable<double> holdDelay;
         private Bindable<bool> loginDisplayed;
         private Bindable<bool> showMobileDisclaimer;
+        private Bindable<bool> festiveTheming;
 
         private HoldToExitGameOverlay holdToExitGameOverlay;
 
@@ -138,6 +140,7 @@ namespace osu.Game.Screens.Menu
             showMobileDisclaimer = config.GetBindable<bool>(OsuSetting.ShowMobileDisclaimer);
             releaseStream = config.GetBindable<ReleaseStream>(OsuSetting.ReleaseStream);
             interfaceTheme = config.GetBindable<InterfaceTheme>(OsuSetting.InterfaceTheme);
+            festiveTheming = config.GetBindable<bool>(OsuSetting.FestiveTheming);
 
             if (host.CanExit)
             {
@@ -153,8 +156,6 @@ namespace osu.Game.Screens.Menu
 
             AddRangeInternal(new[]
             {
-                // the beat-synced glow lights are heavy on weak GPUs (and convert the menu track's beatmap on change)
-                SeasonalUIConfig.ENABLED && !PotatoMode.Active ? new MainMenuSeasonalLighting() : Empty(),
                 new ScrollAdjustsVolume(),
                 buttonsContainer = new ParallaxContainer
                 {
@@ -197,15 +198,13 @@ namespace osu.Game.Screens.Menu
                     Alpha = 0,
                 }).CreateButtonsProxy(),
                 logoTarget = new Container { RelativeSizeAxes = Axes.Both, },
-                sideFlashes = SeasonalUIConfig.ENABLED ? new SeasonalMenuSideFlashes() : new MenuSideFlashes(),
                 songTicker = new SongTicker
                 {
                     Anchor = Anchor.TopRight,
                     Origin = Anchor.TopRight,
-                    Margin = new MarginPadding { Right = 15, Top = 5 }
+                    Margin = new MarginPadding { Right = 15, Top = 5 },
+                    Depth = -1,
                 },
-                // For now, this is too much alongside the seasonal lighting.
-                SeasonalUIConfig.ENABLED ? Empty() : new KiaiMenuFountains(),
                 stableMenuContent,
                 bottomElementsFlow = new FillFlowContainer
                 {
@@ -213,6 +212,7 @@ namespace osu.Game.Screens.Menu
                     Direction = FillDirection.Vertical,
                     Anchor = Anchor.BottomCentre,
                     Origin = Anchor.BottomCentre,
+                    Depth = -1,
                     Spacing = new Vector2(5),
                     Children = new Drawable[]
                     {
@@ -231,32 +231,12 @@ namespace osu.Game.Screens.Menu
                 supporterDisplay = new SupporterDisplay
                 {
                     Margin = new MarginPadding(5),
+                    Depth = -1,
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.TopLeft,
                 },
                 holdToExitGameOverlay?.CreateProxy() ?? Empty()
             });
-
-            float baseDim = SeasonalUIConfig.ENABLED ? 0.84f : 1;
-
-            Buttons.StateChanged += state =>
-            {
-                double fadeDuration = PotatoMode.UltraActive ? 0 : 500;
-
-                switch (state)
-                {
-                    case ButtonSystemState.Initial:
-                    case ButtonSystemState.Exit:
-                        ApplyToBackground(b => b.FadeColour(OsuColour.Gray(baseDim), fadeDuration, Easing.OutSine));
-                        onlineMenuBanner.State.Value = Visibility.Hidden;
-                        break;
-
-                    default:
-                        ApplyToBackground(b => b.FadeColour(OsuColour.Gray(baseDim * 0.8f), fadeDuration, Easing.OutSine));
-                        onlineMenuBanner.State.Value = Visibility.Visible;
-                        break;
-                }
-            };
 
             Buttons.OnSettings = () => settings?.ToggleVisibility();
             Buttons.OnBeatmapListing = () => beatmapListing?.ToggleVisibility();
@@ -269,6 +249,39 @@ namespace osu.Game.Screens.Menu
             base.LoadComplete();
             GetContainingInputManager();
 
+            Buttons.StateChanged += _ => updateState();
+
+            festiveTheming.BindValueChanged(theming => Scheduler.AddOnce(() =>
+            {
+                updateState();
+
+                // Necessary elements will be reinitialised, so begin by clearing the slate.
+                foreach (var d in InternalChildren)
+                {
+                    switch (d)
+                    {
+                        // For now, this is too much alongside the seasonal lighting.
+                        case KiaiMenuFountains:
+                        case MainMenuSeasonalLighting:
+                        case MenuSideFlashes:
+                            d.FadeOut(PotatoMode.UltraActive ? 0 : 500).Expire();
+                            break;
+                    }
+                }
+
+                if (SeasonalUIConfig.Enabled && theming.NewValue)
+                {
+                    if (!PotatoMode.Active)
+                        AddInternal(new MainMenuSeasonalLighting { Depth = float.MaxValue });
+                    AddInternal(sideFlashes = new SeasonalMenuSideFlashes());
+                }
+                else
+                {
+                    AddInternal(new KiaiMenuFountains());
+                    AddInternal(sideFlashes = new MenuSideFlashes());
+                }
+            }), true);
+
             interfaceTheme.BindValueChanged(t =>
             {
                 bool isStable = t.NewValue.IsThemed();
@@ -277,6 +290,26 @@ namespace osu.Game.Screens.Menu
                 songTicker.Suppressed = isStable;
                 supporterDisplay.Alpha = isStable ? 0 : 1;
             }, true);
+
+            void updateState()
+            {
+                float baseDim = festiveTheming.Value && SeasonalUIConfig.Enabled ? 0.84f : 1;
+                double fadeDuration = PotatoMode.UltraActive ? 0 : 500;
+
+                switch (Buttons.State)
+                {
+                    case ButtonSystemState.Initial:
+                    case ButtonSystemState.Exit:
+                        ApplyToBackground(b => b.FadeColour(OsuColour.Gray(baseDim), fadeDuration, Easing.OutSine));
+                        onlineMenuBanner.State.Value = Visibility.Hidden;
+                        break;
+
+                    default:
+                        ApplyToBackground(b => b.FadeColour(OsuColour.Gray(baseDim * 0.8f), fadeDuration, Easing.OutSine));
+                        onlineMenuBanner.State.Value = Visibility.Visible;
+                        break;
+                }
+            }
         }
 
         public void ReturnToOsuLogo() => Buttons.State = ButtonSystemState.Initial;
@@ -562,9 +595,9 @@ namespace osu.Game.Screens.Menu
 
         private void loadSongSelect() => this.Push(new SoloSongSelect());
 
-        private void loadQuickPlay() => this.Push(new OnlinePlay.Matchmaking.Intro.ScreenIntro(MatchmakingPoolType.QuickPlay));
+        private void loadQuickPlay() => this.Push(new ScreenIntro(MatchmakingPoolType.QuickPlay));
 
-        private void loadRankedPlay() => this.Push(new OnlinePlay.Matchmaking.Intro.ScreenIntro(MatchmakingPoolType.RankedPlay));
+        private void loadRankedPlay() => this.Push(new ScreenIntro(MatchmakingPoolType.RankedPlay));
 
         /// <summary>TumThai!Next: it isn't guaranteed to be stable (its rendering is changed, partly experimental).</summary>
         private partial class NextWarningDialog : PopupDialog

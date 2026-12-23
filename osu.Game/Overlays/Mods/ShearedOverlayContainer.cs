@@ -91,7 +91,7 @@ namespace osu.Game.Overlays.Mods
                         Padding = new MarginPadding
                         {
                             Top = ShearedOverlayHeader.HEIGHT,
-                            Bottom = ScreenFooter.HEIGHT + PADDING,
+                            Bottom = PADDING,
                         }
                     },
                 }
