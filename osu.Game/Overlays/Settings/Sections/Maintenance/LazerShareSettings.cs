@@ -177,20 +177,37 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
         private void refreshDuplicateSpaceButton(LazerInstall? install)
         {
             duplicateScanCancellation?.Cancel();
-            reclaimButton.Alpha = 0;
-            reclaimButton.Action = null;
+            reclaimButton.Enabled.Value = true;
+            reclaimButton.Text = @"Free duplicated files in TumThai";
 
             if (runner == null || install == null)
+            {
+                reclaimButton.Alpha = 0;
+                reclaimButton.Action = null;
+                return;
+            }
+
+            var targetInstall = install;
+            reclaimButton.Alpha = 1;
+            reclaimButton.Action = () => scanAndConfirmReclaim(targetInstall);
+        }
+
+        private void scanAndConfirmReclaim(LazerInstall targetInstall)
+        {
+            if (runner == null)
                 return;
 
+            duplicateScanCancellation?.Cancel();
             var cts = duplicateScanCancellation = new CancellationTokenSource();
             var token = cts.Token;
-            var targetInstall = install;
+
+            reclaimButton.Enabled.Value = false;
+            reclaimButton.Text = @"Scanning duplicated files...";
 
             Task.Run(() =>
             {
                 var (dupFiles, dupBytes) = runner.Manager.CountDuplicatedLocalFiles(targetInstall, token);
-                if (token.IsCancellationRequested || dupFiles <= 0 || dupBytes <= 0)
+                if (token.IsCancellationRequested)
                     return;
 
                 Schedule(() =>
@@ -198,24 +215,30 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
                     if (token.IsCancellationRequested)
                         return;
 
+                    reclaimButton.Enabled.Value = true;
+
+                    if (dupFiles <= 0 || dupBytes <= 0)
+                    {
+                        reclaimButton.Text = @"Free duplicated files in TumThai";
+                        notifications?.Post(new SimpleNotification { Text = @"No duplicated local files were found in TumThai's folder." });
+                        return;
+                    }
+
                     string sizeText = LazerShareRunner.FormatBytes(dupBytes);
                     reclaimButton.Text = $"Free duplicated files in TumThai ({sizeText})";
-                    reclaimButton.Alpha = 1;
-                    reclaimButton.Action = () =>
-                    {
-                        void runReclaim() => runner.ReclaimDuplicates(targetInstall, updateStatus);
 
-                        if (dialogOverlay != null)
-                        {
-                            dialogOverlay.Push(new ConfirmDialog(
-                                $"Free {sizeText} ({dupFiles:N0} duplicated files) from TumThai's folder? TumThai will verify each file in {targetInstall.DisplayName} ({targetInstall.DataPath}) and read it directly from there.",
-                                runReclaim));
-                        }
-                        else
-                        {
-                            runReclaim();
-                        }
-                    };
+                    void runReclaim() => runner.ReclaimDuplicates(targetInstall, updateStatus);
+
+                    if (dialogOverlay != null)
+                    {
+                        dialogOverlay.Push(new ConfirmDialog(
+                            $"Free {sizeText} ({dupFiles:N0} duplicated files) from TumThai's folder? TumThai will verify each file in {targetInstall.DisplayName} ({targetInstall.DataPath}) and read it directly from there.",
+                            runReclaim));
+                    }
+                    else
+                    {
+                        runReclaim();
+                    }
                 });
             }, token);
         }
