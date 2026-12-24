@@ -43,6 +43,8 @@ namespace osu.Game.Seasonal
 
         protected override bool UsesSeeyaVoice => false;
 
+        protected override double IntroTimeoutDelay => 15000;
+
         private readonly bool? forceSomtumServer;
 
         public bool IsSomtumServer { get; private set; }
@@ -189,17 +191,6 @@ namespace osu.Game.Seasonal
                             },
                         },
                     },
-                    logoContainerSecondary = new Container
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Child = lazerLogo = new LazerLogo
-                        {
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.Centre
-                        }
-                    },
                     triangles = new CircularContainer
                     {
                         Alpha = 0,
@@ -211,6 +202,17 @@ namespace osu.Game.Seasonal
                         {
                             RelativeSizeAxes = Axes.Both,
                         },
+                    },
+                    logoContainerSecondary = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Child = lazerLogo = new LazerLogo
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre
+                        }
                     }
                 };
             }

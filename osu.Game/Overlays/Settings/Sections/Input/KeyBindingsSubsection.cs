@@ -36,9 +36,14 @@ namespace osu.Game.Overlays.Settings.Sections.Input
             FlowContent.Spacing = new Vector2(0, 3);
         }
 
+        protected virtual void EnsureBindingsRegistered()
+        {
+        }
+
         [BackgroundDependencyLoader]
         private void load()
         {
+            EnsureBindingsRegistered();
             var bindings = getAllBindings();
 
             foreach (var defaultGroup in Defaults.GroupBy(d => d.Action))
@@ -69,7 +74,10 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                         foreach (var row in Children.OfType<KeyBindingRow>())
                         {
                             foreach (var (currentBinding, defaultBinding) in row.KeyBindings.Zip(row.Defaults))
-                                r.Find<RealmKeyBinding>(currentBinding.ID)!.KeyCombinationString = defaultBinding.ToString();
+                            {
+                                if (r.Find<RealmKeyBinding>(currentBinding.ID) is RealmKeyBinding existing)
+                                    existing.KeyCombinationString = defaultBinding.ToString();
+                            }
                         }
                     });
                     reloadAllBindings();

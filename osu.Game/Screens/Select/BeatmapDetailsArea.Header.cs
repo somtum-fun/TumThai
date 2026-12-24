@@ -189,6 +189,16 @@ namespace osu.Game.Screens.Select
                     updateConfigDetailTab();
                 }, true);
 
+                configDetailTab.BindValueChanged(tab =>
+                {
+                    if (interfaceTheme.Value.IsThemed())
+                        return;
+
+                    var desired = tab.NewValue == BeatmapDetailTab.Details ? Selection.Details : Selection.Ranking;
+                    if (tabControl.Current.Value != desired)
+                        tabControl.Current.Value = desired;
+                });
+
                 ruleset.BindValueChanged(r =>
                 {
                     updateVariantOptions(r.NewValue);

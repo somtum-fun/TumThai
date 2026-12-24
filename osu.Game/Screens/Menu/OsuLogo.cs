@@ -78,6 +78,8 @@ namespace osu.Game.Screens.Menu
 
         public bool IsTracking { get; set; }
 
+        public bool IsExpandedMenu { get; set; }
+
         private readonly Sprite ripple;
 
         private readonly Container rippleContainer;

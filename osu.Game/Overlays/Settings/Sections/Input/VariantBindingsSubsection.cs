@@ -3,8 +3,10 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using osu.Framework.Allocation;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Localisation;
+using osu.Game.Input;
 using osu.Game.Input.Bindings;
 using osu.Game.Rulesets;
 using Realms;
@@ -20,6 +22,9 @@ namespace osu.Game.Overlays.Settings.Sections.Input
         public RulesetInfo Ruleset { get; }
         private readonly int variant;
 
+        [Resolved(canBeNull: true)]
+        private RealmKeyBindingStore? keyBindingStore { get; set; }
+
         public VariantBindingsSubsection(RulesetInfo ruleset, int variant)
         {
             Ruleset = ruleset;
@@ -29,6 +34,12 @@ namespace osu.Game.Overlays.Settings.Sections.Input
 
             Header = rulesetInstance.GetVariantName(variant);
             Defaults = rulesetInstance.GetDefaultKeyBindings(variant);
+        }
+
+        protected override void EnsureBindingsRegistered()
+        {
+            if (Defaults.Any())
+                keyBindingStore?.RegisterRulesets(new[] { Ruleset });
         }
 
         protected override IEnumerable<RealmKeyBinding> GetKeyBindings(Realm realm)

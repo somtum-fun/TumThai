@@ -130,7 +130,9 @@ namespace osu.Game.Screens.Select
         private bool contentLoaded;
 
         private IBindable<StarDifficulty>? starDifficultyBindable;
+        private SongSelectPerformancePreview.Estimate? currentPpEstimate;
         private CancellationTokenSource? cancellationSource;
+        private CancellationTokenSource? ppCancellationSource;
         private ModSettingChangeTracker? settingChangeTracker;
         private string? cachedRulesetShortName;
         private Ruleset? cachedRulesetInstance;
@@ -527,6 +529,8 @@ namespace osu.Game.Screens.Select
         private void updateMetadata()
         {
             cancellationSource?.Cancel();
+            ppCancellationSource?.Cancel();
+            currentPpEstimate = null;
             cancellationSource = new CancellationTokenSource();
             var token = cancellationSource.Token;
 
@@ -567,6 +571,7 @@ namespace osu.Game.Screens.Select
                 {
                     currentStars = d.NewValue.Stars;
                     updateLine5Attributes();
+                    updatePpEstimate(d.NewValue, token);
                 }, true);
             }
 
@@ -618,6 +623,37 @@ namespace osu.Game.Screens.Select
             updateLine5Attributes();
         }
 
+        private void updatePpEstimate(StarDifficulty difficulty, CancellationToken metadataToken)
+        {
+            ppCancellationSource?.Cancel();
+
+            if (PotatoMode.UltraActive || working.IsDefault || (difficulty.DifficultyAttributes == null && difficulty.PerformanceAttributes == null))
+            {
+                currentPpEstimate = null;
+                updateLine5Attributes();
+                return;
+            }
+
+            ppCancellationSource = CancellationTokenSource.CreateLinkedTokenSource(metadataToken);
+            var token = ppCancellationSource.Token;
+            var workingSnapshot = working.Value;
+            var rulesetSnapshot = ruleset.Value;
+            var modsSnapshot = mods.Value.Select(m => m.DeepClone()).ToArray();
+
+            Task.Run(() =>
+            {
+                var estimate = SongSelectPerformancePreview.Compute(workingSnapshot, rulesetSnapshot, modsSnapshot, difficulty, difficultyCache, token);
+                Schedule(() =>
+                {
+                    if (token.IsCancellationRequested)
+                        return;
+
+                    currentPpEstimate = estimate;
+                    updateLine5Attributes();
+                });
+            }, token);
+        }
+
         private void updateLine5Attributes()
         {
             var beatmapInfo = working.Value.BeatmapInfo;
@@ -631,7 +667,11 @@ namespace osu.Game.Screens.Select
 
             var adjustedDiff = cachedRulesetInstance.GetAdjustedDisplayDifficulty(beatmapInfo, mods.Value);
 
-            line5Attributes.Text = $"CS:{adjustedDiff.CircleSize:0.##} AR:{adjustedDiff.ApproachRate:0.##} OD:{adjustedDiff.OverallDifficulty:0.##} HP:{adjustedDiff.DrainRate:0.##} Star Rating: {currentStars:0.00}★";
+            string ppSuffix = currentPpEstimate is { } pp
+                ? $" ({Math.Round(pp.Pp100, MidpointRounding.AwayFromZero):N0}pp{(pp.GrantsRankedPp ? string.Empty : " if ranked")})"
+                : string.Empty;
+
+            line5Attributes.Text = $"CS:{adjustedDiff.CircleSize:0.##} AR:{adjustedDiff.ApproachRate:0.##} OD:{adjustedDiff.OverallDifficulty:0.##} HP:{adjustedDiff.DrainRate:0.##} Star Rating: {currentStars:0.00}★{ppSuffix}";
 
             bool harder = adjustedDiff.OverallDifficulty > baseDiff.OverallDifficulty + 0.05f || adjustedDiff.ApproachRate > baseDiff.ApproachRate + 0.05f;
             bool easier = adjustedDiff.OverallDifficulty < baseDiff.OverallDifficulty - 0.05f || adjustedDiff.ApproachRate < baseDiff.ApproachRate - 0.05f;
@@ -644,6 +684,7 @@ namespace osu.Game.Screens.Select
             skinManager.SourceChanged -= onSkinSourceChanged;
             base.Dispose(isDisposing);
             cancellationSource?.Cancel();
+            ppCancellationSource?.Cancel();
             settingChangeTracker?.Dispose();
         }
 

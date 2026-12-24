@@ -101,6 +101,8 @@ namespace osu.Game.Screens.Menu
 
         protected virtual bool ShouldRunDefaultExitFade => true;
 
+        protected virtual double IntroTimeoutDelay => 8000;
+
         [CanBeNull]
         private readonly Func<OsuScreen> createNextScreen;
 
@@ -258,7 +260,7 @@ namespace osu.Game.Screens.Menu
                         Text = NotificationsStrings.AudioPlaybackIssue
                     });
                 }
-            }, 8000);
+            }, IntroTimeoutDelay);
         }
 
         public override void OnResuming(ScreenTransitionEvent e)
@@ -354,6 +356,7 @@ namespace osu.Game.Screens.Menu
             logo.Colour = Color4.White;
             logo.Triangles = false;
             logo.Ripple = false;
+            logo.IsExpandedMenu = false;
 
             if (!resuming)
             {

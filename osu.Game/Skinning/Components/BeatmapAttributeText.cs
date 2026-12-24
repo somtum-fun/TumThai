@@ -86,7 +86,7 @@ namespace osu.Game.Skinning.Components
                 {
                     starDifficulty = d.NewValue;
                     updateText();
-                });
+                }, true);
 
                 updateText();
             }, true);

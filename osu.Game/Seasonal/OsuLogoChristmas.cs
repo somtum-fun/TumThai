@@ -58,7 +58,7 @@ namespace osu.Game.Seasonal
             if (hat == null)
                 return;
 
-            bool shouldHat = DrawWidth * Scale.X < 400 && festiveTheming.Value;
+            bool shouldHat = (DrawWidth * Scale.X < 400 || IsExpandedMenu) && festiveTheming.Value;
 
             if (shouldHat != hasHat)
             {

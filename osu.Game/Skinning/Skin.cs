@@ -10,6 +10,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.TypeExtensions;
@@ -282,21 +283,25 @@ namespace osu.Game.Skinning
             }
             catch (Exception ex)
             {
-                Logger.Log($"Deserialising skin layout to {nameof(SkinLayoutInfo)} failed. Falling back to {nameof(SerialisedDrawableInfo)}[].\nDetails: {ex}");
+                Logger.Log($"Deserialising skin layout to {nameof(SkinLayoutInfo)} failed. Trying sanitised fallback.\nDetails: {ex}");
+                layout = tryParseSanitisedLayoutObject(jsonContent);
             }
 
-            // If deserialisation using SkinLayoutInfo fails, attempt to deserialise using the old naked list.
-            if (layout == null)
+            // If deserialisation using SkinLayoutInfo fails and the payload is a legacy JSON array, attempt to deserialise using the old naked list.
+            if (layout == null && jsonContent.AsSpan().TrimStart().StartsWith('['))
             {
-                var deserializedContent = JsonConvert.DeserializeObject<IEnumerable<SerialisedDrawableInfo>>(jsonContent);
+                var deserializedContent = tryParseSanitisedLayoutArray(jsonContent);
                 if (deserializedContent == null)
                     return null;
 
                 layout = new SkinLayoutInfo { Version = 0 };
-                layout.Update(null, deserializedContent.ToArray());
+                layout.Update(null, deserializedContent);
 
-                Logger.Log($"Ferrying {deserializedContent.Count()} components in {target} to global section of new {nameof(SkinLayoutInfo)} format");
+                Logger.Log($"Ferrying {deserializedContent.Length} components in {target} to global section of new {nameof(SkinLayoutInfo)} format");
             }
+
+            if (layout == null)
+                return null;
 
             for (int i = layout.Version + 1; i <= SkinLayoutInfo.LATEST_VERSION; i++)
                 applyMigration(layout, target, i);
@@ -327,6 +332,74 @@ namespace osu.Game.Skinning
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Skins shared from other osu!lazer forks (Morasooma, g0v0, Torii, etc.) via LazerShare can include custom HUD
+        /// component types unknown to TumThai. Strip only the unresolvable drawable entries instead of failing the whole layout.
+        /// </summary>
+        private static SkinLayoutInfo? tryParseSanitisedLayoutObject(string jsonContent)
+        {
+            if (!jsonContent.AsSpan().TrimStart().StartsWith('{'))
+                return null;
+
+            try
+            {
+                var root = JObject.Parse(jsonContent);
+                if (root[@"DrawableInfo"] is JObject drawableMap)
+                {
+                    foreach (var prop in drawableMap.Properties().ToList())
+                    {
+                        if (prop.Value is JArray arr)
+                            sanitiseDrawableArray(arr);
+                    }
+                }
+
+                return root.ToObject<SkinLayoutInfo>();
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"Skipping incompatible skin layout object: {ex.Message}");
+                return null;
+            }
+        }
+
+        private static SerialisedDrawableInfo[]? tryParseSanitisedLayoutArray(string jsonContent)
+        {
+            try
+            {
+                var arr = JArray.Parse(jsonContent);
+                sanitiseDrawableArray(arr);
+                return arr.ToObject<SerialisedDrawableInfo[]>();
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"Skipping incompatible legacy skin layout array: {ex.Message}");
+                return null;
+            }
+        }
+
+        private static void sanitiseDrawableArray(JArray array)
+        {
+            for (int i = array.Count - 1; i >= 0; i--)
+            {
+                if (array[i] is not JObject item)
+                {
+                    array.RemoveAt(i);
+                    continue;
+                }
+
+                string? typeName = item[@"Type"]?.Value<string>();
+                if (string.IsNullOrWhiteSpace(typeName) || Type.GetType(typeName, throwOnError: false) == null)
+                {
+                    Logger.Log($"Skipping unknown skin component type '{typeName}' from shared skin layout.");
+                    array.RemoveAt(i);
+                    continue;
+                }
+
+                if (item[@"Children"] is JArray children)
+                    sanitiseDrawableArray(children);
+            }
         }
 
         private void applyMigration(SkinLayoutInfo layout, GlobalSkinnableContainers target, int version)
