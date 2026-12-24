@@ -117,6 +117,34 @@ namespace osu.Game.Input
             });
         }
 
+        /// <summary>
+        /// Ensures default key bindings are populated in Realm for newly installed or dynamically loaded rulesets
+        /// (e.g. custom rulesets such as <c>touhosu</c> installed in-game without restarting).
+        /// </summary>
+        public void RegisterRulesets(IEnumerable<RulesetInfo> rulesets)
+        {
+            var list = rulesets.ToList();
+            if (list.Count == 0)
+                return;
+
+            realm.Run(r =>
+            {
+                using (var transaction = r.BeginWrite())
+                {
+                    var existingBindings = r.All<RealmKeyBinding>().ToList();
+
+                    foreach (var ruleset in list)
+                    {
+                        var instance = ruleset.CreateInstance();
+                        foreach (int variant in instance.AllVariants)
+                            insertDefaults(r, existingBindings, instance.GetDefaultKeyBindings(variant), ruleset.ShortName, variant);
+                    }
+
+                    transaction.Commit();
+                }
+            });
+        }
+
         private void insertDefaults(Realm realm, List<RealmKeyBinding> existingBindings, IEnumerable<IKeyBinding> defaults, string? rulesetName = null, int? variant = null)
         {
             // compare counts in database vs defaults for each action type.

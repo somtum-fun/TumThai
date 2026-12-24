@@ -96,7 +96,7 @@ namespace osu.Game.Screens.Select
             {
                 default:
                 case Header.Selection.Details:
-                    currentContent = new BeatmapMetadataWedge();
+                    currentContent = new MetadataScrollWrapper(new BeatmapMetadataWedge());
                     break;
 
                 case Header.Selection.Ranking:
@@ -119,6 +119,24 @@ namespace osu.Game.Screens.Select
         {
             if (currentContent is BeatmapLeaderboardWedge leaderboardWedge)
                 leaderboardWedge.RefetchScores();
+        }
+
+        private sealed partial class MetadataScrollWrapper : OsuScrollContainer
+        {
+            private readonly BeatmapMetadataWedge wedge;
+
+            public MetadataScrollWrapper(BeatmapMetadataWedge wedge)
+            {
+                this.wedge = wedge;
+                RelativeSizeAxes = Axes.Both;
+                ScrollbarVisible = false;
+                ClampExtension = 20;
+                Child = wedge;
+            }
+
+            public override void Show() => wedge.Show();
+
+            public override void Hide() => wedge.Hide();
         }
     }
 }

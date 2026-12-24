@@ -34,6 +34,24 @@ namespace osu.Game.Screens.Menu
 
         private Box backgroundBox = null!;
 
+        private bool suppressed;
+
+        public bool Suppressed
+        {
+            get => suppressed;
+            set
+            {
+                suppressed = value;
+
+                if (value)
+                {
+                    dismissalDelegate?.Cancel();
+                    ClearTransforms();
+                    Alpha = 0;
+                }
+            }
+        }
+
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
 
@@ -91,6 +109,12 @@ namespace osu.Game.Screens.Menu
             }, true);
 
             considerBecomingASupporterText.BindValueChanged(_ => updateDisplay(currentUser.Value));
+
+            if (Suppressed)
+            {
+                Alpha = 0;
+                return;
+            }
 
             this
                 .FadeOut()

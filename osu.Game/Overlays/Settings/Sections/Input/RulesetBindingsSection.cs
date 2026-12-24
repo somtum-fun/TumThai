@@ -14,6 +14,8 @@ namespace osu.Game.Overlays.Settings.Sections.Input
 
         public override LocalisableString Header => ruleset.Name;
 
+        public RulesetInfo Ruleset => ruleset;
+
         private readonly RulesetInfo ruleset;
 
         public RulesetBindingsSection(RulesetInfo ruleset)

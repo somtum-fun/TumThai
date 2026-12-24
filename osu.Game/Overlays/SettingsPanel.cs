@@ -193,6 +193,48 @@ namespace osu.Game.Overlays
             loadableSections.Add(section);
         }
 
+        /// <summary>
+        /// Appends a section dynamically even after the panel has already been constructed or opened
+        /// (for example, when a custom ruleset such as <c>touhosu</c> is installed in-game without restarting).
+        /// </summary>
+        protected void AddSectionDynamic(SettingsSection section)
+        {
+            if (sectionsLoadingTask == null)
+            {
+                loadableSections.Add(section);
+                return;
+            }
+
+            sectionsLoadingTask.ContinueWith(_ => Schedule(() =>
+            {
+                LoadComponentAsync(section, loaded =>
+                {
+                    SectionsContainer.Add(loaded);
+
+                    if (Sidebar != null)
+                    {
+                        var button = new SidebarIconButton
+                        {
+                            Section = loaded,
+                            Action = () =>
+                            {
+                                if (!SectionsContainer.IsLoaded)
+                                    return;
+
+                                SectionsContainer.ScrollTo(loaded);
+                            },
+                        };
+
+                        LoadComponentAsync(button, loadedButton =>
+                        {
+                            Sidebar.Add(loadedButton);
+                            loadedButton.FadeInFromZero(fade_in_duration, Easing.OutQuint);
+                        });
+                    }
+                });
+            }), TaskContinuationOptions.OnlyOnRanToCompletion);
+        }
+
         protected virtual Drawable CreateHeader() => new Container();
 
         protected virtual Drawable CreateFooter() => new Container();

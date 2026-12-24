@@ -264,12 +264,12 @@ namespace osu.Game.Screens.Menu
                 {
                     if (!PotatoMode.Active)
                         AddInternal(new MainMenuSeasonalLighting { Depth = float.MaxValue });
-                    AddInternal(sideFlashes = new SeasonalMenuSideFlashes());
+                    AddInternal(sideFlashes = new SeasonalMenuSideFlashes { Depth = 1 });
                 }
                 else
                 {
-                    AddInternal(new KiaiMenuFountains());
-                    AddInternal(sideFlashes = new MenuSideFlashes());
+                    AddInternal(new KiaiMenuFountains { Depth = 1 });
+                    AddInternal(sideFlashes = new MenuSideFlashes { Depth = 1 });
                 }
             }), true);
 
@@ -298,9 +298,12 @@ namespace osu.Game.Screens.Menu
             {
                 bool isStable = t.NewValue.IsThemed();
                 stableMenuContent.Alpha = isStable ? 1 : 0;
-                // SongTicker fades itself in on every track change, so an Alpha of 0 alone doesn't keep it hidden.
+                // SongTicker and SupporterDisplay run their own FadeIn transforms, so Alpha = 0 alone doesn't keep them hidden.
                 songTicker.Suppressed = isStable;
-                supporterDisplay.Alpha = isStable ? 0 : 1;
+                supporterDisplay.Suppressed = isStable;
+                if (!isStable)
+                    supporterDisplay.Alpha = 1;
+                bottomElementsFlow.Alpha = isStable ? 0 : 1;
             }, true);
         }
 
@@ -348,7 +351,7 @@ namespace osu.Game.Screens.Menu
                 this.FadeIn(FADE_IN_DURATION, Easing.OutQuint);
                 buttonsContainer.MoveTo(new Vector2(0, 0), FADE_IN_DURATION, Easing.OutQuint);
 
-                sideFlashes.Delay(FADE_IN_DURATION).FadeIn(64, Easing.InQuint);
+                sideFlashes?.Delay(FADE_IN_DURATION).FadeIn(64, Easing.InQuint);
             }
             else
             {
@@ -422,7 +425,7 @@ namespace osu.Game.Screens.Menu
             this.FadeOut(FADE_OUT_DURATION, Easing.InSine);
             buttonsContainer.MoveTo(new Vector2(-800, 0), FADE_OUT_DURATION, Easing.InSine);
 
-            sideFlashes.FadeOut(64, Easing.OutQuint);
+            sideFlashes?.FadeOut(64, Easing.OutQuint);
 
             bottomElementsFlow
                 .ScaleTo(0.9f, 1000, Easing.OutQuint)
@@ -447,11 +450,14 @@ namespace osu.Game.Screens.Menu
             musicController.EnsurePlayingSomething();
 
             // Cycle tip on resuming
-            menuTipDisplay.ShowNextTip();
+            if (!interfaceTheme.Value.IsThemed())
+            {
+                menuTipDisplay.ShowNextTip();
 
-            bottomElementsFlow
-                .ScaleTo(1, 1000, Easing.OutQuint)
-                .FadeIn(1000, Easing.OutQuint);
+                bottomElementsFlow
+                    .ScaleTo(1, 1000, Easing.OutQuint)
+                    .FadeIn(1000, Easing.OutQuint);
+            }
 
             samplePlaybackDisabled.Value = false;
         }

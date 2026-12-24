@@ -148,6 +148,8 @@ namespace osu.Game
 
         public bool IsDeployedBuild => AssemblyVersion.Major > 0;
 
+        public bool IsDevelopmentServerBuild => SomtumEndpointConfiguration.IS_DEVELOPMENT_SERVER_BUILD;
+
         public virtual string Version
         {
             get
@@ -489,6 +491,7 @@ namespace osu.Game
 
             KeyBindingStore = new RealmKeyBindingStore(realm, keyCombinationProvider);
             KeyBindingStore.Register(globalBindings, RulesetStore.AvailableRulesets);
+            RulesetStore.RulesetAdded += r => Schedule(() => KeyBindingStore.RegisterRulesets(new[] { r }));
             dependencies.Cache(KeyBindingStore);
 
             dependencies.Cache(globalBindings);

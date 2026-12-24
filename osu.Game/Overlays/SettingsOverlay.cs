@@ -29,8 +29,11 @@ namespace osu.Game.Overlays
         public LocalisableString Description => SettingsStrings.HeaderDescription;
 
         private readonly List<SettingsSubPanel> subPanels = new List<SettingsSubPanel>();
+        private readonly HashSet<string> addedRulesetShortNames = new HashSet<string>(StringComparer.Ordinal);
 
         private SettingsSubPanel? lastOpenedSubPanel;
+        private KeyBindingPanel keyBindingPanel = null!;
+        private RulesetStore? rulesetStore;
 
         protected override Drawable CreateHeader() => new SettingsHeader(Title, Description);
 
@@ -70,31 +73,24 @@ namespace osu.Game.Overlays
         [BackgroundDependencyLoader]
         private void load(RulesetStore rulesets, OsuGameBase game)
         {
+            keyBindingPanel = createSubPanel(new KeyBindingPanel());
+
             var sections = new List<SettingsSection>
             {
                 // This list should be kept in sync with ScreenBehaviour.
                 new GeneralSection(),
                 new SkinSection(),
-                new InputSection(createSubPanel(new KeyBindingPanel())),
+                new InputSection(keyBindingPanel),
                 new UserInterfaceSection(),
                 new GameplaySection()
             };
 
             sections.Insert(0, new ServerSection());
 
-            foreach (Ruleset ruleset in rulesets.AvailableRulesets.Select(info => info.CreateInstance()))
+            foreach (RulesetInfo info in rulesets.AvailableRulesets)
             {
-                try
-                {
-                    SettingsSubsection? section = ruleset.CreateSettings();
-
-                    if (section != null)
-                        sections.Add(new RulesetSection(ruleset, section));
-                }
-                catch (Exception e)
-                {
-                    RulesetStore.LogRulesetFailure(ruleset.RulesetInfo, e);
-                }
+                if (createRulesetSection(info) is RulesetSection rulesetSection)
+                    sections.Add(rulesetSection);
             }
 
             sections.AddRange(new SettingsSection[]
@@ -115,6 +111,49 @@ namespace osu.Game.Overlays
 
             foreach (var s in subPanels)
                 ContentContainer.Add(s);
+
+            rulesetStore = rulesets;
+            rulesetStore.RulesetAdded += onRulesetAdded;
+        }
+
+        private void onRulesetAdded(RulesetInfo info) => Schedule(() =>
+        {
+            if (createRulesetSection(info) is RulesetSection rulesetSection)
+                AddSectionDynamic(rulesetSection);
+        });
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (rulesetStore != null)
+                rulesetStore.RulesetAdded -= onRulesetAdded;
+
+            base.Dispose(isDisposing);
+        }
+
+        private RulesetSection? createRulesetSection(RulesetInfo info)
+        {
+            if (!addedRulesetShortNames.Add(info.ShortName))
+                return null;
+
+            try
+            {
+                Ruleset ruleset = info.CreateInstance();
+                SettingsSubsection? section = ruleset.CreateSettings();
+                bool hasBindings = ruleset.GameplayVariants.Any(v => ruleset.GetDefaultKeyBindings(v).Any());
+
+                if (section == null && !hasBindings)
+                    return null;
+
+                return new RulesetSection(
+                    ruleset,
+                    section,
+                    hasBindings ? () => keyBindingPanel.ShowForRuleset(ruleset.RulesetInfo) : null);
+            }
+            catch (Exception e)
+            {
+                RulesetStore.LogRulesetFailure(info, e);
+                return null;
+            }
         }
 
         private T createSubPanel<T>(T subPanel)

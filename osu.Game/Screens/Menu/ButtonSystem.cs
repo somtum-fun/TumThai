@@ -479,6 +479,7 @@ namespace osu.Game.Screens.Menu
             {
                 case ButtonSystemState.Exit:
                 case ButtonSystemState.Initial:
+                    logo.IsExpandedMenu = false;
                     logoDelayedAction?.Cancel();
                     logoDelayedAction = Scheduler.AddDelayed(() =>
                     {
@@ -500,6 +501,7 @@ namespace osu.Game.Screens.Menu
                 case ButtonSystemState.Play:
                 case ButtonSystemState.Multi:
                 case ButtonSystemState.Edit:
+                    logo.IsExpandedMenu = true;
                     if (isStable)
                     {
                         logoDelayedAction?.Cancel();

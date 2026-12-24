@@ -308,7 +308,7 @@ namespace osu.Game.Screens.RankingV2
             if (stars.DifficultyAttributes == null || stars.PerformanceAttributes == null)
                 return (stars, null);
 
-            var performanceCalculator = ruleset.CreatePerformanceCalculator();
+            var performanceCalculator = Somtum.Plara.PlaraCalculators.CreatePerformanceCalculator(ruleset);
             if (performanceCalculator == null)
                 return (stars, null);
 

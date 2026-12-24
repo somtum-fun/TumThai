@@ -492,9 +492,9 @@ namespace osu.Game.Screens.Select
 
             mainContent.Padding = new MarginPadding
             {
-                // TumThai: down to the stable footer's line (its songselect-bottom is transparent above it). At 104 the
-                // dimming stopped short and left a lighter band of background just above the footer.
-                Bottom = isStable ? StableSongSelectFooter.LINE_HEIGHT : ScreenFooter.HEIGHT,
+                // TumThai: in the default theme OsuGame.mainContentFooterPaddingContainer already pads Bottom by
+                // ScreenFooter.HEIGHT; only the stable theme (which hides ScreenFooter) needs its own footer offset.
+                Bottom = isStable ? StableSongSelectFooter.LINE_HEIGHT : 0,
             };
 
             if (isStable)

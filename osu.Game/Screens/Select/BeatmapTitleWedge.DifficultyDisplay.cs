@@ -24,6 +24,7 @@ using osu.Game.Online.Chat;
 using osu.Game.Overlays;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osuTK;
 using osuTK.Graphics;
 
 namespace osu.Game.Screens.Select
@@ -49,6 +50,7 @@ namespace osu.Game.Screens.Select
             private BeatmapDifficultyCache difficultyCache { get; set; } = null!;
 
             private StarRatingDisplay starRatingDisplay = null!;
+            private SongSelectPpPill ppPill = null!;
             private FillFlowContainer nameLine = null!;
             private OsuSpriteText difficultyText = null!;
             private OsuSpriteText mappedByText = null!;
@@ -59,7 +61,9 @@ namespace osu.Game.Screens.Select
             private DifficultyStatisticsDisplay countStatisticsDisplay = null!;
             private DifficultyStatisticsDisplay difficultyStatisticsDisplay = null!;
 
+            private IBindable<StarDifficulty>? starDifficultyBindable;
             private CancellationTokenSource? cancellationSource;
+            private CancellationTokenSource? ppCancellationSource;
 
             public DifficultyDisplay()
             {
@@ -101,12 +105,28 @@ namespace osu.Game.Screens.Select
                                 },
                                 Content = new[]
                                 {
-                                    new[]
+                                    new Drawable[]
                                     {
-                                        starRatingDisplay = new StarRatingDisplay(default, animated: true)
+                                        new FillFlowContainer
                                         {
+                                            AutoSizeAxes = Axes.Both,
                                             Anchor = Anchor.CentreLeft,
                                             Origin = Anchor.CentreLeft,
+                                            Direction = FillDirection.Horizontal,
+                                            Spacing = new Vector2(6, 0),
+                                            Children = new Drawable[]
+                                            {
+                                                starRatingDisplay = new StarRatingDisplay(default, animated: true)
+                                                {
+                                                    Anchor = Anchor.CentreLeft,
+                                                    Origin = Anchor.CentreLeft,
+                                                },
+                                                ppPill = new SongSelectPpPill
+                                                {
+                                                    Anchor = Anchor.CentreLeft,
+                                                    Origin = Anchor.CentreLeft,
+                                                },
+                                            },
                                         },
                                         Empty(),
                                         nameLine = new FillFlowContainer
@@ -234,12 +254,15 @@ namespace osu.Game.Screens.Select
             private void updateDisplay()
             {
                 cancellationSource?.Cancel();
+                ppCancellationSource?.Cancel();
+                starDifficultyBindable?.UnbindAll();
                 cancellationSource = new CancellationTokenSource();
 
                 if (beatmap.IsDefault)
                 {
                     ratingAndNameContainer.FadeOut(300, Easing.OutQuint);
                     countStatisticsDisplay.FadeOut(300, Easing.OutQuint);
+                    ppPill.SetEstimate(null, Color4.White, 0);
                 }
                 else
                 {
@@ -253,11 +276,49 @@ namespace osu.Game.Screens.Select
                     mapperText.Text = beatmap.Value.Metadata.Author.Username;
                 }
 
-                starRatingDisplay.Current =
-                    (Bindable<StarDifficulty>)difficultyCache.GetBindableDifficulty(beatmap.Value.BeatmapInfo, cancellationSource.Token, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
+                var token = cancellationSource.Token;
+                var diffBindable = difficultyCache.GetBindableDifficulty(beatmap.Value.BeatmapInfo, token, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
+                starRatingDisplay.Current = (Bindable<StarDifficulty>)diffBindable;
+                starDifficultyBindable = diffBindable;
+                diffBindable.BindValueChanged(d => updatePpEstimate(d.NewValue, token), true);
 
-                updateCountStatistics(cancellationSource.Token);
+                updateCountStatistics(token);
                 updateDifficultyStatistics();
+            }
+
+            private void updatePpEstimate(StarDifficulty difficulty, CancellationToken displayToken)
+            {
+                ppCancellationSource?.Cancel();
+
+                if (beatmap.IsDefault || ruleset.Value == null)
+                {
+                    ppPill.SetEstimate(null, starRatingDisplay.ForegroundTextColour, 100);
+                    return;
+                }
+
+                if (difficulty.DifficultyAttributes == null && difficulty.PerformanceAttributes == null)
+                {
+                    ppPill.SetEstimate(null, starRatingDisplay.ForegroundTextColour, 100);
+                    return;
+                }
+
+                ppCancellationSource = CancellationTokenSource.CreateLinkedTokenSource(displayToken);
+                var token = ppCancellationSource.Token;
+                var workingSnapshot = beatmap.Value;
+                var rulesetSnapshot = ruleset.Value;
+                var modsSnapshot = mods.Value.Select(m => m.DeepClone()).ToArray();
+
+                Task.Run(() =>
+                {
+                    var estimate = SongSelectPerformancePreview.Compute(workingSnapshot, rulesetSnapshot, modsSnapshot, difficulty, difficultyCache, token);
+                    Schedule(() =>
+                    {
+                        if (token.IsCancellationRequested)
+                            return;
+
+                        ppPill.SetEstimate(estimate, starRatingDisplay.ForegroundTextColour);
+                    });
+                }, token);
             }
 
             private void updateCountStatistics(CancellationToken cancellationToken)
@@ -313,8 +374,17 @@ namespace osu.Game.Screens.Select
 
                 difficultyText.Colour = col;
                 mappedByText.Colour = col;
+                ppPill.UpdateAccentColour(col);
                 countStatisticsDisplay.AccentColour = col;
                 difficultyStatisticsDisplay.AccentColour = col;
+            }
+
+            protected override void Dispose(bool isDisposing)
+            {
+                base.Dispose(isDisposing);
+                cancellationSource?.Cancel();
+                ppCancellationSource?.Cancel();
+                settingChangeTracker?.Dispose();
             }
 
             private partial class MapperLinkContainer : OsuHoverContainer

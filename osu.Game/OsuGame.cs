@@ -1267,8 +1267,8 @@ namespace osu.Game
                 Margin = new MarginPadding(5),
             }, topMostOverlayContent.Add);
 
-            if (!IsDeployedBuild)
-                loadComponentSingleFile(devBuildBanner = new DevBuildBanner(), ScreenContainer.Add);
+            if (!IsDeployedBuild || IsDevelopmentServerBuild || Online.SomtumEndpointConfiguration.IsDevelopmentServer(API.Endpoints.APIUrl))
+                loadComponentSingleFile(devBuildBanner = new DevBuildBanner { Depth = -0.5f }, mainContentFooterPaddingContainer.Add);
 
             loadComponentSingleFile(osuLogo, _ =>
             {

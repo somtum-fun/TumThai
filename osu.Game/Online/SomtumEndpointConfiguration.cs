@@ -13,6 +13,15 @@ namespace osu.Game.Online
     public class SomtumEndpointConfiguration : EndpointConfiguration
     {
         /// <summary>
+        /// Whether this client was built targeting the Somtum development server (<c>-p:SomtumServer=dev</c>).
+        /// </summary>
+#if SOMTUM_DEV
+        public const bool IS_DEVELOPMENT_SERVER_BUILD = true;
+#else
+        public const bool IS_DEVELOPMENT_SERVER_BUILD = false;
+#endif
+
+        /// <summary>
         /// The host serving the API and website.
         /// </summary>
 #if SOMTUM_DEV
@@ -194,6 +203,20 @@ namespace osu.Game.Online
             return domain == null
                 ? OfficialMedalImageUrl(slug)
                 : $@"https://assets.{domain}/medals/client/{slug}@2x.png";
+        }
+
+        /// <summary>
+        /// Returns <c>true</c> when the active API URL points to the Somtum development server (<c>blueskychan.dev</c>),
+        /// or when using the built-in server of a <c>-p:SomtumServer=dev</c> build.
+        /// </summary>
+        public static bool IsDevelopmentServer(string? apiUrl)
+        {
+            if (string.IsNullOrWhiteSpace(apiUrl) || ServerHost.IsBlockedPpyHost(apiUrl))
+                return IS_DEVELOPMENT_SERVER_BUILD;
+
+            string? domain = ServerHost.RegistrableDomain(apiUrl);
+
+            return domain != null && domain.Equals(@"blueskychan.dev", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
