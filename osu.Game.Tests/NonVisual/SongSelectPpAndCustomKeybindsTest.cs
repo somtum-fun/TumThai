@@ -131,6 +131,13 @@ namespace osu.Game.Tests.NonVisual
             var maxPerf = perfCalc.Calculate(createPerfectOsuScore(working, osuRuleset, Array.Empty<Mod>()), diffAttr);
             var starDiff = new StarDifficulty(diffAttr, maxPerf);
 
+            var table = SongSelectPerformancePreview.ComputeCalculator(working, osuRuleset.RulesetInfo, Array.Empty<Mod>(), starDiff);
+            Assert.That(table, Is.Not.Null);
+            Assert.That(SongSelectPerformancePreview.ComputeCalculator(working, osuRuleset.RulesetInfo, Array.Empty<Mod>(), starDiff), Is.SameAs(table));
+            Assert.That(SongSelectPerformancePreview.ComputeCalculator(working, osuRuleset.RulesetInfo, Array.Empty<Mod>(), starDiff, misses: 1), Is.Not.SameAs(table));
+            Assert.Throws<OperationCanceledException>(() => SongSelectPerformancePreview.ComputeCalculator(working, osuRuleset.RulesetInfo,
+                Array.Empty<Mod>(), starDiff, cancellationToken: new CancellationToken(true)));
+
             var nmEst = SongSelectPerformancePreview.Compute(working, osuRuleset.RulesetInfo, Array.Empty<Mod>(), starDiff);
             Assert.That(nmEst, Is.Not.Null);
             Assert.That(nmEst!.Value.GrantsRankedPp, Is.True);

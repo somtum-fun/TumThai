@@ -61,7 +61,10 @@ namespace osu.Desktop.Updater
                 IUpdateSource updateSource = new SimpleWebSource(SomtumEndpointConfiguration.UPDATE_URL);
                 Velopack.UpdateManager updateManager = new Velopack.UpdateManager(updateSource, new UpdateOptions
                 {
-                    AllowVersionDowngrade = true,
+                    // LoadComplete synchronises the setting with the running build before checking.
+                    // Only a subsequent stream switch may select an older package.
+                    AllowVersionDowngrade = game.IsDeployedBuild &&
+                                            game.Version.EndsWith(@"-next", StringComparison.Ordinal) != (ReleaseStream.Value == Game.Configuration.ReleaseStream.Tachyon),
                     ExplicitChannel = ReleaseStream.Value == Game.Configuration.ReleaseStream.Tachyon ? @"win-next" : @"win",
                 });
 
