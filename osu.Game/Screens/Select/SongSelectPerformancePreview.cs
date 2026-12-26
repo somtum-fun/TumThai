@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
@@ -122,9 +123,54 @@ namespace osu.Game.Screens.Select
             BeatmapDifficultyCache? difficultyCache = null,
             CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (working.BeatmapInfo == null)
                 return null;
 
+            // The title and details panel request the same default table concurrently.
+            // Keep one result per working beatmap, without retaining discarded maps.
+            if (misses != 0 || customAccuracy != null)
+                return calculate(working, rulesetInfo, activeMods, starDifficulty, misses, customAccuracy, difficultyCache, cancellationToken);
+
+            var slot = previews.GetValue(working, static _ => new PreviewSlot());
+            lock (slot)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                bool ranked = working.BeatmapInfo.Status.GrantsPerformancePoints();
+                if (slot.Result != null && slot.Difficulty == starDifficulty && slot.Ranked == ranked
+                    && slot.Lookup.Ruleset.Equals(rulesetInfo) && slot.Cache == difficultyCache
+                    && slot.Lookup.OrderedMods.SequenceEqual(activeMods.OrderBy(m => m.Acronym)))
+                    return slot.Result;
+
+                var result = calculate(working, rulesetInfo, activeMods, starDifficulty, misses, customAccuracy, difficultyCache, cancellationToken);
+                if (result != null)
+                {
+                    slot.Lookup = new BeatmapDifficultyCache.DifficultyCacheLookup(working.BeatmapInfo, rulesetInfo, activeMods);
+                    slot.Difficulty = starDifficulty;
+                    slot.Ranked = ranked;
+                    slot.Cache = difficultyCache;
+                    slot.Result = result;
+                }
+
+                return result;
+            }
+        }
+
+        private static readonly ConditionalWeakTable<WorkingBeatmap, PreviewSlot> previews = new ConditionalWeakTable<WorkingBeatmap, PreviewSlot>();
+
+        private sealed class PreviewSlot
+        {
+            public BeatmapDifficultyCache.DifficultyCacheLookup Lookup;
+            public StarDifficulty Difficulty;
+            public bool Ranked;
+            public BeatmapDifficultyCache? Cache;
+            public CalculatorResult? Result;
+        }
+
+        private static CalculatorResult? calculate(WorkingBeatmap working, RulesetInfo rulesetInfo, IReadOnlyList<Mod> activeMods,
+                                                   StarDifficulty starDifficulty, int misses, double? customAccuracy,
+                                                   BeatmapDifficultyCache? difficultyCache, CancellationToken cancellationToken)
+        {
             Mod[] effectiveMods = LivePerformanceTracker.FilterModsForLivePerformance(activeMods)
                                                         .Select(m => m.DeepClone())
                                                         .ToArray();
@@ -181,6 +227,7 @@ namespace osu.Game.Screens.Select
 
                 foreach (double reqAcc in targetAccuracies)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     double effAcc = Math.Min(reqAcc, maxAcc);
                     int key = (int)Math.Round(effAcc * 10000);
                     bool isCustomEntry = matchesCustom(reqAcc) || (clampedCustom is double custom && custom > maxAcc && key == (int)Math.Round(maxAcc * 10000));
@@ -253,6 +300,7 @@ namespace osu.Game.Screens.Select
 
                 foreach (double reqAcc in targetAccuracies)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var sim = simulateScoreAtAccuracy(
                         calculator,
                         working.BeatmapInfo,
