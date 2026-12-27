@@ -157,6 +157,24 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
                 {
                     Keywords = new[] { @"thermal", @"heat", @"battery", @"power", @"throttle", @"android" },
                 },
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = "Timestamped gameplay input (experimental)",
+                    HintText = "Use event capture times for live input. Leave off for the original timing path.",
+                    Current = osuConfig.GetBindable<bool>(OsuSetting.PerformanceExperimentTimestampedInput),
+                }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = "Limit audio visualisation updates",
+                    HintText = "Read audio levels and frequency data at most 60 times per second. Playback is unaffected.",
+                    Current = osuConfig.GetBindable<bool>(OsuSetting.ThrottleAudioAnalysis),
+                }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = "Pause audio device scans during gameplay",
+                    HintText = "Avoid periodic device scans. New audio devices may not appear until gameplay ends.",
+                    Current = osuConfig.GetBindable<bool>(OsuSetting.PauseAudioDevicePolling),
+                }),
                 new SettingsItemV2(new FormEnumDropdown<InputAudioHzMode>
                 {
                     Caption = "Input / audio rate",

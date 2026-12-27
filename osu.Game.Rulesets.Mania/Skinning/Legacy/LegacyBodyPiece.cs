@@ -8,10 +8,12 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Animations;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Testing;
 using osu.Game.Rulesets.Mania.Objects.Drawables;
+using osu.Game.Rulesets.Mania.Skinning.Default;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.UI.Scrolling;
 using osu.Game.Skinning;
@@ -19,7 +21,7 @@ using osuTK;
 
 namespace osu.Game.Rulesets.Mania.Skinning.Legacy
 {
-    public partial class LegacyBodyPiece : LegacyManiaColumnElement
+    public partial class LegacyBodyPiece : LegacyManiaColumnElement, IHoldNoteBody
     {
         private DrawableHoldNote holdNote = null!;
 
@@ -28,9 +30,10 @@ namespace osu.Game.Rulesets.Mania.Skinning.Legacy
         private readonly IBindable<double?> missingStartTime = new Bindable<double?>();
 
         private Drawable? bodySprite;
-        private Drawable? lightContainer;
-        private Drawable? light;
+        private const float legacy_body_height = 32800;
+        private Sprite? scaledBodySprite;
         private LegacyManiaSkinConfiguration.LegacyNoteBodyStyle? bodyStyle;
+        private bool holdingLight;
 
         public LegacyBodyPiece()
         {
@@ -45,61 +48,46 @@ namespace osu.Game.Rulesets.Mania.Skinning.Legacy
             string imageName = GetColumnSkinConfig<string>(skin, LegacyManiaSkinConfigurationLookups.HoldNoteBodyImage)?.Value
                                ?? $"mania-note{FallbackColumnIndex}L";
 
-            string lightImage = GetColumnSkinConfig<string>(skin, LegacyManiaSkinConfigurationLookups.HoldNoteLightImage)?.Value
-                                ?? "lightingL";
-
-            float lightScale = GetColumnSkinConfig<float>(skin, LegacyManiaSkinConfigurationLookups.HoldNoteLightScale)?.Value
-                               ?? 1;
-
-            // Create a temporary animation to retrieve the number of frames, in an effort to calculate the intended frame length.
-            // This animation is discarded and re-queried with the appropriate frame length afterwards.
-            var tmp = skin.GetAnimation(lightImage, true, false);
-            double frameLength = 0;
-            if (tmp is IFramedAnimation tmpAnimation && tmpAnimation.FrameCount > 0)
-                frameLength = Math.Max(1000 / 60.0, 170.0 / tmpAnimation.FrameCount);
-
-            light = skin.GetAnimation(lightImage, true, true, frameLength: frameLength)?.With(d =>
-            {
-                d.Origin = Anchor.Centre;
-                d.Blending = BlendingParameters.Additive;
-                d.Scale = new Vector2(lightScale);
-            });
-
-            if (light != null)
-            {
-                lightContainer = new HitTargetInsetContainer
-                {
-                    Alpha = 0,
-                    Child = light
-                };
-            }
-
             bodyStyle = skin.GetConfig<ManiaSkinConfigurationLookup, LegacyManiaSkinConfiguration.LegacyNoteBodyStyle>(new ManiaSkinConfigurationLookup(LegacyManiaSkinConfigurationLookups.NoteBodyStyle))?.Value;
-
-            var wrapMode = bodyStyle == LegacyManiaSkinConfiguration.LegacyNoteBodyStyle.Stretch ? WrapMode.ClampToEdge : WrapMode.Repeat;
 
             direction.BindTo(scrollingInfo.Direction);
             isHitting.BindTo(holdNote.IsHolding);
             missingStartTime.BindTo(holdNote.MissingStartTime);
 
-            bodySprite = skin.GetAnimation(imageName, wrapMode, wrapMode, true, true, frameLength: 30)?.With(d =>
+            // Load the light's textures now rather than on the first press.
+            Column.LoadLegacyHoldLight();
+
+            var textures = skin.GetTextures(imageName, WrapMode.ClampToEdge, WrapMode.ClampToEdge, true, "-", null, out _);
+            if (textures.Length == 0)
+                return;
+
+            // A skinnable animation would seek to the hit object's start time on load and reuse.
+            // The hold body starts playing only when the player holds the note.
+            if (textures.Length > 1)
             {
-                if (d is TextureAnimation animation)
-                    animation.IsPlaying = false;
+                var animation = new TextureAnimation { DefaultFrameLength = 30, IsPlaying = false };
+                animation.AddFrames(textures);
+                bodySprite = animation;
+            }
+            else
+                bodySprite = new Sprite { Texture = textures[0] };
 
-                d.Anchor = Anchor.TopCentre;
-                d.RelativeSizeAxes = Axes.Both;
-                d.Size = Vector2.One;
-                // Todo: Wrap?
-            });
-
-            if (bodySprite != null)
-                InternalChild = bodySprite;
+            bodySprite.Origin = Anchor.TopCentre;
+            bodySprite.RelativeSizeAxes = Axes.Both;
+            bodySprite.Size = Vector2.One;
+            InternalChild = bodySprite;
         }
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            if (bodyStyle != LegacyManiaSkinConfiguration.LegacyNoteBodyStyle.Stretch && bodySprite != null)
+            {
+                scaledBodySprite = bodySprite as Sprite ?? bodySprite.ChildrenOfType<Sprite>().Single();
+                scaledBodySprite.TextureRelativeSizeAxes = Axes.X;
+                scaledBodySprite.TextureRectangle = new RectangleF(0, 0, 1, legacy_body_height);
+            }
 
             direction.BindValueChanged(onDirectionChanged, true);
             isHitting.BindValueChanged(onIsHittingChanged, true);
@@ -108,58 +96,35 @@ namespace osu.Game.Rulesets.Mania.Skinning.Legacy
             holdNote.ApplyCustomUpdateState += onApplyCustomUpdateState;
         }
 
-        private void onIsHittingChanged(ValueChangedEvent<bool> isHitting)
-        {
-            if (bodySprite is TextureAnimation bodyAnimation)
-                bodyAnimation.IsPlaying = isHitting.NewValue;
+        public void Recycle() => setHolding(false);
 
-            if (lightContainer == null)
+        private void onIsHittingChanged(ValueChangedEvent<bool> hitting) => setHolding(hitting.NewValue);
+
+        private void setHolding(bool holding)
+        {
+            if (holdingLight == holding)
                 return;
 
-            if (isHitting.NewValue)
+            if (bodySprite is TextureAnimation animation)
             {
-                // Clear the fade out and, more importantly, the removal.
-                lightContainer.ClearTransforms();
+                animation.IsPlaying = holding;
 
-                // Only add the container if the removal has taken place.
-                if (lightContainer.Parent == null)
-                    Column.TopLevelContainer.Add(lightContainer);
-
-                // The light must be seeked only after being loaded, otherwise a nullref occurs (https://github.com/ppy/osu-framework/issues/3847).
-                if (light is TextureAnimation lightAnimation)
-                    lightAnimation.GotoFrame(0);
-
-                lightContainer.FadeIn(80);
+                if (!holding)
+                    animation.GotoFrame(0);
             }
-            else
-            {
-                lightContainer.FadeOut(120)
-                              .OnComplete(d => Column.TopLevelContainer.Remove(d, false));
-            }
+
+            holdingLight = holding;
+            Column.SetLegacyHoldLight(this, holding);
         }
 
         private void onDirectionChanged(ValueChangedEvent<ScrollingDirection> direction)
         {
-            if (direction.NewValue == ScrollingDirection.Up)
-            {
-                if (bodySprite != null)
-                {
-                    bodySprite.Origin = Anchor.TopCentre;
-                    bodySprite.Anchor = Anchor.BottomCentre; // needs to be flipped due to scale flip in Update.
-                }
+            if (bodySprite == null)
+                return;
 
-                light?.Anchor = Anchor.TopCentre;
-            }
-            else
-            {
-                if (bodySprite != null)
-                {
-                    bodySprite.Origin = Anchor.TopCentre;
-                    bodySprite.Anchor = Anchor.TopCentre;
-                }
-
-                light?.Anchor = Anchor.BottomCentre;
-            }
+            bool up = direction.NewValue == ScrollingDirection.Up;
+            bodySprite.Anchor = up ? Anchor.BottomCentre : Anchor.TopCentre;
+            bodySprite.Scale = up ? new Vector2(1, -1) : Vector2.One;
         }
 
         private void onMissingStartTimeChanged(ValueChangedEvent<double?> startTime)
@@ -181,36 +146,13 @@ namespace osu.Game.Rulesets.Mania.Skinning.Legacy
         {
             base.Update();
 
-            if (!isHitting.Value)
-                (bodySprite as TextureAnimation)?.GotoFrame(0);
+            if (scaledBodySprite == null)
+                return;
 
-            int scaleDirection = (direction.Value == ScrollingDirection.Down ? 1 : -1);
-
-            // here we go...
-            switch (bodyStyle)
-            {
-                case LegacyManiaSkinConfiguration.LegacyNoteBodyStyle.Stretch:
-                    // this is how lazer works by default. nothing required.
-                    bodySprite?.Scale = new Vector2(1, scaleDirection);
-                    break;
-
-                default:
-                    // this is where things get a bit messed up.
-                    // honestly there's three modes to handle here but they seem really pointless?
-                    // let's wait to see if anyone actually uses them in skins.
-                    if (bodySprite != null)
-                    {
-                        var sprite = bodySprite as Sprite ?? bodySprite.ChildrenOfType<Sprite>().Single();
-
-                        bodySprite.FillMode = FillMode.Stretch;
-                        // i dunno this looks about right??
-                        // the guard against zero draw height is intended for zero-length hold notes. yes, such cases have been spotted in the wild.
-                        if (sprite.DrawHeight > 0)
-                            bodySprite.Scale = new Vector2(1, scaleDirection * MathF.Max(1, 32800 / sprite.DrawHeight));
-                    }
-
-                    break;
-            }
+            // A body taller than the legacy texture height should display the entire texture once.
+            float height = MathF.Max(legacy_body_height, scaledBodySprite.DrawHeight);
+            if (height != scaledBodySprite.TextureRectangle.Height)
+                scaledBodySprite.TextureRectangle = new RectangleF(0, 0, 1, height);
         }
 
         protected override void Dispose(bool isDisposing)
@@ -220,7 +162,11 @@ namespace osu.Game.Rulesets.Mania.Skinning.Legacy
             if (holdNote.IsNotNull())
                 holdNote.ApplyCustomUpdateState -= onApplyCustomUpdateState;
 
-            lightContainer?.Expire();
+            if (holdingLight && Column.IsNotNull())
+            {
+                holdingLight = false;
+                Column.ReleaseLegacyHoldLightFromDispose(this);
+            }
         }
     }
 }

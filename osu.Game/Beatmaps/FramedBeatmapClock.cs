@@ -16,6 +16,13 @@ using osu.Game.Screens.Play;
 
 namespace osu.Game.Beatmaps
 {
+    internal interface ITimestampClockMapper
+    {
+        bool TryMapWallTimeToBeatmapTime(long wallTicks, out double beatmapTime);
+
+        void MarkClockDiscontinuity();
+    }
+
     /// <summary>
     /// A clock intended to be the single source-of-truth for beatmap timing.
     ///
@@ -25,8 +32,17 @@ namespace osu.Game.Beatmaps
     ///  - Exposes track length.
     ///  - Allows changing the source to a new track (for cases like editor track updating).
     /// </summary>
-    public partial class FramedBeatmapClock : Component, IFrameBasedClock, IAdjustableClock, ISourceChangeableClock
+    public partial class FramedBeatmapClock : Component, IFrameBasedClock, IAdjustableClock, ISourceChangeableClock, ITimestampClockMapper
     {
+        private const int anchor_capacity = 256;
+        private const double max_extrapolation_ms = 200;
+
+        private readonly record struct ClockAnchor(long WallTicks, double BeatmapTime, double Rate);
+
+        private readonly ClockAnchor[] anchors = new ClockAnchor[anchor_capacity];
+        private int anchorHead;
+        private int anchorCount;
+        private bool hasDiscontinuityBoundary;
         private readonly bool applyOffsets;
 
         private readonly OffsetCorrectionClock? platformOffsetClock;
@@ -111,7 +127,11 @@ namespace osu.Game.Beatmaps
                 Debug.Assert(userGlobalOffsetClock != null);
 
                 userAudioOffset = config.GetBindable<double>(OsuSetting.AudioOffset);
-                userAudioOffset.BindValueChanged(offset => userGlobalOffsetClock.Offset = offset.NewValue, true);
+                userAudioOffset.BindValueChanged(offset =>
+                {
+                    userGlobalOffsetClock.Offset = offset.NewValue;
+                    MarkClockDiscontinuity();
+                }, true);
 
                 experimentalAudio = audioManager.UseExperimentalWasapi.GetBoundCopy();
                 experimentalAudio.BindValueChanged(_ => updatePlatformOffset(), true);
@@ -129,13 +149,15 @@ namespace osu.Game.Beatmaps
                         onlineOffsetClock.Offset = -beatmapInfo?.BeatmapSet?.OnlineOffset ?? 0;
 
                         userBeatmapOffsetClock.Offset = beatmapInfo?.UserSettings.Offset ?? 0;
+                        MarkClockDiscontinuity();
                     });
             }
 
             if (initialSeek != null)
             {
-                Seek(initialSeek.Value);
+                double position = initialSeek.Value;
                 initialSeek = null;
+                Seek(position);
             }
         }
 
@@ -164,22 +186,155 @@ namespace osu.Game.Beatmaps
 
                     if (audioManager.UseExperimentalWasapi.Value)
                         platformOffsetClock.Offset += WINDOWS_EXPERIMENTAL_AUDIO_OFFSET;
-                    return;
+                    break;
 
                 default:
                     platformOffsetClock.Offset = 0;
                     break;
             }
+
+            MarkClockDiscontinuity();
+        }
+
+        private bool processedForInput;
+
+        internal void ProcessFrameForInput()
+        {
+            if (processedForInput)
+                return;
+
+            processClockFrame();
+            processedForInput = true;
         }
 
         protected override void Update()
         {
             base.Update();
 
+            if (processedForInput)
+            {
+                processedForInput = false;
+                return;
+            }
+
+            processClockFrame();
+        }
+
+        private void processClockFrame()
+        {
             finalClockSource.ProcessFrame();
 
-            if (Clock.ElapsedFrameTime != 0)
-                IsRewinding = Clock.ElapsedFrameTime < 0;
+            if (ElapsedFrameTime != 0)
+                IsRewinding = ElapsedFrameTime < 0;
+
+            recordClockAnchor();
+        }
+
+        public void MarkClockDiscontinuity()
+        {
+            anchorCount = 0;
+            anchorHead = 0;
+            hasDiscontinuityBoundary = true;
+        }
+
+        private void recordClockAnchor()
+        {
+            if (!finalClockSource.IsRunning || initialSeek != null)
+            {
+                if (anchorCount > 0)
+                    MarkClockDiscontinuity();
+
+                return;
+            }
+
+            long wallTicks = Stopwatch.GetTimestamp();
+            double beatmapTime = finalClockSource.CurrentTime;
+            double rate = finalClockSource.Rate;
+
+            if (anchorCount > 0)
+            {
+                int latestIndex = (anchorHead - 1 + anchor_capacity) % anchor_capacity;
+                var latest = anchors[latestIndex];
+
+                if (wallTicks <= latest.WallTicks)
+                {
+                    anchors[latestIndex] = new ClockAnchor(latest.WallTicks, beatmapTime, rate);
+                    return;
+                }
+
+                double dtMs = (wallTicks - latest.WallTicks) * 1000.0 / Stopwatch.Frequency;
+                double expectedDelta = 0.5 * (latest.Rate + rate) * dtMs;
+                double actualDelta = beatmapTime - latest.BeatmapTime;
+
+                // Start a fresh anchor segment on unannounced underlying clock jumps/seeks.
+                if ((actualDelta < 0 && rate >= 0) || Math.Abs(actualDelta - expectedDelta) > Math.Max(250.0, Math.Abs(expectedDelta) * 2.0))
+                    MarkClockDiscontinuity();
+            }
+
+            if (anchorCount == anchor_capacity)
+                hasDiscontinuityBoundary = false;
+
+            anchors[anchorHead] = new ClockAnchor(wallTicks, beatmapTime, rate);
+            anchorHead = (anchorHead + 1) % anchor_capacity;
+
+            if (anchorCount < anchor_capacity)
+                anchorCount++;
+        }
+
+        public bool TryMapWallTimeToBeatmapTime(long wallTicks, out double beatmapTime)
+        {
+            if (anchorCount == 0 || initialSeek != null || wallTicks <= 0)
+            {
+                beatmapTime = 0;
+                return false;
+            }
+
+            double ticksToMs = 1000.0 / Stopwatch.Frequency;
+
+            int newestIndex = (anchorHead - 1 + anchor_capacity) % anchor_capacity;
+            var newest = anchors[newestIndex];
+
+            if (wallTicks >= newest.WallTicks)
+            {
+                double dtMs = Math.Min((wallTicks - newest.WallTicks) * ticksToMs, max_extrapolation_ms);
+                beatmapTime = newest.BeatmapTime + dtMs * newest.Rate;
+                return true;
+            }
+
+            int oldestIndex = (anchorHead - anchorCount + anchor_capacity) % anchor_capacity;
+            var oldest = anchors[oldestIndex];
+
+            if (wallTicks <= oldest.WallTicks)
+            {
+                if (hasDiscontinuityBoundary)
+                {
+                    beatmapTime = oldest.BeatmapTime;
+                    return true;
+                }
+
+                double dtMs = Math.Min((oldest.WallTicks - wallTicks) * ticksToMs, max_extrapolation_ms);
+                beatmapTime = oldest.BeatmapTime - dtMs * oldest.Rate;
+                return true;
+            }
+
+            for (int i = anchorCount - 1; i >= 1; i--)
+            {
+                int idx1 = (oldestIndex + i) % anchor_capacity;
+                int idx0 = (oldestIndex + i - 1) % anchor_capacity;
+                var a0 = anchors[idx0];
+
+                if (wallTicks >= a0.WallTicks)
+                {
+                    var a1 = anchors[idx1];
+                    long span = a1.WallTicks - a0.WallTicks;
+                    double frac = span > 0 ? (double)(wallTicks - a0.WallTicks) / span : 1.0;
+                    beatmapTime = a0.BeatmapTime + (a1.BeatmapTime - a0.BeatmapTime) * frac;
+                    return true;
+                }
+            }
+
+            beatmapTime = oldest.BeatmapTime;
+            return true;
         }
 
         public double TotalAppliedOffset
@@ -200,7 +355,11 @@ namespace osu.Game.Beatmaps
 
         #region Delegation of IAdjustableClock / ISourceChangeableClock to decoupled clock.
 
-        public void ChangeSource(IClock? source) => decoupledTrack.ChangeSource(source);
+        public void ChangeSource(IClock? source)
+        {
+            decoupledTrack.ChangeSource(source);
+            MarkClockDiscontinuity();
+        }
 
         public IClock Source => decoupledTrack.Source;
 
@@ -208,18 +367,22 @@ namespace osu.Game.Beatmaps
         {
             decoupledTrack.Reset();
             finalClockSource.ProcessFrame();
+            MarkClockDiscontinuity();
         }
 
         public void Start()
         {
+            MarkClockDiscontinuity();
             decoupledTrack.Start();
             finalClockSource.ProcessFrame();
+            recordClockAnchor();
         }
 
         public void Stop()
         {
             decoupledTrack.Stop();
             finalClockSource.ProcessFrame();
+            MarkClockDiscontinuity();
         }
 
         public bool Seek(double position)
@@ -228,21 +391,35 @@ namespace osu.Game.Beatmaps
             if (applyOffsets && !IsLoaded)
             {
                 initialSeek = position;
+                MarkClockDiscontinuity();
                 return true;
             }
 
+            MarkClockDiscontinuity();
             bool success = decoupledTrack.Seek(position - TotalAppliedOffset);
             finalClockSource.ProcessFrame();
+            recordClockAnchor();
 
             return success;
         }
 
-        public void ResetSpeedAdjustments() => decoupledTrack.ResetSpeedAdjustments();
+        public void ResetSpeedAdjustments()
+        {
+            decoupledTrack.ResetSpeedAdjustments();
+            MarkClockDiscontinuity();
+        }
 
         public double Rate
         {
             get => decoupledTrack.Rate;
-            set => decoupledTrack.Rate = value;
+            set
+            {
+                if (decoupledTrack.Rate == value)
+                    return;
+
+                decoupledTrack.Rate = value;
+                MarkClockDiscontinuity();
+            }
         }
 
         #endregion

@@ -463,6 +463,8 @@ namespace osu.Game.Tests.Visual.Gameplay
             {
                 private readonly bool provideResources;
 
+                protected override bool UseCompiledRendering => false;
+
                 public TestDrawableStoryboard(TestStoryboard storyboard, IReadOnlyList<Mod>? mods)
                     : base(storyboard, mods)
                 {

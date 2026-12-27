@@ -15,6 +15,12 @@ namespace osu.Game.Storyboards.Drawables
         public StoryboardLayer Layer { get; }
         public bool Enabled;
 
+        internal bool UseCompiledRendering
+        {
+            get => ElementContainer.UseCompiledRendering;
+            set => ElementContainer.UseCompiledRendering = value;
+        }
+
         public override bool IsPresent => Enabled && base.IsPresent;
 
         protected LayerElementContainer ElementContainer { get; }
@@ -35,6 +41,8 @@ namespace osu.Game.Storyboards.Drawables
         {
             private readonly StoryboardLayer storyboardLayer;
 
+            internal bool UseCompiledRendering;
+
             public IEnumerable<Drawable> Elements => InternalChildren;
 
             public LayerElementContainer(StoryboardLayer layer)
@@ -50,13 +58,34 @@ namespace osu.Game.Storyboards.Drawables
             [BackgroundDependencyLoader]
             private void load(CancellationToken? cancellationToken)
             {
+                List<StoryboardSprite>? currentRun = null;
+
                 foreach (var element in storyboardLayer.Elements)
                 {
                     cancellationToken?.ThrowIfCancellationRequested();
 
-                    if (element.IsDrawable)
+                    if (!element.IsDrawable)
+                        continue;
+
+                    if (UseCompiledRendering && StoryboardTimeline.CanCompile(element))
+                    {
+                        currentRun ??= new List<StoryboardSprite>();
+                        currentRun.Add((StoryboardSprite)element);
+                    }
+                    else
+                    {
+                        if (currentRun != null)
+                        {
+                            AddInternal(new CompiledStoryboardSpriteBatch(currentRun));
+                            currentRun = null;
+                        }
+
                         AddInternal(element.CreateDrawable());
+                    }
                 }
+
+                if (currentRun != null)
+                    AddInternal(new CompiledStoryboardSpriteBatch(currentRun));
             }
         }
     }

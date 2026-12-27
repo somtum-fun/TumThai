@@ -416,24 +416,27 @@ namespace osu.Game.Screens.Select
             return rulesetInstance.CreateIcon();
         }
 
+        protected override void CancelPendingLoads()
+        {
+            scheduledBackgroundRetrieval?.Cancel();
+            scheduledBackgroundRetrieval = null;
+            starDifficultyCancellationSource?.Cancel();
+            starDifficultyCancellationSource = null;
+        }
+
         protected override void FreeAfterUse()
         {
             base.FreeAfterUse();
 
-            scheduledBackgroundRetrieval?.Cancel();
-            scheduledBackgroundRetrieval = null;
             stableThumbBackground.Beatmap = null;
             localRank.Beatmap = null;
             starDifficultyBindable = null;
-
-            starDifficultyCancellationSource?.Cancel();
-            starDifficultyCancellationSource = null;
         }
 
         private void computeStarRating()
         {
             starDifficultyCancellationSource?.Cancel();
-            starDifficultyCancellationSource = new CancellationTokenSource();
+            starDifficultyCancellationSource = null;
 
             if (Item == null)
                 return;
@@ -454,6 +457,7 @@ namespace osu.Game.Screens.Select
                 return;
             }
 
+            starDifficultyCancellationSource = new CancellationTokenSource();
             starDifficultyBindable = difficultyCache.GetBindableDifficulty(beatmap, starDifficultyCancellationSource.Token, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
             starDifficultyBindable.BindValueChanged(starDifficulty =>
             {

@@ -1,10 +1,14 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Collections.Generic;
+using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Animations;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Pooling;
 using osu.Framework.Input.Bindings;
@@ -16,6 +20,7 @@ using osu.Game.Rulesets.Mania.Configuration;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.Objects.Drawables;
 using osu.Game.Rulesets.Mania.Skinning;
+using osu.Game.Rulesets.Mania.Skinning.Legacy;
 using osu.Game.Rulesets.Mania.UI.Components;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.UI;
@@ -62,6 +67,13 @@ namespace osu.Game.Rulesets.Mania.UI
 
         private float leftColumnSpacing;
         private float rightColumnSpacing;
+
+        private readonly Lock legacyHoldLightLock = new Lock();
+        private readonly HashSet<object> activeLegacyHoldLightOwners = new HashSet<object>();
+        private HitTargetInsetContainer? legacyHoldLightContainer;
+        private Drawable? legacyHoldLight;
+        private bool legacyHoldLightLoaded;
+        private int legacyHoldLightGeneration;
 
         public Column(int index, bool isSpecial)
         {
@@ -124,10 +136,174 @@ namespace osu.Game.Rulesets.Mania.UI
 
             if (rulesetConfig != null)
                 touchOverlay = rulesetConfig.GetBindable<bool>(ManiaRulesetSetting.TouchOverlay);
+
+            Direction.BindValueChanged(onScrollingDirectionChanged);
+        }
+
+        private void onScrollingDirectionChanged(ValueChangedEvent<ScrollingDirection> dir)
+        {
+            Drawable? light;
+
+            lock (legacyHoldLightLock)
+                light = legacyHoldLight;
+
+            if (light != null)
+                light.Anchor = dir.NewValue == ScrollingDirection.Up ? Anchor.TopCentre : Anchor.BottomCentre;
+        }
+
+        internal void ReleaseLegacyHoldLightFromDispose(object owner)
+        {
+            if (IsDisposed)
+                return;
+
+            Scheduler.Add(() => SetLegacyHoldLight(owner, false));
+        }
+
+        internal void SetLegacyHoldLight(object owner, bool active)
+        {
+            if (IsDisposed)
+                return;
+
+            if (active)
+            {
+                if (!activeLegacyHoldLightOwners.Add(owner) || activeLegacyHoldLightOwners.Count > 1)
+                    return;
+
+                // Reloads after a skin change, if no body piece has done so yet.
+                LoadLegacyHoldLight();
+
+                HitTargetInsetContainer? container;
+                Drawable? light;
+
+                lock (legacyHoldLightLock)
+                {
+                    container = legacyHoldLightContainer;
+                    light = legacyHoldLight;
+                }
+
+                if (container == null)
+                    return;
+
+                if (light != null)
+                    light.Anchor = Direction.Value == ScrollingDirection.Up ? Anchor.TopCentre : Anchor.BottomCentre;
+
+                // Clear any pending fade out and removal.
+                container.ClearTransforms();
+
+                if (container.Parent == null)
+                    TopLevelContainer.Add(container);
+
+                // The light must be seeked only after being loaded, otherwise a nullref occurs (https://github.com/ppy/osu-framework/issues/3847).
+                if (light is TextureAnimation lightAnimation && lightAnimation.IsLoaded)
+                    lightAnimation.GotoFrame(0);
+
+                container.FadeIn(80);
+            }
+            else
+            {
+                HitTargetInsetContainer? container;
+
+                lock (legacyHoldLightLock)
+                    container = legacyHoldLightContainer;
+
+                if (!activeLegacyHoldLightOwners.Remove(owner) || activeLegacyHoldLightOwners.Count > 0 || container == null)
+                    return;
+
+                container.FadeOut(120)
+                         .OnComplete(d => TopLevelContainer.Remove(d, false));
+            }
+        }
+
+        /// <summary>
+        /// Creates the hold light shared by this column's legacy hold notes, without adding it to the hierarchy.
+        /// Safe to call from background load threads.
+        /// </summary>
+        internal void LoadLegacyHoldLight()
+        {
+            int generation;
+
+            lock (legacyHoldLightLock)
+            {
+                if (legacyHoldLightLoaded || IsDisposed)
+                    return;
+
+                generation = legacyHoldLightGeneration;
+            }
+
+            string lightImage = skin.GetManiaSkinConfig<string>(LegacyManiaSkinConfigurationLookups.HoldNoteLightImage, Index)?.Value
+                                ?? "lightingL";
+
+            float lightScale = skin.GetManiaSkinConfig<float>(LegacyManiaSkinConfigurationLookups.HoldNoteLightScale, Index)?.Value
+                               ?? 1;
+
+            // Create a temporary animation to retrieve the number of frames, in an effort to calculate the intended frame length.
+            using var tmp = skin.GetAnimation(lightImage, true, false);
+            double frameLength = 0;
+
+            if (tmp is IFramedAnimation tmpAnimation && tmpAnimation.FrameCount > 0)
+                frameLength = Math.Max(1000 / 60.0, 170.0 / tmpAnimation.FrameCount);
+
+            var light = skin.GetAnimation(lightImage, true, true, frameLength: frameLength)?.With(d =>
+            {
+                d.Origin = Anchor.Centre;
+                d.Anchor = Direction.Value == ScrollingDirection.Up ? Anchor.TopCentre : Anchor.BottomCentre;
+                d.Blending = BlendingParameters.Additive;
+                d.Scale = new Vector2(lightScale);
+            });
+
+            HitTargetInsetContainer? container = light != null
+                ? new HitTargetInsetContainer
+                {
+                    Alpha = 0,
+                    Child = light
+                }
+                : null;
+
+            bool keep = false;
+
+            lock (legacyHoldLightLock)
+            {
+                if (!IsDisposed && !legacyHoldLightLoaded && generation == legacyHoldLightGeneration)
+                {
+                    legacyHoldLight = light;
+                    legacyHoldLightContainer = container;
+                    legacyHoldLightLoaded = true;
+                    keep = true;
+                }
+            }
+
+            if (!keep)
+                container?.Dispose();
+        }
+
+        private void resetLegacyHoldLight()
+        {
+            HitTargetInsetContainer? container;
+
+            lock (legacyHoldLightLock)
+            {
+                legacyHoldLightGeneration++;
+                container = legacyHoldLightContainer;
+                legacyHoldLightContainer = null;
+                legacyHoldLight = null;
+                legacyHoldLightLoaded = false;
+            }
+
+            if (container != null)
+            {
+                if (container.Parent != null)
+                    TopLevelContainer.Remove(container, true);
+                else
+                    container.Dispose();
+            }
+
+            activeLegacyHoldLightOwners.Clear();
         }
 
         private void onSourceChanged()
         {
+            resetLegacyHoldLight();
+
             AccentColour.Value = skin.GetManiaSkinConfig<Color4>(LegacyManiaSkinConfigurationLookups.ColumnBackgroundColour, Index)?.Value ?? Color4.Black;
 
             leftColumnSpacing = skin.GetConfig<ManiaSkinConfigurationLookup, float>(
@@ -150,10 +326,24 @@ namespace osu.Game.Rulesets.Mania.UI
             // must happen before children are disposed in base call to prevent illegal accesses to the hit explosion pool.
             NewResult -= OnNewResult;
 
-            base.Dispose(isDisposing);
-
             if (skin.IsNotNull())
                 skin.SourceChanged -= onSourceChanged;
+
+            HitTargetInsetContainer? unattachedContainer;
+
+            lock (legacyHoldLightLock)
+            {
+                legacyHoldLightGeneration++;
+                unattachedContainer = legacyHoldLightContainer?.Parent == null ? legacyHoldLightContainer : null;
+                legacyHoldLightContainer = null;
+                legacyHoldLight = null;
+                legacyHoldLightLoaded = false;
+            }
+
+            unattachedContainer?.Dispose();
+
+            activeLegacyHoldLightOwners.Clear();
+            base.Dispose(isDisposing);
         }
 
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)

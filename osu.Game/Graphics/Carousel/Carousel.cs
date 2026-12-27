@@ -1081,15 +1081,21 @@ namespace osu.Game.Graphics.Carousel
             return new DisplayRange(firstIndex, lastIndex);
         }
 
+        private readonly List<CarouselItem> toDisplay = new List<CarouselItem>();
+
         private void updateDisplayedRange(DisplayRange range)
         {
             Debug.Assert(carouselItems != null);
 
-            List<CarouselItem> toDisplay = range == DisplayRange.EMPTY
-                ? new List<CarouselItem>()
-                : carouselItems.GetRange(range.First, range.Last - range.First + 1);
-
-            toDisplay.RemoveAll(i => !i.IsVisible);
+            toDisplay.Clear();
+            if (range != DisplayRange.EMPTY)
+            {
+                for (int i = range.First; i <= range.Last; i++)
+                {
+                    if (carouselItems[i].IsVisible)
+                        toDisplay.Add(carouselItems[i]);
+                }
+            }
 
             // Iterate over all panels which are already displayed and figure which need to be displayed / removed.
             foreach (var panel in Scroll.Panels)
@@ -1102,12 +1108,14 @@ namespace osu.Game.Graphics.Carousel
                     continue;
                 }
 
-                var existing = toDisplay.FirstOrDefault(i => CheckModelEquality(i.Model, carouselPanel.Item!.Model));
+                int match = 0;
+                while (match < toDisplay.Count && !CheckModelEquality(toDisplay[match].Model, carouselPanel.Item.Model))
+                    match++;
 
-                if (existing != null)
+                if (match < toDisplay.Count)
                 {
-                    carouselPanel.Item = existing;
-                    toDisplay.Remove(existing);
+                    carouselPanel.Item = toDisplay[match];
+                    toDisplay.RemoveAt(match);
                     continue;
                 }
 
@@ -1129,7 +1137,7 @@ namespace osu.Game.Graphics.Carousel
                 Scroll.Add(drawable);
             }
 
-            if (toDisplay.Any() && !PotatoMode.UltraActive)
+            if (toDisplay.Count > 0 && !AbsoluteScrolling && !PotatoMode.UltraActive)
             {
                 // To make transitions of items appearing in the flow look good, do a pass and make sure newly added items spawn from
                 // just beneath the *current interpolated position* of the previous panel.
@@ -1162,7 +1170,7 @@ namespace osu.Game.Graphics.Carousel
             // expired panels should have a depth behind all other panels to make the transition not look weird.
             Scroll.Panels.ChangeChildDepth(panel, panel.Depth + 1024);
 
-            if (PotatoMode.UltraActive)
+            if (AbsoluteScrolling || PotatoMode.UltraActive)
             {
                 panel.ClearTransforms();
                 panel.Alpha = 0;

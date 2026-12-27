@@ -62,6 +62,10 @@ namespace osu.Game.Configuration
 
         protected override void InitialiseDefaults()
         {
+            SetDefault(OsuSetting.PerformanceExperimentTimestampedInput, false);
+            SetDefault(OsuSetting.ThrottleAudioAnalysis, true);
+            SetDefault(OsuSetting.PauseAudioDevicePolling, false);
+
             // UI/selection defaults
             SetDefault(OsuSetting.Ruleset, string.Empty);
             SetDefault(OsuSetting.Skin, SkinInfo.ARGON_SKIN.ToString());
@@ -761,5 +765,8 @@ namespace osu.Game.Configuration
         /// Whether festivities such as christmas are applied to the game.
         /// </summary>
         FestiveTheming,
+        ThrottleAudioAnalysis,
+        PauseAudioDevicePolling,
+        PerformanceExperimentTimestampedInput,
     }
 }

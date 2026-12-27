@@ -214,6 +214,8 @@ namespace osu.Game
 
         IBindable<LocalUserPlayingState> ILocalUserPlayInfo.PlayingState => UserPlayingState;
 
+        private Performance.PerformanceExperimentBinding performanceExperiments;
+
         protected readonly Bindable<LocalUserPlayingState> UserPlayingState = new Bindable<LocalUserPlayingState>();
 
         private readonly IBindable<bool> currentPlayerHasReplay = new BindableBool();
@@ -480,6 +482,7 @@ namespace osu.Game
             // Transfer any runtime changes back to configuration file.
             SkinManager.CurrentSkinInfo.ValueChanged += skin => configSkin.Value = skin.NewValue.ID.ToString();
 
+            performanceExperiments = new Performance.PerformanceExperimentBinding(LocalConfig, UserPlayingState);
             UserPlayingState.BindValueChanged(p =>
             {
                 BeatmapManager.PauseImports = p.NewValue != LocalUserPlayingState.NotPlaying;
@@ -1143,6 +1146,7 @@ namespace osu.Game
         {
             // Without this, tests may deadlock due to cancellation token not becoming cancelled before disposal.
             // To reproduce, run `TestSceneButtonSystemNavigation` ensuring `TestConstructor` runs before `TestFastShortcutKeys`.
+            performanceExperiments?.Dispose();
             detachedBeatmapStore?.Dispose();
 
             base.Dispose(isDisposing);

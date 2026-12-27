@@ -22,6 +22,13 @@ namespace osu.Game.Rulesets.UI.Scrolling.Algorithms
         /// </summary>
         private readonly List<PositionMapping> positionMappings = new List<PositionMapping>();
 
+        private double mappingTimeRange;
+        private bool hasCachedTimePosition;
+        private double cachedTime;
+        private double cachedTimeRange;
+        private double cachedRelativePosition;
+        private int lastTimeMappingIndex;
+
         public SequentialScrollAlgorithm(IReadOnlyList<MultiplierControlPoint> controlPoints)
         {
             this.controlPoints = controlPoints;
@@ -40,17 +47,18 @@ namespace osu.Game.Rulesets.UI.Scrolling.Algorithms
 
         public float PositionAt(double time, double currentTime, double timeRange, float scrollLength, double? originTime = null)
         {
-            double timelineLength = relativePositionAt(time, timeRange) - relativePositionAt(currentTime, timeRange);
+            double currentRelativePosition = cachedRelativePositionAt(currentTime, timeRange);
+            double timelineLength = relativePositionAt(time, timeRange) - currentRelativePosition;
             return (float)(timelineLength * scrollLength);
         }
 
         public double TimeAt(float position, double currentTime, double timeRange, float scrollLength)
         {
             if (controlPoints.Count == 0)
-                return position * timeRange;
+                return position * timeRange / scrollLength + currentTime;
 
             // Find the position at the current time, and the given length.
-            double relativePosition = relativePositionAt(currentTime, timeRange) + position / scrollLength;
+            double relativePosition = cachedRelativePositionAt(currentTime, timeRange) + position / scrollLength;
 
             var positionMapping = findControlPointMapping(timeRange, new PositionMapping(0, null, relativePosition), by_position_comparer);
 
@@ -58,7 +66,25 @@ namespace osu.Game.Rulesets.UI.Scrolling.Algorithms
             return positionMapping.Time + (relativePosition - positionMapping.Position) * timeRange / positionMapping.ControlPoint.Multiplier;
         }
 
-        public void Reset() => positionMappings.Clear();
+        public void Reset()
+        {
+            positionMappings.Clear();
+            hasCachedTimePosition = false;
+            lastTimeMappingIndex = 0;
+        }
+
+        private double cachedRelativePositionAt(in double time, in double timeRange)
+        {
+            if (hasCachedTimePosition && time == cachedTime && timeRange == cachedTimeRange)
+                return cachedRelativePosition;
+
+            double value = relativePositionAt(time, timeRange);
+            cachedTime = time;
+            cachedTimeRange = timeRange;
+            cachedRelativePosition = value;
+            hasCachedTimePosition = true;
+            return value;
+        }
 
         /// <summary>
         /// Finds the position which corresponds to a point in time.
@@ -92,6 +118,16 @@ namespace osu.Game.Rulesets.UI.Scrolling.Algorithms
         {
             generatePositionMappings(timeRange);
 
+            if (comparer == null)
+            {
+                // Consecutive objects often lie within the same control point interval.
+                int index = lastTimeMappingIndex;
+                var current = positionMappings[index];
+
+                if ((index == 0 || search.Time >= current.Time) && (index + 1 == positionMappings.Count || search.Time < positionMappings[index + 1].Time))
+                    return current;
+            }
+
             int mappingIndex = positionMappings.BinarySearch(search, comparer ?? Comparer<PositionMapping>.Default);
 
             if (mappingIndex < 0)
@@ -102,6 +138,9 @@ namespace osu.Game.Rulesets.UI.Scrolling.Algorithms
 
                 Debug.Assert(mappingIndex < positionMappings.Count);
             }
+
+            if (comparer == null)
+                lastTimeMappingIndex = mappingIndex;
 
             var mapping = positionMappings[mappingIndex];
             Debug.Assert(mapping.ControlPoint != null);
@@ -116,11 +155,14 @@ namespace osu.Game.Rulesets.UI.Scrolling.Algorithms
         private void generatePositionMappings(in double timeRange)
         {
             if (positionMappings.Count > 0)
-                return;
+            {
+                if (mappingTimeRange == timeRange)
+                    return;
 
-            if (controlPoints.Count == 0)
-                return;
+                Reset();
+            }
 
+            mappingTimeRange = timeRange;
             positionMappings.Add(new PositionMapping(controlPoints[0].Time, controlPoints[0]));
 
             for (int i = 0; i < controlPoints.Count - 1; i++)

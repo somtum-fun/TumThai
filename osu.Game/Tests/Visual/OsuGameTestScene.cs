@@ -24,6 +24,7 @@ using osu.Game.Online.Spectator;
 using osu.Game.Overlays;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.UI;
 using osu.Game.Scoring;
 using osu.Game.Screens;
 using osu.Game.Screens.Menu;
@@ -87,6 +88,9 @@ namespace osu.Game.Tests.Visual
                 AddStep("exit game", () => Game?.Exit());
                 AddUntilStep("wait for game exit", () => Game?.Parent == null);
                 AddStep("dispose game", () => Game?.Dispose());
+
+                // The game sets these process-wide from config. Later tests with a frozen clock would never receive queued presses.
+                AddStep("reset timestamped input", () => Framework.Input.InputManager.UseTimestampedInput = FrameStabilityContainer.UseTimestampedInput = false);
             }
         }
 

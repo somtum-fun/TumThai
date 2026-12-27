@@ -382,6 +382,7 @@ namespace osu.Game.Screens.Select
 
         protected override void FreeAfterUse()
         {
+            CancelPendingLoads();
             base.FreeAfterUse();
 
             Hide();
@@ -555,6 +556,10 @@ namespace osu.Game.Screens.Select
                 if (ReferenceEquals(item, value))
                     return;
 
+                // A panel can fade out or be rebound before it returns to the pool.
+                if (item != null)
+                    CancelPendingLoads();
+
                 // If a new item is set and we already have an item, this is a special case of reuse.
                 // See https://github.com/ppy/osu/blob/033e13cb3b79e6195ddcd9f659b04095aa52fd2f/osu.Game/Graphics/Carousel/Carousel.cs#L1071
                 // To keep things simple, assume that we need to do a full refresh.
@@ -568,6 +573,10 @@ namespace osu.Game.Screens.Select
                 else
                     item = value;
             }
+        }
+
+        protected virtual void CancelPendingLoads()
+        {
         }
 
         public BindableBool Selected { get; } = new BindableBool();

@@ -2,7 +2,6 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Collections.Generic;
-using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Game.Rulesets.Mania.Objects.Drawables;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Drawables;
@@ -16,6 +15,7 @@ namespace osu.Game.Rulesets.Mania.UI
     public class OrderedHitPolicy
     {
         private readonly HitObjectContainer hitObjectContainer;
+        private readonly List<DrawableHitObject> earlierObjectsBuffer = new List<DrawableHitObject>();
 
         public OrderedHitPolicy(HitObjectContainer hitObjectContainer)
         {
@@ -33,7 +33,7 @@ namespace osu.Game.Rulesets.Mania.UI
         /// <returns>Whether <paramref name="hitObject"/> can be hit at the given <paramref name="time"/>.</returns>
         public bool IsHittable(DrawableHitObject hitObject, double time)
         {
-            var nextObject = hitObjectContainer.AliveObjects.GetNext(hitObject);
+            var nextObject = hitObjectContainer.GetNextAliveObject(hitObject);
             return nextObject == null || time < nextObject.HitObject.StartTime;
         }
 
@@ -43,32 +43,27 @@ namespace osu.Game.Rulesets.Mania.UI
         /// <param name="hitObject">The <see cref="HitObject"/> that was hit.</param>
         public void HandleHit(DrawableHitObject hitObject)
         {
-            foreach (var obj in enumerateHitObjectsUpTo(hitObject.HitObject.StartTime))
+            double targetTime = hitObject.HitObject.StartTime;
+            hitObjectContainer.CollectAliveObjectsEndingBefore(targetTime, earlierObjectsBuffer);
+
+            for (int i = 0; i < earlierObjectsBuffer.Count; i++)
             {
-                if (obj.Judged)
-                    continue;
+                var obj = earlierObjectsBuffer[i];
 
-                ((DrawableManiaHitObject)obj).MissForcefully();
-            }
-        }
-
-        private IEnumerable<DrawableHitObject> enumerateHitObjectsUpTo(double targetTime)
-        {
-            foreach (var obj in hitObjectContainer.AliveObjects)
-            {
-                if (obj.HitObject.GetEndTime() >= targetTime)
-                    yield break;
-
-                yield return obj;
+                if (!obj.Judged)
+                    ((DrawableManiaHitObject)obj).MissForcefully();
 
                 foreach (var nestedObj in obj.NestedHitObjects)
                 {
                     if (nestedObj.HitObject.GetEndTime() >= targetTime)
                         break;
 
-                    yield return nestedObj;
+                    if (!nestedObj.Judged)
+                        ((DrawableManiaHitObject)nestedObj).MissForcefully();
                 }
             }
+
+            earlierObjectsBuffer.Clear();
         }
     }
 }

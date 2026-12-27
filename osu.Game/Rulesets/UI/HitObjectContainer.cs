@@ -39,7 +39,28 @@ namespace osu.Game.Rulesets.UI
             }
         }
 
-        public IEnumerable<DrawableHitObject> AliveObjects
+        public DrawableHitObject GetNextAliveObject(DrawableHitObject hitObject)
+        {
+            var alive = sortedAliveObjects;
+            int index = Array.IndexOf(alive, hitObject);
+            return index >= 0 && index + 1 < alive.Length ? alive[index + 1] : null;
+        }
+
+        public void CollectAliveObjectsEndingBefore(double targetTime, List<DrawableHitObject> results)
+        {
+            results.Clear();
+            foreach (var obj in sortedAliveObjects)
+            {
+                if (obj.HitObject.GetEndTime() >= targetTime)
+                    break;
+
+                results.Add(obj);
+            }
+        }
+
+        public IEnumerable<DrawableHitObject> AliveObjects => sortedAliveObjects;
+
+        private DrawableHitObject[] sortedAliveObjects
         {
             get
             {

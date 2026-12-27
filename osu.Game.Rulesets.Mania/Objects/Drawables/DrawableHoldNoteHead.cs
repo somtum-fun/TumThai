@@ -64,6 +64,8 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
             LifetimeEnd = double.PositiveInfinity;
         }
 
+        public override bool HandleNonPositionalInput => false;
+
         public override bool OnPressed(KeyBindingPressEvent<ManiaAction> e) => false; // Handled by the hold note
 
         public override void OnReleased(KeyBindingReleaseEvent<ManiaAction> e)

@@ -18,7 +18,7 @@ namespace osu.Game.Screens.Play
     /// </summary>
     [Cached(typeof(IGameplayClock))]
     [Cached(typeof(GameplayClockContainer))]
-    public partial class GameplayClockContainer : Container, IAdjustableClock, IGameplayClock
+    public partial class GameplayClockContainer : Container, IAdjustableClock, IGameplayClock, ITimestampClockMapper
     {
         public IBindable<bool> IsPaused => isPaused;
 
@@ -193,6 +193,14 @@ namespace osu.Game.Screens.Play
         public bool IsRunning => GameplayClock.IsRunning;
 
         #endregion
+
+        internal void ProcessFrameForInput() => GameplayClock.ProcessFrameForInput();
+
+        bool ITimestampClockMapper.TryMapWallTimeToBeatmapTime(long wallTicks, out double beatmapTime)
+            => GameplayClock.TryMapWallTimeToBeatmapTime(wallTicks, out beatmapTime);
+
+        void ITimestampClockMapper.MarkClockDiscontinuity()
+            => GameplayClock.MarkClockDiscontinuity();
 
         public void ProcessFrame()
         {

@@ -54,7 +54,16 @@ namespace osu.Game.Rulesets.Mania.Skinning.Default
             Recycle();
         }
 
-        public void Recycle() => foregroundContainer.Child = CreateForeground();
+        public void Recycle()
+        {
+            if (foregroundContainer.Count == 1 && foregroundContainer[0] is ForegroundPiece existingForeground)
+            {
+                existingForeground.Reset();
+                return;
+            }
+
+            foregroundContainer.Child = CreateForeground();
+        }
 
         protected virtual Drawable CreateForeground() => new ForegroundPiece
         {
@@ -119,6 +128,14 @@ namespace osu.Game.Rulesets.Mania.Skinning.Default
 
                 AccentColour.BindValueChanged(onAccentChanged, true);
                 IsHitting.BindValueChanged(_ => onAccentChanged(new ValueChangedEvent<Color4>(AccentColour.Value, AccentColour.Value)), true);
+            }
+
+            public void Reset()
+            {
+                if (!IsLoaded)
+                    return;
+
+                onAccentChanged(new ValueChangedEvent<Color4>(AccentColour.Value, AccentColour.Value));
             }
 
             private void onAccentChanged(ValueChangedEvent<Color4> accent)

@@ -3,6 +3,7 @@
 
 #nullable disable
 
+using System;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -20,7 +21,6 @@ using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI.Scrolling;
 using osu.Game.Screens.Play;
 using osu.Game.Skinning;
-using osuTK;
 
 namespace osu.Game.Rulesets.Mania.Objects.Drawables
 {
@@ -46,27 +46,28 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
 
         private readonly Bindable<double?> missingStartTime = new Bindable<double?>();
 
-        public DrawableHoldNoteHead Head => headContainer.Child;
-        public DrawableHoldNoteTail Tail => tailContainer.Child;
-        public DrawableHoldNoteBody Body => bodyContainer.Child;
+        public DrawableHoldNoteHead Head { get; private set; }
+        public DrawableHoldNoteTail Tail { get; private set; }
+        public DrawableHoldNoteBody Body { get; private set; }
 
         private Container<DrawableHoldNoteHead> headContainer;
         private Container<DrawableHoldNoteTail> tailContainer;
-        private Container<DrawableHoldNoteBody> bodyContainer;
 
         private PausableSkinnableSound slidingSample;
 
         /// <summary>
-        /// Contains the size of the hold note covering the whole head/tail bounds. The size of this container changes as the hold note is being pressed.
+        /// Clips the body and tail as the hold note is being held.
+        /// Masking is enabled dynamically only when clipping is required.
         /// </summary>
-        private Container sizingContainer;
-
-        /// <summary>
-        /// Contains the contents of the hold note that should be masked as the hold note is being pressed. Follows changes in the size of <see cref="sizingContainer"/>.
-        /// </summary>
-        private Container maskingContainer;
+        private Container clipContainer;
 
         private SkinnableDrawable bodyPiece;
+
+        private float sizingRatio = 1;
+        private float lastLayoutDrawHeight = float.NaN;
+        private float lastLayoutHeadHeight = float.NaN;
+        private float lastLayoutTailHeight = float.NaN;
+        private float lastLayoutSizingRatio = float.NaN;
 
         public DrawableHoldNote()
             : this(null)
@@ -81,47 +82,27 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
         [BackgroundDependencyLoader]
         private void load()
         {
-            Container maskedContents;
-
             AddRangeInternal(new Drawable[]
             {
-                sizingContainer = new Container
+                clipContainer = new Container
                 {
-                    RelativeSizeAxes = Axes.Both,
+                    RelativeSizeAxes = Axes.X,
                     Children = new Drawable[]
                     {
-                        maskingContainer = new Container
+                        bodyPiece = new SkinnableDrawable(new ManiaSkinComponentLookup(ManiaSkinComponents.HoldNoteBody), _ => new DefaultBodyPiece
                         {
                             RelativeSizeAxes = Axes.Both,
-                            Child = maskedContents = new Container
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Masking = true,
-                            }
+                        })
+                        {
+                            RelativeSizeAxes = Axes.X
                         },
-                        headContainer = new Container<DrawableHoldNoteHead> { RelativeSizeAxes = Axes.Both }
+                        tailContainer = new Container<DrawableHoldNoteTail>
+                        {
+                            RelativeSizeAxes = Axes.X
+                        },
                     }
                 },
-                bodyContainer = new Container<DrawableHoldNoteBody> { RelativeSizeAxes = Axes.Both },
-                bodyPiece = new SkinnableDrawable(new ManiaSkinComponentLookup(ManiaSkinComponents.HoldNoteBody), _ => new DefaultBodyPiece
-                {
-                    RelativeSizeAxes = Axes.Both,
-                })
-                {
-                    RelativeSizeAxes = Axes.X
-                },
-                tailContainer = new Container<DrawableHoldNoteTail> { RelativeSizeAxes = Axes.Both },
-                slidingSample = new PausableSkinnableSound
-                {
-                    Looping = true,
-                    MinimumSampleVolume = MINIMUM_SAMPLE_VOLUME,
-                }
-            });
-
-            maskedContents.AddRange(new[]
-            {
-                bodyPiece.CreateProxy(),
-                tailContainer.CreateProxy(),
+                headContainer = new Container<DrawableHoldNoteHead> { RelativeSizeAxes = Axes.Both },
             });
         }
 
@@ -136,7 +117,9 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
         {
             base.OnApply();
 
-            sizingContainer.Size = Vector2.One;
+            sizingRatio = 1;
+            clipContainer.Masking = false;
+            invalidateLayout();
         }
 
         protected override void AddNestedHitObject(DrawableHitObject hitObject)
@@ -146,15 +129,18 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
             switch (hitObject)
             {
                 case DrawableHoldNoteHead head:
+                    Head = head;
                     headContainer.Child = head;
                     break;
 
                 case DrawableHoldNoteTail tail:
+                    Tail = tail;
                     tailContainer.Child = tail;
                     break;
 
                 case DrawableHoldNoteBody body:
-                    bodyContainer.Child = body;
+                    Body = body;
+                    AddInternal(body);
                     break;
             }
         }
@@ -164,7 +150,14 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
             base.ClearNestedHitObjects();
             headContainer.Clear(false);
             tailContainer.Clear(false);
-            bodyContainer.Clear(false);
+            Head = null;
+            Tail = null;
+
+            if (Body != null)
+            {
+                RemoveInternal(Body, false);
+                Body = null;
+            }
         }
 
         protected override DrawableHitObject CreateNestedHitObject(HitObject hitObject)
@@ -190,15 +183,23 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
 
             if (e.NewValue == ScrollingDirection.Up)
             {
-                bodyPiece.Anchor = bodyPiece.Origin = Anchor.TopLeft;
-                sizingContainer.Anchor = sizingContainer.Origin = Anchor.BottomLeft;
+                clipContainer.Anchor = clipContainer.Origin = Anchor.BottomLeft;
+                bodyPiece.Anchor = bodyPiece.Origin = Anchor.BottomLeft;
+                tailContainer.Anchor = tailContainer.Origin = Anchor.BottomLeft;
+                headContainer.Anchor = headContainer.Origin = Anchor.TopLeft;
             }
             else
             {
-                bodyPiece.Anchor = bodyPiece.Origin = Anchor.BottomLeft;
-                sizingContainer.Anchor = sizingContainer.Origin = Anchor.TopLeft;
+                clipContainer.Anchor = clipContainer.Origin = Anchor.TopLeft;
+                bodyPiece.Anchor = bodyPiece.Origin = Anchor.TopLeft;
+                tailContainer.Anchor = tailContainer.Origin = Anchor.TopLeft;
+                headContainer.Anchor = headContainer.Origin = Anchor.BottomLeft;
             }
+
+            invalidateLayout();
         }
+
+        private void invalidateLayout() => lastLayoutDrawHeight = float.NaN;
 
         public override void PlaySamples()
         {
@@ -209,11 +210,8 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
         {
             base.OnKilled();
 
-            // flush the final state of holding on kill.
-            // this matters because some skin implementations like legacy skin
-            // insert drawables in the hierarchy that are not a child of this DHO
-            // (see `LegacyBodyPiece` and related machinations with `lightContainer` being added at column level)
-            isHolding.Value = Result.IsHolding(Time.Current);
+            // The column light and looping samples must stop even when a held note leaves the playfield.
+            isHolding.Value = false;
             missingStartTime.Value = null;
             (bodyPiece.Drawable as IHoldNoteBody)?.Recycle();
         }
@@ -221,6 +219,9 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
         protected override void Update()
         {
             base.Update();
+
+            if (missingStartTime.Value > Time.Current)
+                missingStartTime.Value = null;
 
             if (Head.Judged && !Head.IsHit)
                 missingStartTime.Value ??= Head.Result.TimeAbsolute;
@@ -231,44 +232,55 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
 
             isHolding.Value = Result.IsHolding(Time.Current);
 
-            // Pad the full size container so its contents (i.e. the masking container) reach under the tail.
-            // This is required for the tail to not be masked away, since it lies outside the bounds of the hold note.
-            sizingContainer.Padding = new MarginPadding
-            {
-                Top = Direction.Value == ScrollingDirection.Down ? -Tail.Height : 0,
-                Bottom = Direction.Value == ScrollingDirection.Up ? -Tail.Height : 0,
-            };
-
-            // Pad the masking container to the starting position of the body piece (half-way under the head).
-            // This is required to make the body start getting masked immediately as soon as the note is held.
-            maskingContainer.Padding = new MarginPadding
-            {
-                Top = Direction.Value == ScrollingDirection.Up ? Head.Height / 2 : 0,
-                Bottom = Direction.Value == ScrollingDirection.Down ? Head.Height / 2 : 0,
-            };
-
-            // Position and resize the body to lie half-way under the head and the tail notes.
-            // The rationale for this is account for heads/tails with corner radius.
-            bodyPiece.Y = (Direction.Value == ScrollingDirection.Up ? 1 : -1) * Head.Height / 2;
-            bodyPiece.Height = DrawHeight - Head.Height / 2 + Tail.Height / 2;
+            var direction = Direction.Value;
+            float drawHeight = DrawHeight;
 
             if (Time.Current >= HitObject.StartTime)
             {
-                // As the note is being held, adjust the size of the sizing container. This has two effects:
-                // 1. The contained masking container will mask the body and ticks.
-                // 2. The head note will move along with the new "head position" in the container.
-                //
+                // As the note is being held, shrink the clip region and advance the head along the hold note.
                 // As per stable, this should not apply for early hits, waiting until the object starts to touch the
                 // judgement area first.
-                if (Head.IsHit && !Result.DroppedHoldAfter(HitObject.StartTime) && DrawHeight > 0)
+                if (Head.IsHit && !Result.DroppedHoldAfter(HitObject.StartTime) && drawHeight > 0)
                 {
                     // How far past the hit target this hold note is.
-                    float yOffset = Direction.Value == ScrollingDirection.Up ? -Y : Y;
-                    sizingContainer.Height = 1 - yOffset / DrawHeight;
+                    float yOffset = direction == ScrollingDirection.Up ? -Y : Y;
+                    sizingRatio = 1 - yOffset / drawHeight;
                 }
             }
             else
-                sizingContainer.Height = 1;
+                sizingRatio = 1;
+
+            float headHeight = Head.Height;
+            float tailHeight = Tail.Height;
+
+            if (drawHeight != lastLayoutDrawHeight
+                || headHeight != lastLayoutHeadHeight
+                || tailHeight != lastLayoutTailHeight
+                || sizingRatio != lastLayoutSizingRatio)
+            {
+                lastLayoutDrawHeight = drawHeight;
+                lastLayoutHeadHeight = headHeight;
+                lastLayoutTailHeight = tailHeight;
+                lastLayoutSizingRatio = sizingRatio;
+
+                int sign = direction == ScrollingDirection.Up ? 1 : -1;
+
+                // Clip body and tail from half-way under the head down to the outer edge of the tail.
+                clipContainer.Y = sign * tailHeight;
+                clipContainer.Height = Math.Max(0, sizingRatio * drawHeight + tailHeight - headHeight / 2);
+                clipContainer.Masking = sizingRatio < 1 || drawHeight < headHeight / 2;
+
+                // Position and resize the body to lie half-way under the head and the tail notes.
+                // Anchored to the tail-facing edge of clipContainer so shrinking clipContainer clips from the head end.
+                bodyPiece.Y = -sign * tailHeight / 2;
+                bodyPiece.Height = Math.Max(0, drawHeight - headHeight / 2 + tailHeight / 2);
+
+                // Restore the hold note's [0, drawHeight] space for the nested tail note.
+                tailContainer.Y = -sign * tailHeight;
+                tailContainer.Height = drawHeight;
+
+                headContainer.Y = sign * drawHeight * (1 - sizingRatio);
+            }
         }
 
         protected override JudgementResult CreateResult(Judgement judgement) => new HoldNoteJudgementResult(HitObject, judgement);
@@ -351,18 +363,31 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
             // the user has released too early (before the tail).
             //
             // In such a case, we want to record this against the DrawableHoldNoteBody.
-            if (isHolding.Value)
+            // A press and release can both arrive before Update refreshes the bindable.
+            if (Result.IsHolding(Time.Current))
             {
                 Tail.UpdateResult();
                 Body.TriggerResult(Tail.IsHit);
 
                 Result.ReportHoldState(Time.Current, false);
+                isHolding.Value = false;
             }
         }
 
         protected override void LoadSamples()
         {
             // Note: base.LoadSamples() isn't called since the slider plays the tail's hitsounds for the time being.
+            if (!HitObject.PlaySlidingSamples)
+                return;
+
+            if (slidingSample == null)
+            {
+                AddInternal(slidingSample = new PausableSkinnableSound
+                {
+                    Looping = true,
+                    MinimumSampleVolume = MINIMUM_SAMPLE_VOLUME,
+                });
+            }
 
             slidingSample.Samples = HitObject.CreateSlidingSamples().Cast<ISampleInfo>().ToArray();
         }
@@ -383,7 +408,9 @@ namespace osu.Game.Rulesets.Mania.Objects.Drawables
 
         protected override void OnFree()
         {
-            slidingSample.ClearSamples();
+            isHolding.Value = false;
+            missingStartTime.Value = null;
+            slidingSample?.ClearSamples();
             base.OnFree();
         }
     }

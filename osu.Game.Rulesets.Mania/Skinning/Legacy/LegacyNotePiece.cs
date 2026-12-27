@@ -5,7 +5,6 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Animations;
-using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Game.Rulesets.UI.Scrolling;
@@ -18,11 +17,14 @@ namespace osu.Game.Rulesets.Mania.Skinning.Legacy
     {
         private readonly IBindable<ScrollingDirection> direction = new Bindable<ScrollingDirection>();
 
-        private Container directionContainer = null!;
-
         private Drawable noteAnimation = null!;
 
         private float? widthForNoteHeightScale;
+
+        private int directionSign = 1;
+        private float lastDrawWidth = float.NaN;
+        private float lastTextureDisplayWidth = float.NaN;
+        private int lastDirectionSign;
 
         public LegacyNotePiece()
         {
@@ -35,13 +37,10 @@ namespace osu.Game.Rulesets.Mania.Skinning.Legacy
         {
             widthForNoteHeightScale = skin.GetConfig<ManiaSkinConfigurationLookup, float>(new ManiaSkinConfigurationLookup(LegacyManiaSkinConfigurationLookups.WidthForNoteHeightScale))?.Value;
 
-            InternalChild = directionContainer = new Container
-            {
-                Origin = Anchor.BottomCentre,
-                RelativeSizeAxes = Axes.X,
-                AutoSizeAxes = Axes.Y,
-                Child = noteAnimation = GetAnimation(skin) ?? Empty()
-            };
+            noteAnimation = GetAnimation(skin) ?? Empty();
+            noteAnimation.Origin = Anchor.BottomCentre;
+
+            InternalChild = noteAnimation;
 
             direction.BindTo(scrollingInfo.Direction);
             direction.BindValueChanged(OnDirectionChanged, true);
@@ -58,24 +57,34 @@ namespace osu.Game.Rulesets.Mania.Skinning.Legacy
             else if (noteAnimation is TextureAnimation textureAnimation && textureAnimation.FrameCount > 0)
                 texture = textureAnimation.CurrentFrame;
 
-            if (texture != null)
-            {
-                float noteHeight = widthForNoteHeightScale ?? DrawWidth;
-                noteAnimation.Scale = Vector2.Divide(new Vector2(DrawWidth, noteHeight), texture.DisplayWidth);
-            }
+            if (texture == null || texture.DisplayWidth <= 0)
+                return;
+
+            float drawWidth = DrawWidth;
+            float displayWidth = texture.DisplayWidth;
+
+            if (drawWidth == lastDrawWidth && displayWidth == lastTextureDisplayWidth && directionSign == lastDirectionSign)
+                return;
+
+            lastDrawWidth = drawWidth;
+            lastTextureDisplayWidth = displayWidth;
+            lastDirectionSign = directionSign;
+
+            float noteHeight = widthForNoteHeightScale ?? drawWidth;
+            noteAnimation.Scale = new Vector2(drawWidth / displayWidth, directionSign * noteHeight / displayWidth);
         }
 
         protected virtual void OnDirectionChanged(ValueChangedEvent<ScrollingDirection> direction)
         {
             if (direction.NewValue == ScrollingDirection.Up)
             {
-                directionContainer.Anchor = Anchor.TopCentre;
-                directionContainer.Scale = new Vector2(1, -1);
+                noteAnimation.Anchor = Anchor.TopCentre;
+                directionSign = -1;
             }
             else
             {
-                directionContainer.Anchor = Anchor.BottomCentre;
-                directionContainer.Scale = Vector2.One;
+                noteAnimation.Anchor = Anchor.BottomCentre;
+                directionSign = 1;
             }
         }
 

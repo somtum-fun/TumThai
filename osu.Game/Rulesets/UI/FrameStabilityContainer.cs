@@ -11,19 +11,57 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Logging;
 using osu.Framework.Timing;
+using osu.Game.Beatmaps;
 using osu.Game.Input.Handlers;
 using osu.Game.Screens.Play;
 
 namespace osu.Game.Rulesets.UI
 {
+    internal interface IFrameStableInputQueue
+    {
+        bool HasPendingInputs { get; }
+        long LastInputCollectionTimestamp { get; }
+
+        void ResolvePendingTimestamps(ITimestampClockMapper clockMapper, double currentClockTime, ref double frameTarget, double rawTarget);
+        bool TryPeekNextDiscreteInputTime(out double time);
+        void DispatchInputsUpTo(double time);
+        void FlushPendingInputs();
+        void DiscardPendingInputs();
+    }
+
     /// <summary>
     /// A container which consumes a parent gameplay clock and standardises frame counts for children.
     /// Will ensure a minimum of 50 frames per clock second is maintained, regardless of any system lag or seeks.
     /// </summary>
+    [Cached]
     [Cached(typeof(IGameplayClock))]
     [Cached(typeof(IFrameStableClock))]
     public sealed partial class FrameStabilityContainer : Container, IHasReplayHandler, IFrameStableClock
     {
+        /// <summary>
+        /// When enabled, advances the gameplay clock before dispatching live gameplay input events so judgements
+        /// use the current frame's audio timestamp instead of the previous frame's.
+        /// </summary>
+        public static volatile bool AdvanceClockBeforeInput;
+
+        /// <summary>
+        /// When enabled, live gameplay inputs are mapped from capture timestamps onto beatmap time and dispatched
+        /// by stepping the frame-stable clock to discrete press and release timestamps (1 ms grid).
+        /// </summary>
+        public static volatile bool UseTimestampedInput;
+
+        internal ITimestampClockMapper? TimestampClockMapper { get; set; }
+
+        private IFrameStableInputQueue? inputQueue;
+
+        internal void RegisterInputQueue(IFrameStableInputQueue queue) => inputQueue = queue;
+
+        internal void UnregisterInputQueue(IFrameStableInputQueue queue)
+        {
+            if (ReferenceEquals(inputQueue, queue))
+                inputQueue = null;
+        }
+
         public ReplayInputHandler? ReplayInputHandler { get; set; }
 
         private int invalidBassTimeLogCount;
@@ -81,6 +119,19 @@ namespace osu.Game.Rulesets.UI
         private bool hasReplayAttached => ReplayInputHandler != null;
 
         private bool firstConsumption = true;
+        private bool clockUpdatedForInput;
+
+        internal void UpdateClockForInput()
+        {
+            if (!IsLoaded || !IsAlive || hasReplayAttached || IsPaused.Value || clockUpdatedForInput)
+                return;
+
+            if (parentGameplayClock is GameplayClockContainer container)
+                container.ProcessFrameForInput();
+
+            updateClock();
+            clockUpdatedForInput = true;
+        }
 
         public FrameStabilityContainer(double gameplayStartTime = double.MinValue)
         {
@@ -98,6 +149,7 @@ namespace osu.Game.Rulesets.UI
             {
                 parentGameplayClock = gameplayClock;
                 IsPaused.BindTo(parentGameplayClock.IsPaused);
+                TimestampClockMapper ??= parentGameplayClock as ITimestampClockMapper;
             }
 
             referenceClock = gameplayClock ?? Clock;
@@ -108,14 +160,47 @@ namespace osu.Game.Rulesets.UI
         {
             stopwatch.Restart();
 
+            bool skipFirstClockUpdate = clockUpdatedForInput;
+            clockUpdatedForInput = false;
+
+            IFrameStableInputQueue? liveInputs = null;
+            double? liveTarget = null;
+
+            if (UseTimestampedInput && FrameStablePlayback && !hasReplayAttached && !IsPaused.Value
+                && referenceClock.IsRunning && TimestampClockMapper != null && inputQueue != null)
+            {
+                liveInputs = inputQueue;
+                liveTarget = prepareLiveInputs(liveInputs, TimestampClockMapper);
+            }
+            else if (inputQueue?.HasPendingInputs == true)
+            {
+                if (IsPaused.Value || hasReplayAttached)
+                    inputQueue.DiscardPendingInputs();
+                else
+                    inputQueue.FlushPendingInputs();
+            }
+
             do
             {
                 // update clock is always trying to approach the aim time.
                 // it should be provided as the original value each loop.
-                updateClock();
+                if (skipFirstClockUpdate && liveInputs == null)
+                    skipFirstClockUpdate = false;
+                else
+                    updateClock(liveInputs, liveTarget);
 
                 if (state == PlaybackState.NotValid)
                     break;
+
+                if (liveInputs != null)
+                {
+                    // Replay playback applies a frame's input before hit objects update at that frame's time.
+                    liveInputs.DispatchInputsUpTo(CurrentTime);
+
+                    // Applying input can synchronously pause gameplay or attach a replay.
+                    if (IsPaused.Value || hasReplayAttached)
+                        break;
+                }
 
                 base.UpdateSubTree();
                 UpdateSubTreeMasking();
@@ -124,7 +209,33 @@ namespace osu.Game.Rulesets.UI
             return true;
         }
 
-        private void updateClock()
+        private double prepareLiveInputs(IFrameStableInputQueue queue, ITimestampClockMapper mapper)
+        {
+            double rawTarget = referenceClock.CurrentTime;
+
+            if (!firstConsumption && rawTarget < manualClock.CurrentTime)
+            {
+                // A backwards step (e.g. an offset change) must not drop queued presses.
+                queue.FlushPendingInputs();
+                return rawTarget;
+            }
+
+            double current = firstConsumption ? rawTarget : manualClock.CurrentTime;
+            double target = rawTarget;
+
+            // Avoid advancing past inputs that arrived after the parent collected this frame's events.
+            long collectionTime = queue.LastInputCollectionTimestamp;
+            if (collectionTime > 0 && mapper.TryMapWallTimeToBeatmapTime(collectionTime, out double collectedAt)
+                                   && collectedAt < rawTarget && rawTarget - collectedAt <= 50)
+                target = Math.Max(current, collectedAt);
+
+            if (queue.HasPendingInputs)
+                queue.ResolvePendingTimestamps(mapper, current, ref target, rawTarget);
+
+            return target;
+        }
+
+        private void updateClock(IFrameStableInputQueue? liveInputs = null, double? liveTarget = null)
         {
             if (waitingOnFrames.Value)
             {
@@ -142,7 +253,8 @@ namespace osu.Game.Rulesets.UI
                 state = PlaybackState.Valid;
             }
 
-            double proposedTime = referenceClock.CurrentTime;
+            double target = liveTarget ?? referenceClock.CurrentTime;
+            double proposedTime = target;
 
             if (FrameStablePlayback)
                 // if we require frame stability, the proposed time will be adjusted to move at most one known
@@ -176,11 +288,16 @@ namespace osu.Game.Rulesets.UI
                     Logger.Log($"- expected: {proposedTime:N2}");
                 }
 
+                liveInputs?.FlushPendingInputs();
+                TimestampClockMapper?.MarkClockDiscontinuity();
                 state = PlaybackState.NotValid;
                 return;
             }
 
             invalidBassTimeLogCount = 0;
+
+            if (liveInputs != null && liveInputs.TryPeekNextDiscreteInputTime(out double nextInput) && nextInput <= proposedTime)
+                proposedTime = Math.Max(manualClock.CurrentTime, nextInput);
 
             // if the proposed time is the same as the current time, assume that the clock will continue progressing in the same direction as previously.
             // this avoids spurious flips in direction from -1 to 1 during rewinds.
@@ -197,7 +314,7 @@ namespace osu.Game.Rulesets.UI
             manualClock.IsRunning = referenceClock.IsRunning;
 
             // determine whether catch-up is required.
-            if (state == PlaybackState.Valid && timeBehind > 0)
+            if (state == PlaybackState.Valid && proposedTime != target)
                 state = PlaybackState.RequiresCatchUp;
 
             // The manual clock time has changed in the above code. The framed clock now needs to be updated
@@ -269,7 +386,7 @@ namespace osu.Game.Rulesets.UI
             }
 
             if (manualClock.CurrentTime < GameplayStartTime)
-                manualClock.CurrentTime = proposedTime = Math.Min(GameplayStartTime, proposedTime);
+                proposedTime = Math.Min(GameplayStartTime, proposedTime);
             else if (Math.Abs(manualClock.CurrentTime - proposedTime) > sixty_frame_time * 1.2f)
             {
                 proposedTime = proposedTime > manualClock.CurrentTime

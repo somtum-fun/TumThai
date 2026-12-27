@@ -4,8 +4,12 @@
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics.Primitives;
+using osu.Framework.Input.Bindings;
+using osu.Framework.Input.Events;
 using osu.Framework.Testing;
 using osu.Framework.Utils;
+using osu.Game.Graphics.Carousel;
+using osu.Game.Input.Bindings;
 using osu.Game.Screens.Select;
 
 namespace osu.Game.Tests.Visual.SongSelect
@@ -21,6 +25,27 @@ namespace osu.Game.Tests.Visual.SongSelect
 
             AddBeatmaps(10);
             WaitForDrawablePanels();
+        }
+
+        [Test]
+        public void TestAbsoluteScrollRecyclesPanels()
+        {
+            AddBeatmaps(100, 1);
+            WaitForFiltering();
+            WaitForScrolling();
+
+            AddStep("begin absolute scroll", () =>
+            {
+                InputManager.MoveMouseTo(Scroll.ScreenSpaceDrawQuad.Centre);
+                ((IKeyBindingHandler<GlobalAction>)Scroll).OnPressed(new KeyBindingPressEvent<GlobalAction>(InputManager.CurrentState, GlobalAction.AbsoluteScrollSongList));
+            });
+            AddAssert("absolute scroll active", () => Carousel.AbsoluteScrolling);
+            AddStep("jump to last page", () => Scroll.ScrollToEnd(false));
+            AddUntilStep("no fading panels left", () => Carousel.VisibleItems > 0 && Carousel.ChildrenOfType<ICarouselPanel>().All(p => p.Item != null));
+            AddStep("jump to first page", () => Scroll.ScrollToStart(false));
+            AddUntilStep("all panels rebound", () => Carousel.VisibleItems > 0 && Carousel.ChildrenOfType<ICarouselPanel>().All(p => p.Item != null));
+            AddStep("release", () => ((IKeyBindingHandler<GlobalAction>)Scroll).OnReleased(new KeyBindingReleaseEvent<GlobalAction>(InputManager.CurrentState, GlobalAction.AbsoluteScrollSongList)));
+            AddAssert("absolute scroll finished", () => !Carousel.AbsoluteScrolling);
         }
 
         [Test]
@@ -88,6 +113,20 @@ namespace osu.Game.Tests.Visual.SongSelect
                 () => Is.EqualTo(positionBefore));
         }
 
+        // Carousel.Update skips horizontal adjustments of at most 0.05 px. Vertical scroll must still match exactly.
+        private static bool sameScrollPosition(Quad expected, Quad actual)
+        {
+            var before = expected.GetVertices();
+            var after = actual.GetVertices();
+            for (int i = 0; i < before.Length; i++)
+            {
+                if (before[i].Y != after[i].Y || !Precision.AlmostEquals(before[i].X, after[i].X, 0.05f))
+                    return false;
+            }
+
+            return true;
+        }
+
         [Test]
         public void TestScrollToSelectionAfterFilter()
         {
@@ -105,7 +144,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             ApplyToFilterAndWaitForFilter("search", f => f.SearchText = "Some");
 
             AddUntilStep("select screen position returned to selection", () => Carousel.ChildrenOfType<PanelBeatmap>().Single(p => p.Selected.Value).ScreenSpaceDrawQuad,
-                () => Is.EqualTo(positionBefore));
+                () => Is.EqualTo(positionBefore).Using<Quad, Quad>(sameScrollPosition));
         }
 
         [Test]
@@ -128,7 +167,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             ApplyToFilterAndWaitForFilter("search", f => f.SearchText = "Some");
 
             AddUntilStep("select screen position returned to selection", () => Carousel.ChildrenOfType<PanelBeatmap>().Single(p => p.Selected.Value).ScreenSpaceDrawQuad,
-                () => Is.EqualTo(positionBefore));
+                () => Is.EqualTo(positionBefore).Using<Quad, Quad>(sameScrollPosition));
         }
     }
 }

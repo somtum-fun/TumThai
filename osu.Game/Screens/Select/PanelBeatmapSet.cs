@@ -363,12 +363,16 @@ namespace osu.Game.Screens.Select
             ApplyInterfaceTheme();
         }
 
+        protected override void CancelPendingLoads()
+        {
+            scheduledBackgroundRetrieval?.Cancel();
+            scheduledBackgroundRetrieval = null;
+        }
+
         protected override void FreeAfterUse()
         {
             base.FreeAfterUse();
 
-            scheduledBackgroundRetrieval?.Cancel();
-            scheduledBackgroundRetrieval = null;
             setBackground.Beatmap = null;
             stableThumbBackground.Beatmap = null;
             updateButton.BeatmapSet = null;

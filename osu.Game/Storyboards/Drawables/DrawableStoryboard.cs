@@ -42,6 +42,11 @@ namespace osu.Game.Storyboards.Drawables
 
         public override bool RemoveCompletedTransforms => false;
 
+        /// <summary>
+        /// Whether eligible storyboard sprites and animations should be compiled and rendered in batches instead of individual drawables.
+        /// </summary>
+        protected virtual bool UseCompiledRendering => System.Environment.GetEnvironmentVariable("TUMTHAI_LEGACY_STORYBOARDS") != "1";
+
         private double? lastEventEndTime;
 
         [Cached(typeof(IReadOnlyList<Mod>))]
@@ -104,7 +109,9 @@ namespace osu.Game.Storyboards.Drawables
             {
                 cancellationToken?.ThrowIfCancellationRequested();
 
-                Add(layer.CreateDrawable());
+                var drawableLayer = layer.CreateDrawable();
+                drawableLayer.UseCompiledRendering = UseCompiledRendering;
+                Add(drawableLayer);
             }
 
             lastEventEndTime = Storyboard.LatestEventTime;
