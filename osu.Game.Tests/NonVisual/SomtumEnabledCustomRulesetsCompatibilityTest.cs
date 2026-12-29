@@ -316,6 +316,39 @@ namespace osu.Game.Tests.NonVisual
                 _ = instance.CreateConvertibleReplayFrame();
             });
 
+            runStage(issues, "Custom DA", () =>
+            {
+                var da = allMods.Single(m => m.Acronym == "DA");
+                var keys = da.GetSettingsSourceProperties().Select(pair => pair.Item2.Name);
+                TestContext.Progress.WriteLine($"{entry.Slug} DA {da.GetType().Name} {string.Join(",", keys)}");
+                if (PlaraProfiles.Find(entry.Assembly) is { } profile)
+                    Assert.That(PlaraPerformanceCalculator.Calculate(profile, 5, 100, 1, 0, new[] { "DA" }), Is.Null);
+
+                if (da is not CustomModDifficultyAdjust adjust)
+                    return;
+
+                var original = workingBeatmap.Beatmap.Difficulty.Clone();
+                adjust.CircleSize.Value = 6.7f;
+                adjust.ApproachRate.Value = 8;
+                adjust.OverallDifficulty.Value = 7;
+                adjust.DrainRate.Value = 3;
+                string payload = JsonConvert.SerializeObject(new osu.Game.Online.API.APIMod(adjust));
+                var replayMod = JsonConvert.DeserializeObject<osu.Game.Online.API.APIMod>(payload)!.ToMod(instance);
+                var map = workingBeatmap.GetPlayableBeatmap(rulesetInfo, new[] { replayMod });
+                Assert.That(map.Difficulty.CircleSize, Is.EqualTo(6.7).Within(0.01));
+                Assert.That(map.Difficulty.ApproachRate, Is.EqualTo(8));
+                Assert.That(map.Difficulty.OverallDifficulty, Is.EqualTo(7));
+                Assert.That(map.Difficulty.DrainRate, Is.EqualTo(3));
+                Assert.That(workingBeatmap.Beatmap.Difficulty.CircleSize, Is.EqualTo(original.CircleSize));
+                Assert.That(replayMod.Ranked, Is.False);
+                Assert.That(map.HitObjects.Count, Is.Positive);
+                var calculator = PlaraCalculators.CreateDifficultyCalculator(instance, workingBeatmap);
+                var baseStars = calculator.Calculate().StarRating;
+                var adjustedStars = calculator.Calculate(new[] { replayMod }).StarRating;
+                Assert.That(double.IsFinite(adjustedStars), Is.True);
+                TestContext.Progress.WriteLine($"{entry.Slug} sample stars {baseStars:F3} -> {adjustedStars:F3}");
+            });
+
             // Stage 4: Beatmap conversion, processor, DifficultyCalculator, PerformanceCalculator, and Pla-ra profile.
             IBeatmap? playable = null;
             runStage(issues, @"GetPlayableBeatmap (convert + defaults + processor)", () =>

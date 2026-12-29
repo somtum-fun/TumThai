@@ -97,7 +97,7 @@ namespace osu.Game.Rulesets
         /// </remarks>
         public IEnumerable<Mod> CreateAllMods() => Enum.GetValues<ModType>()
                                                        // Confine all mods of each mod type into a single IEnumerable<Mod>
-                                                       .SelectMany(GetModsFor)
+                                                       .SelectMany(GetPlayableModsFor)
                                                        // Filter out all null mods
                                                        // This is to handle old rulesets which were doing mods bad. Can be removed at some point we are sure nulls will not appear here.
                                                        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
@@ -132,6 +132,19 @@ namespace osu.Game.Rulesets
         /// <see langword="null"/> mods should not be present in the returned enumerable.
         /// </remarks>
         public abstract IEnumerable<Mod> GetModsFor(ModType type);
+
+        // Keep the mod picker, replay decoding and API mod lookup in sync. Prefer native DA.
+        internal IEnumerable<Mod> GetPlayableModsFor(ModType type)
+        {
+            var mods = GetModsFor(type);
+            if (type != ModType.Conversion || this is ILegacyRuleset || string.IsNullOrEmpty(ShortName))
+                return mods;
+
+            bool hasNative = Enum.GetValues<ModType>().SelectMany(GetModsFor)
+                                 .SelectMany(m => (m as MultiMod)?.Mods ?? new[] { m })
+                                 .Any(m => m?.Acronym == "DA");
+            return hasNative ? mods : mods.Append(new CustomModDifficultyAdjust());
+        }
 
         /// <summary>
         /// Converts mods from legacy enum values. Do not override if you're not a legacy ruleset.

@@ -295,7 +295,18 @@ namespace osu.Game.Beatmaps
             if (rulesetInstance == null)
                 throw new RulesetLoadException("Creating ruleset instance failed when attempting to create playable beatmap.");
 
-            IBeatmapConverter converter = CreateBeatmapConverter(Beatmap, rulesetInstance);
+            IBeatmap source = Beatmap;
+            if (mods.OfType<CustomModDifficultyAdjust>().FirstOrDefault() is { } adjust)
+            {
+                // Some converters read BeatmapInfo and others read Difficulty directly.
+                source = Beatmap.Clone();
+                source.BeatmapInfo = Beatmap.BeatmapInfo.Clone();
+                var difficulty = Beatmap.Difficulty.Clone();
+                adjust.ApplyToDifficulty(difficulty);
+                source.Difficulty = difficulty;
+            }
+
+            IBeatmapConverter converter = CreateBeatmapConverter(source, rulesetInstance);
 
             // Check if the beatmap can be converted
             if (Beatmap.HitObjects.Count > 0 && !converter.CanConvert())
