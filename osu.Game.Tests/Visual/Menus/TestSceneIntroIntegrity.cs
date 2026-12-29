@@ -31,7 +31,8 @@ namespace osu.Game.Tests.Visual.Menus
             AddUntilStep("ensure track is not virtual", () => Intro.Beatmap.Value.Track is TrackBass);
         }
 
-        protected override bool IntroReliesOnTrack => true;
-        protected override IntroScreen CreateScreen() => new IntroTriangles();
+        protected override bool IntroReliesOnTrack => false;
+        // This test needs an imported theme. Triangles now runs entirely from local installation data.
+        protected override IntroScreen CreateScreen() => new IntroCircles();
     }
 }

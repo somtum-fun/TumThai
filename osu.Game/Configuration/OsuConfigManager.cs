@@ -30,6 +30,9 @@ namespace osu.Game.Configuration
 {
     public class OsuConfigManager : IniConfigManager<OsuSetting>, IGameplaySettings
     {
+        // Session-only feedback. Only save an explicitly chosen file.
+        internal string? LocalLazerIntroStatus { get; set; }
+
         public OsuConfigManager(Storage storage)
             : base(storage)
         {
@@ -158,6 +161,8 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.MenuMusic, true);
             SetDefault(OsuSetting.MenuTips, true);
             SetDefault(OsuSetting.ShowStartupWarning, true);
+            SetDefault(OsuSetting.LocalLazerIntro, false);
+            SetDefault(OsuSetting.LocalLazerPath, string.Empty);
 
             SetDefault(OsuSetting.AudioOffset, 0, -500.0, 500.0, 1);
 
@@ -755,6 +760,8 @@ namespace osu.Game.Configuration
 
         ShowOnlineAiGeneratedContent,
         ShowStartupWarning,
+        LocalLazerIntro,
+        LocalLazerPath,
 
         /// <summary>
         /// Whether to use the new results screen game-wide.

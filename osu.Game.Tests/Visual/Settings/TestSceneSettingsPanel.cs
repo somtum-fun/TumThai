@@ -6,10 +6,13 @@
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
+using osu.Game.Configuration;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Settings;
 using osu.Game.Overlays.Settings.Sections;
@@ -36,6 +39,29 @@ namespace osu.Game.Tests.Visual.Settings
                     State = { Value = Visibility.Visible }
                 });
             });
+        }
+
+        [Resolved]
+        private OsuConfigManager config { get; set; }
+
+        [Test]
+        public void TestLocalLazerPicker()
+        {
+            FormFileSelector picker = null;
+            var file = new System.IO.FileInfo("Test lazer.AppImage");
+            AddUntilStep("wait for picker", () => (picker = settings.SectionsContainer.ChildrenOfType<FormFileSelector>().FirstOrDefault(f => f.Caption.ToString().Contains("osu!lazer"))) != null);
+            AddStep("find intro settings", () => settings.SectionsContainer.ChildrenOfType<SettingsSearchTextBox>().First().Current.Value = "osu!lazer");
+            AddStep("enable the intro", () => config.SetValue(OsuSetting.LocalLazerIntro, true));
+            AddUntilStep("picker is on screen", () => picker.IsPresent && settings.Contains(picker.ScreenSpaceDrawQuad.Centre));
+            OsuFileSelector browser = null;
+            AddStep("open file browser", () => picker.ShowPopover());
+            AddUntilStep("wait for browser", () => (browser = this.ChildrenOfType<OsuFileSelector>().FirstOrDefault())?.IsLoaded == true);
+            AddStep("choose file", () => browser.CurrentFile.Value = file);
+            AddAssert("saved full path", () => config.Get<string>(OsuSetting.LocalLazerPath) == file.FullName);
+            AddUntilStep("report missing file immediately", () => config.LocalLazerIntroStatus?.Contains("missing or unreadable") == true);
+            AddStep("clear selection", () => ((IFormControl)picker).SetDefault());
+            AddStep("restore toggle", () => config.SetValue(OsuSetting.LocalLazerIntro, false));
+            AddAssert("automatic detection restored", () => config.Get<string>(OsuSetting.LocalLazerPath) == string.Empty);
         }
 
         [Test]

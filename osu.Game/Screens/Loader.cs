@@ -31,6 +31,7 @@ namespace osu.Game.Screens
         private ShaderPrecompiler precompiler;
 
         private bool festiveTheming;
+        private LocalLazerMusic localMusic;
 
         private LoadingSpinner spinner;
         private ScheduledDelegate spinnerShow;
@@ -57,6 +58,13 @@ namespace osu.Game.Screens
 
         private IntroScreen getIntroSequence()
         {
+            if (localMusic != null)
+            {
+                var triangles = new IntroTriangles(() => new MainMenu()) { LocalMusic = localMusic };
+                localMusic = null;
+                return triangles;
+            }
+
             // Headless tests run too fast to load beat-synced intros cleanly without hitting the audio timeout notification.
             if (festiveTheming && SeasonalUIConfig.Enabled && !DebugUtils.IsNUnitRunning)
                 return new IntroChristmas(() => new MainMenu());
@@ -110,6 +118,14 @@ namespace osu.Game.Screens
         [BackgroundDependencyLoader]
         private void load(OsuGameBase game, OsuConfigManager config)
         {
+            if (config.Get<bool>(OsuSetting.LocalLazerIntro))
+            {
+                var selection = config.Get<string>(OsuSetting.LocalLazerPath);
+                localMusic = LocalLazerMusic.Find(selection, out string status);
+                config.LocalLazerIntroStatus = localMusic?.ExitVoice != null && !config.Get<bool>(OsuSetting.MenuVoice)
+                    ? "Intro available. The exit voice is muted by MenuVoice."
+                    : status;
+            }
             showDisclaimer = game.IsDeployedBuild;
             showStartupWarning = config.Get<bool>(OsuSetting.ShowStartupWarning);
             festiveTheming = config.Get<bool>(OsuSetting.FestiveTheming);

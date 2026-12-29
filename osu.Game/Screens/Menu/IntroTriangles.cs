@@ -8,6 +8,10 @@ using JetBrains.Annotations;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
+using osu.Framework.Audio.Track;
+using osu.Game.Beatmaps;
+using osu.Game.Online;
+using osu.Game.Online.API;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -33,6 +37,41 @@ namespace osu.Game.Screens.Menu
         [Resolved]
         private AudioManager audio { get; set; }
 
+        internal LocalLazerMusic LocalMusic { get; set; }
+        private ITrackStore localStore;
+        private ISampleStore exitStore;
+        // The menu controller owns playback from the first frame. This temporary
+        // selection has no Realm entry, files or playable difficulty.
+        protected override WorkingBeatmap CreateLocalTheme(AudioManager manager, TextureStore textures)
+        {
+            if (LocalMusic == null)
+                return null;
+
+            localStore = manager.GetTrackStore(LocalMusic);
+            return new LocalTheme(manager, textures, localStore);
+        }
+
+        private sealed class LocalTheme : DummyWorkingBeatmap
+        {
+            private readonly ITrackStore store;
+
+            public LocalTheme(AudioManager manager, TextureStore textures, ITrackStore store)
+                : base(manager, textures)
+            {
+                this.store = store;
+                Metadata.Artist = "cYsmix";
+                Metadata.Title = "triangles";
+                BeatmapSetInfo.Protected = true;
+            }
+
+            // DummyWorkingBeatmap preloads a virtual track before the store is assigned.
+            protected override Track GetBeatmapTrack() => store?.Get("audio.mp3") ?? base.GetBeatmapTrack();
+
+            public override bool TryTransferTrack(WorkingBeatmap target) => false;
+        }
+
+        protected override bool UsesOsuAudio => false;
+
         private Sample welcome;
 
         private TrianglesIntroSequence intro;
@@ -45,7 +84,17 @@ namespace osu.Game.Screens.Menu
         [BackgroundDependencyLoader]
         private void load()
         {
-            if (MenuVoice.Value)
+            if (LocalMusic != null)
+            {
+                if (LocalMusic.ExitVoice != null)
+                {
+                    exitStore = audio.GetSampleStore(LocalMusic.ExitVoice);
+                    LocalExitVoice = exitStore.Get("seeya.mp3");
+                }
+
+                LocalMusic = null;
+            }
+            else if (MenuVoice.Value)
                 welcome = audio.Samples.Get(@"Intro/welcome");
         }
 
@@ -57,7 +106,7 @@ namespace osu.Game.Screens.Menu
             {
                 PrepareMenuLoad();
 
-                var decouplingClock = new DecouplingFramedClock(UsingThemedIntro ? Track : null);
+                var decouplingClock = new DecouplingFramedClock(localStore != null ? Track : null);
 
                 LoadComponentAsync(intro = new TrianglesIntroSequence(logo, () => FadeInBackground())
                 {
@@ -75,15 +124,15 @@ namespace osu.Game.Screens.Menu
                     if (DidLoadMenu)
                         return;
 
-                    if (!UsingThemedIntro)
+                    if (localStore != null)
+                        MusicController.CurrentTrack.Restart();
+                    else
                     {
                         // If the user has requested no theme, fallback to the same intro voice and delay as IntroCircles.
                         // The triangles intro voice and theme are combined which makes it impossible to use.
                         welcome?.Play();
                         Scheduler.AddDelayed(StartTrack, IntroCircles.TRACK_START_DELAY);
                     }
-                    else
-                        StartTrack();
 
                     // no-op for the case of themed intro, no harm in calling for both scenarios as a safety measure.
                     decouplingClock.Start();
@@ -97,6 +146,13 @@ namespace osu.Game.Screens.Menu
 
             // important as there is a clock attached to a track which will likely be disposed before returning to this screen.
             intro.Expire();
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            localStore?.Dispose();
+            exitStore?.Dispose();
+            base.Dispose(isDisposing);
         }
 
         private partial class TrianglesIntroSequence : CompositeDrawable
@@ -122,6 +178,9 @@ namespace osu.Game.Screens.Menu
 
             [Resolved]
             private OsuGameBase game { get; set; }
+
+            [Resolved]
+            private IAPIProvider api { get; set; }
 
             [BackgroundDependencyLoader]
             private void load()
@@ -195,17 +254,17 @@ namespace osu.Game.Screens.Menu
                 using (BeginAbsoluteSequence(0))
                 {
                     using (BeginDelayedSequence(text_1))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "wel");
+                        welcomeText.FadeIn().OnComplete(t => t.Text = "Wel");
 
                     using (BeginDelayedSequence(text_2))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "welcome");
+                        welcomeText.FadeIn().OnComplete(t => t.Text = "Welcome");
 
                     using (BeginDelayedSequence(text_3))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "welcome to");
+                        welcomeText.FadeIn().OnComplete(t => t.Text = "Welcome to");
 
                     using (BeginDelayedSequence(text_4))
                     {
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "welcome to TumThai");
+                        welcomeText.FadeIn().OnComplete(t => t.Text = SomtumEndpointConfiguration.IsSomtumServer(api.Endpoints.APIUrl) ? "Welcome to Somtum!" : "Welcome to TumThai!");
                         welcomeText.TransformTo(nameof(welcomeText.Spacing), new Vector2(50, 0), 5000);
                     }
 

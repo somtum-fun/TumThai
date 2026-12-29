@@ -14,6 +14,7 @@ using osu.Framework.Audio.Track;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Textures;
 using osu.Framework.Screens;
 using osu.Framework.Utils;
 using osu.Game.Audio;
@@ -59,12 +60,15 @@ namespace osu.Game.Screens.Menu
 
         private WorkingBeatmap initialBeatmap;
 
+        protected virtual WorkingBeatmap CreateLocalTheme(AudioManager manager, TextureStore textures) => null;
+
         protected ITrack Track { get; private set; }
 
         private const int exit_delay = 3000;
 
         private SkinnableSound skinnableSeeya;
         private ISample seeya;
+        protected ISample LocalExitVoice { get; set; }
 
         protected virtual string SeeyaSampleName => "Intro/seeya";
 
@@ -131,7 +135,7 @@ namespace osu.Game.Screens.Menu
         private BeatmapManager beatmaps { get; set; }
 
         [BackgroundDependencyLoader]
-        private void load(OsuConfigManager config, Framework.Game game, RealmAccess realm, IAPIProvider api)
+        private void load(OsuConfigManager config, Framework.Game game, RealmAccess realm, IAPIProvider api, TextureStore textures)
         {
             // prevent user from changing beatmap while the intro is still running.
             beatmap = Beatmap.BeginLease(false);
@@ -149,7 +153,8 @@ namespace osu.Game.Screens.Menu
             }
 
             // if the user has requested not to play theme music, we should attempt to find a random beatmap from their collection.
-            if ((!MenuMusic.Value && !ForceThemedIntro) || !UsesOsuAudio)
+            initialBeatmap = CreateLocalTheme(audio, textures);
+            if (initialBeatmap == null && ((!MenuMusic.Value && !ForceThemedIntro) || !UsesOsuAudio))
             {
                 realm.Run(r =>
                 {
@@ -280,9 +285,11 @@ namespace osu.Game.Screens.Menu
                 double fadeOutTime = exit_delay;
 
                 // we also handle the exit transition.
-                if (MenuVoice.Value && UsesSeeyaVoice)
+                if (MenuVoice.Value && (LocalExitVoice != null || UsesSeeyaVoice))
                 {
-                    if (skinnableSeeya != null)
+                    if (LocalExitVoice != null)
+                        LocalExitVoice.Play();
+                    else if (skinnableSeeya != null)
                     {
                         // resuming a screen (i.e. calling OnResume) happens before the screen itself becomes alive,
                         // therefore skinnable samples may not be updated yet with the recently selected skin.
