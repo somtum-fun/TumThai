@@ -56,6 +56,25 @@ namespace osu.Game.Tests.NonVisual.Filtering
         };
 
         [Test]
+        public void TestConvertedStarRange()
+        {
+            var beatmap = getExampleBeatmap();
+            var criteria = new FilterCriteria();
+            FilterQueryParser.ApplyQueries(criteria, "star<5 convertedStar>=10.5 convertedStar<=11");
+            Assert.That(criteria.SearchText.Trim(), Is.Empty);
+            var ratings = new Dictionary<Guid, double>();
+            criteria.ConvertedRatings = ratings;
+            Assert.That(BeatmapCarouselFilterMatching.CheckCriteriaMatch(beatmap, criteria), Is.False);
+            ratings[beatmap.ID] = 10.5;
+            Assert.That(BeatmapCarouselFilterMatching.CheckCriteriaMatch(beatmap, criteria), Is.True);
+            ratings[beatmap.ID] = 11.01;
+            Assert.That(BeatmapCarouselFilterMatching.CheckCriteriaMatch(beatmap, criteria), Is.False);
+            ratings[beatmap.ID] = 11;
+            criteria.UserStarDifficulty.Max = 10;
+            Assert.That(BeatmapCarouselFilterMatching.CheckCriteriaMatch(beatmap, criteria), Is.False);
+        }
+
+        [Test]
         public void TestCriteriaMatchingNoRuleset()
         {
             var exampleBeatmapInfo = getExampleBeatmap();

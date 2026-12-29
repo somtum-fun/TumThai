@@ -23,6 +23,15 @@ namespace osu.Game.Screens.Select
         public BeatmapSetInfo? SelectedBeatmapSet;
 
         public OptionalRange<double> StarDifficulty;
+        public OptionalRange<double> ConvertedStarDifficulty;
+
+        // One read-only snapshot for the entire match/sort/group pass.
+        internal IReadOnlyDictionary<Guid, double>? ConvertedRatings;
+        internal bool NeedsRatings => ConvertedStarDifficulty.HasFilter || UserStarDifficulty.HasFilter || Sort == SortMode.Difficulty || Group == GroupMode.Difficulty;
+
+        internal double Rating(BeatmapInfo map) => ConvertedRatings == null || map.Ruleset.Equals(Ruleset)
+            ? map.StarRating
+            : ConvertedRatings.GetValueOrDefault(map.ID, double.PositiveInfinity);
         public OptionalRange<float> ApproachRate;
         public OptionalRange<float> DrainRate;
         public OptionalRange<float> CircleSize;

@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Diagnostics;
@@ -29,8 +30,10 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Online.API;
+using osu.Game.Online.Multiplayer;
 using osu.Game.Performance;
 using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
 using Realms;
 
@@ -108,7 +111,7 @@ namespace osu.Game.Screens.Select
 
             Filters = new ICarouselFilter[]
             {
-                new BeatmapCarouselFilterMatching(() => Criteria!),
+                new BeatmapCarouselFilterMatching(() => Criteria!) { PrepareRatings = indexConversions },
                 new BeatmapCarouselFilterSorting(() => Criteria!),
                 grouping = new BeatmapCarouselFilterGrouping
                 {
@@ -803,11 +806,86 @@ namespace osu.Game.Screens.Select
 
         private ScheduledDelegate? loadingDebounce;
 
+        [Resolved(CanBeNull = true)]
+        private BeatmapDifficultyCache? ratingCache { get; set; }
+
+        private readonly ConcurrentDictionary<(string mode, Guid id, string hash), double> ratings = new ConcurrentDictionary<(string, Guid, string), double>();
+        private readonly CancellationTokenSource ratingLifetime = new CancellationTokenSource();
+
+        // Runs after debounce on the filter worker, never in the update or draw loop.
+        private void indexConversions(FilterCriteria criteria, IEnumerable<CarouselItem> items, CancellationToken filterToken)
+        {
+            if (criteria.Ruleset is not { } mode || !criteria.NeedsRatings || ratingCache == null
+                || (mode.OnlineID is >= 0 and < 10 && !criteria.ConvertedStarDifficulty.HasFilter))
+                return;
+
+            var snapshot = new Dictionary<Guid, double>();
+            var missing = new List<BeatmapInfo>();
+            foreach (var item in items)
+            {
+                filterToken.ThrowIfCancellationRequested();
+                var map = (BeatmapInfo)item.Model;
+                if (map.Hidden || mode.Equals(map.Ruleset) || !map.AllowGameplayWithRuleset(mode, criteria.AllowConvertedBeatmaps))
+                    continue;
+
+                if (ratings.TryGetValue((mode.ShortName, map.ID, map.MD5Hash), out double rating))
+                    snapshot[map.ID] = rating;
+                else if (BeatmapCarouselFilterMatching.CheckCriteriaMatch(map, criteria, skipRating: true))
+                    missing.Add(map);
+            }
+
+            criteria.ConvertedRatings = snapshot;
+            if (missing.Count == 0 || ratingLifetime.IsCancellationRequested)
+                return;
+
+            computeMissingAsync().FireAndForget();
+
+            async Task computeMissingAsync()
+            {
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(filterToken, ratingLifetime.Token);
+                var token = linked.Token;
+                var timer = Stopwatch.StartNew();
+                bool changed = false;
+                foreach (var map in missing)
+                {
+                    if (token.IsCancellationRequested)
+                        return;
+
+                    // Only one pending request, so visible panels can still use the scheduler.
+                    var difficulty = await ratingCache.GetDifficultyAsync(map, mode, Array.Empty<Mod>(), token).ConfigureAwait(false);
+                    ratings[(mode.ShortName, map.ID, map.MD5Hash)] = difficulty?.Stars ?? double.PositiveInfinity;
+                    changed |= difficulty != null;
+                    if (changed && timer.ElapsedMilliseconds > 3000)
+                        break;
+                }
+
+                if (changed && !token.IsCancellationRequested)
+                    Schedule(refreshWhenIdle);
+            }
+
+            void refreshWhenIdle()
+            {
+                if (filterToken.IsCancellationRequested || ratingLifetime.IsCancellationRequested || Criteria != criteria)
+                    return;
+                if (IsFiltering || Scroll.UserScrolling || AbsoluteScrolling)
+                    Scheduler.AddDelayed(refreshWhenIdle, 500);
+                else
+                    FilterAsync();
+            }
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            ratingLifetime.Cancel();
+            base.Dispose(isDisposing);
+        }
+
         public void Filter(FilterCriteria criteria, bool showLoadingImmediately = false)
         {
             bool resetDisplay = grouping.BeatmapSetsGroupedTogether != BeatmapCarouselFilterGrouping.ShouldGroupBeatmapsTogether(criteria);
 
             Criteria = criteria;
+
 
             loadingDebounce ??= Scheduler.AddDelayed(() =>
             {

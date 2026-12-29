@@ -874,6 +874,7 @@ namespace osu.Game.Graphics.Carousel
 
             CarouselItem? lastVisible = null;
             int count = carouselItems.Count;
+            visibleItems.Clear();
 
             // We are performing two important operations here:
             // - Update all Y positions. After a selection occurs, panels may have changed visibility state and therefore Y positions.
@@ -883,6 +884,8 @@ namespace osu.Game.Graphics.Carousel
             for (int i = 0; i < count; i++)
             {
                 var item = carouselItems[i];
+                if (item.IsVisible)
+                    visibleItems.Add(item);
                 updateItemYPosition(item, ref lastVisible, ref yPos);
             }
 
@@ -927,6 +930,9 @@ namespace osu.Game.Graphics.Carousel
 
         #region Display handling
 
+        // Collapsed groups may contain thousands of rows sharing a single Y position.
+        // Search only the visible subset on scroll and scrollbar jumps.
+        private readonly List<CarouselItem> visibleItems = new List<CarouselItem>();
         private DisplayRange? displayedRange;
 
         private readonly CarouselItem carouselBoundsItem = new CarouselItem(new object());
@@ -1063,16 +1069,16 @@ namespace osu.Game.Graphics.Carousel
         {
             Debug.Assert(carouselItems != null);
 
-            if (carouselItems.Count == 0)
+            if (visibleItems.Count == 0)
                 return DisplayRange.EMPTY;
 
             // Find index range of all items that should be on-screen
             carouselBoundsItem.CarouselYPosition = visibleUpperBound - DistanceOffscreenToPreload;
-            int firstIndex = carouselItems.BinarySearch(carouselBoundsItem);
+            int firstIndex = visibleItems.BinarySearch(carouselBoundsItem);
             if (firstIndex < 0) firstIndex = ~firstIndex;
 
             carouselBoundsItem.CarouselYPosition = visibleBottomBound + DistanceOffscreenToPreload;
-            int lastIndex = carouselItems.BinarySearch(carouselBoundsItem);
+            int lastIndex = visibleItems.BinarySearch(carouselBoundsItem);
             if (lastIndex < 0) lastIndex = ~lastIndex;
 
             firstIndex = Math.Max(0, firstIndex - 1);
@@ -1092,8 +1098,7 @@ namespace osu.Game.Graphics.Carousel
             {
                 for (int i = range.First; i <= range.Last; i++)
                 {
-                    if (carouselItems[i].IsVisible)
-                        toDisplay.Add(carouselItems[i]);
+                    toDisplay.Add(visibleItems[i]);
                 }
             }
 
@@ -1211,7 +1216,7 @@ namespace osu.Game.Graphics.Carousel
         /// <param name="Index">The index of the selection as of the last run of <see cref="Carousel{T}.refreshAfterSelection"/>. May be null if selection is not present as an item, or if <see cref="Carousel{T}.refreshAfterSelection"/> has not been run yet.</param>
         protected record Selection(object? Model = null, CarouselItem? CarouselItem = null, double? YPosition = null, int? Index = null);
 
-        private record DisplayRange(int First, int Last)
+        private readonly record struct DisplayRange(int First, int Last)
         {
             public static readonly DisplayRange EMPTY = new DisplayRange(-1, -1);
         }

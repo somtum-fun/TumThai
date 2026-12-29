@@ -16,6 +16,8 @@ namespace osu.Game.Screens.Select
     {
         private readonly Func<FilterCriteria> getCriteria;
 
+        internal Action<FilterCriteria, IEnumerable<CarouselItem>, CancellationToken>? PrepareRatings { get; init; }
+
         public int BeatmapItemsCount { get; private set; }
 
         public BeatmapCarouselFilterMatching(Func<FilterCriteria> getCriteria)
@@ -27,6 +29,7 @@ namespace osu.Game.Screens.Select
         {
             var criteria = getCriteria();
 
+            PrepareRatings?.Invoke(criteria, items, cancellationToken);
             return matchItems(items, criteria).ToList();
         }, cancellationToken).ConfigureAwait(false);
 
@@ -51,7 +54,7 @@ namespace osu.Game.Screens.Select
             BeatmapItemsCount = countMatching;
         }
 
-        public static bool CheckCriteriaMatch(BeatmapInfo beatmap, FilterCriteria criteria)
+        public static bool CheckCriteriaMatch(BeatmapInfo beatmap, FilterCriteria criteria, bool skipRating = false)
         {
             bool match = criteria.Ruleset == null || beatmap.AllowGameplayWithRuleset(criteria.Ruleset!, criteria.AllowConvertedBeatmaps);
 
@@ -140,7 +143,13 @@ namespace osu.Game.Screens.Select
                 }
             }
 
-            match &= !criteria.UserStarDifficulty.HasFilter || criteria.UserStarDifficulty.IsInRange(beatmap.StarRating);
+            if (!skipRating && (criteria.ConvertedStarDifficulty.HasFilter || criteria.UserStarDifficulty.HasFilter))
+            {
+                double rating = criteria.Rating(beatmap);
+                match &= double.IsFinite(rating)
+                         && (!criteria.ConvertedStarDifficulty.HasFilter || criteria.ConvertedStarDifficulty.IsInRange(rating.FloorToDecimalDigits(2)))
+                         && (!criteria.UserStarDifficulty.HasFilter || criteria.UserStarDifficulty.IsInRange(rating));
+            }
 
             if (!match) return false;
 

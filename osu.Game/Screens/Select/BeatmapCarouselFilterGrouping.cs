@@ -210,7 +210,7 @@ namespace osu.Game.Screens.Select
                     return getGroupsBy(b => defineGroupByBPM(FormatUtils.RoundBPM(b.BPM)), items);
 
                 case GroupMode.Difficulty:
-                    return getGroupsBy(b => defineGroupByStars(b.StarRating), items);
+                    return getGroupsBy(b => defineGroupByStars(criteria.Rating(b)), items);
 
                 case GroupMode.Length:
                     return getGroupsBy(b => defineGroupByLength(b.Length), items);
@@ -372,6 +372,9 @@ namespace osu.Game.Screens.Select
 
         private IEnumerable<GroupDefinition> defineGroupByStars(double stars)
         {
+            if (!double.IsFinite(stars))
+                return new GroupDefinition(16, "Pending or unavailable").Yield();
+
             // truncation is intentional - compare `FormatUtils.FormatStarRating()`
             int starInt = (int)stars;
             var starDifficulty = new StarDifficulty(starInt, 0);

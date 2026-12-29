@@ -31,6 +31,31 @@ namespace osu.Game.Screens.Select
             bool groupedSets = BeatmapCarouselFilterGrouping.ShouldGroupBeatmapsTogether(criteria);
 
             BeatmapItemsCount = items.Count();
+            var maxima = new Dictionary<Guid, double>();
+            if (groupedSets && criteria.Sort is SortMode.LastPlayed or SortMode.Length or SortMode.BPM)
+            {
+                foreach (var item in items)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var set = ((BeatmapInfo)item.Model).BeatmapSet!;
+                    if (maxima.ContainsKey(set.ID))
+                        continue;
+
+                    double max = double.NegativeInfinity;
+                    foreach (var beatmap in set.Beatmaps)
+                    {
+                        if (!beatmap.Hidden)
+                            max = Math.Max(max, criteria.Sort switch
+                            {
+                                SortMode.BPM => beatmap.BPM,
+                                SortMode.Length => beatmap.Length,
+                                _ => (beatmap.LastPlayed ?? DateTimeOffset.MinValue).ToUnixTimeSeconds()
+                            });
+                    }
+
+                    maxima.Add(set.ID, max);
+                }
+            }
 
             return items.Order(Comparer<CarouselItem>.Create((a, b) =>
             {
@@ -40,21 +65,21 @@ namespace osu.Game.Screens.Select
                 if (groupedSets)
                 {
                     if (ab.BeatmapSet!.Equals(bb.BeatmapSet))
-                        return compareDifficulty(ab, bb, criteria.Sort);
+                        return compareDifficulty(ab, bb, criteria);
 
                     // If we're grouping by sets, all fallback sorts need to be aggregates for the set.
-                    return compare(ab, bb, criteria.Sort, aggregate: true);
+                    return compare(ab, bb, criteria, maxima);
                 }
 
-                return compare(ab, bb, criteria.Sort, aggregate: false);
+                return compare(ab, bb, criteria, null);
             })).ToList();
         }, cancellationToken).ConfigureAwait(false);
 
-        private static int compare(BeatmapInfo a, BeatmapInfo b, SortMode sort, bool aggregate)
+        private static int compare(BeatmapInfo a, BeatmapInfo b, FilterCriteria criteria, Dictionary<Guid, double>? maxima)
         {
             int comparison;
 
-            switch (sort)
+            switch (criteria.Sort)
             {
                 case SortMode.Artist:
                     comparison = OrdinalSortByCaseStringComparer.DEFAULT.Compare(a.BeatmapSet!.Metadata.Artist, b.BeatmapSet!.Metadata.Artist);
@@ -75,7 +100,7 @@ namespace osu.Game.Screens.Select
                     break;
 
                 case SortMode.Difficulty:
-                    comparison = a.StarRating.CompareTo(b.StarRating);
+                    comparison = criteria.Rating(a).CompareTo(criteria.Rating(b));
                     break;
 
                 case SortMode.DateAdded:
@@ -91,22 +116,22 @@ namespace osu.Game.Screens.Select
                     break;
 
                 case SortMode.LastPlayed:
-                    if (aggregate)
-                        comparison = compareUsingAggregateMax(b, a, static b => (b.LastPlayed ?? DateTimeOffset.MinValue).ToUnixTimeSeconds());
+                    if (maxima != null)
+                        comparison = maxima[b.BeatmapSet!.ID].CompareTo(maxima[a.BeatmapSet!.ID]);
                     else
                         comparison = Nullable.Compare(b.LastPlayed, a.LastPlayed);
                     break;
 
                 case SortMode.BPM:
-                    if (aggregate)
-                        comparison = compareUsingAggregateMax(a, b, static b => b.BPM);
+                    if (maxima != null)
+                        comparison = maxima[a.BeatmapSet!.ID].CompareTo(maxima[b.BeatmapSet!.ID]);
                     else
                         comparison = a.BPM.CompareTo(b.BPM);
                     break;
 
                 case SortMode.Length:
-                    if (aggregate)
-                        comparison = compareUsingAggregateMax(a, b, static b => b.Length);
+                    if (maxima != null)
+                        comparison = maxima[a.BeatmapSet!.ID].CompareTo(maxima[b.BeatmapSet!.ID]);
                     else
                         comparison = a.Length.CompareTo(b.Length);
                     break;
@@ -131,29 +156,14 @@ namespace osu.Game.Screens.Select
             return comparison;
         }
 
-        private static int compareDifficulty(BeatmapInfo a, BeatmapInfo b, SortMode sort)
+        private static int compareDifficulty(BeatmapInfo a, BeatmapInfo b, FilterCriteria criteria)
         {
             int comparison = a.Ruleset.CompareTo(b.Ruleset);
 
             if (comparison == 0)
-                comparison = a.StarRating.CompareTo(b.StarRating);
+                comparison = criteria.Rating(a).CompareTo(criteria.Rating(b));
 
             return comparison;
-        }
-
-        private static int compareUsingAggregateMax(BeatmapInfo a, BeatmapInfo b, Func<BeatmapInfo, double> func)
-        {
-            var aMatchedBeatmaps = a.BeatmapSet!.Beatmaps.Where(bb => !bb.Hidden);
-            var bMatchedBeatmaps = b.BeatmapSet!.Beatmaps.Where(bb => !bb.Hidden);
-
-            bool aAny = aMatchedBeatmaps.Any();
-            bool bAny = bMatchedBeatmaps.Any();
-
-            if (!aAny && !bAny) return 0;
-            if (!aAny) return -1;
-            if (!bAny) return 1;
-
-            return aMatchedBeatmaps.Max(func).CompareTo(bMatchedBeatmaps.Max(func));
         }
     }
 }

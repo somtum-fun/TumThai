@@ -46,6 +46,10 @@ namespace osu.Game.Screens.Select
         {
             switch (key)
             {
+                case "convertedstar":
+                case "convertedstars":
+                    return TryUpdateCriteriaRange(ref criteria.ConvertedStarDifficulty, op, value, 0);
+
                 case "star":
                 case "stars":
                 case "sr":
