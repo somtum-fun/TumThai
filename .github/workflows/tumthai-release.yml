@@ -120,7 +120,7 @@ jobs:
             -p:Version="$VERSION" -p:FileVersion="$BASE" -p:AssemblyVersion="$BASE" \
             -p:SomtumServer= -p:TumThaiExtension="$RUNNER_TEMP/m/TumThai.Extension.dll" \
             -p:ContinuousIntegrationBuild=true -p:NuGetAudit=false \
-            -p:PublishReadyToRunStripILBodies=false -p:EnableAssemblyILStripping=false \
+            -p:EnableAssemblyILStripping=false \
             -p:EnableCodeSigning=false -p:CodesignKey=
       - name: Verify and package
         shell: bash

@@ -63,16 +63,17 @@ index 0000000000000000000000000000000000000000..2def4b4bb396c4f6896cd48e65a62501
 +    }
 +}
 diff --git a/osu.iOS/osu.iOS.csproj b/osu.iOS/osu.iOS.csproj
-index 95a48c787d9943a85155407bcd170d3693b5c644..54ef6c87efe1f2907f69e801bd4658fbc94c3dcd 100644
+index 95a48c787d9943a85155407bcd170d3693b5c644..42373040e31280b6bf64371c9219ba4d3b6cb458 100644
 --- a/osu.iOS/osu.iOS.csproj
 +++ b/osu.iOS/osu.iOS.csproj
-@@ -27,6 +27,23 @@
+@@ -27,6 +27,24 @@
      <BundleResource Include="AppIcon60x60@2x.png" />
      <BundleResource Include="AppIcon76x76@2x~ipad.png" />
    </ItemGroup>
 +  <!-- TumThai: an optional extension assembly (see osu.Game.csproj) is loaded by name and may resolve BCL types dynamically,
 +       so the trimmer must keep both the extension and the BCL assemblies it reflects into. -->
 +  <ItemGroup Condition="'$(TumThaiExtension)' != ''">
++    <PublishReadyToRunExclude Include="TumThai.Extension.dll" />
 +    <TrimmerRootAssembly Include="TumThai.Extension" RootMode="all" />
 +    <TrimmerRootAssembly Include="System.Diagnostics.Process" RootMode="all" />
 +    <TrimmerRootAssembly Include="System.Reflection.Metadata" RootMode="all" />
