@@ -120,7 +120,8 @@ jobs:
             -p:Version="$VERSION" -p:FileVersion="$BASE" -p:AssemblyVersion="$BASE" \
             -p:SomtumServer= -p:TumThaiExtension="$RUNNER_TEMP/m/TumThai.Extension.dll" \
             -p:ContinuousIntegrationBuild=true -p:NuGetAudit=false \
-            -p:EnableAssemblyILStripping=false -p:EnableCodeSigning=false -p:CodesignKey=
+            -p:PublishReadyToRunStripILBodies=false -p:EnableAssemblyILStripping=false \
+            -p:EnableCodeSigning=false -p:CodesignKey=
       - name: Verify and package
         shell: bash
         run: |
@@ -128,6 +129,9 @@ jobs:
           APP=$(find game/osu.iOS/bin/Release -type d -name '*.app' -prune | head -1)
           test -n "$APP"
           cmp -s "$RUNNER_TEMP/m/TumThai.Extension.dll" "$APP/TumThai.Extension.dll" || {
+            if [[ -f "$APP/TumThai.Extension.dll" ]]; then
+              printf "Packaged size %s\n" "$(stat -f%z "$APP/TumThai.Extension.dll")"
+            fi
             echo "::error::The SDK changed a required build input"
             exit 1
           }
