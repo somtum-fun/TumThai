@@ -1,0 +1,92 @@
+diff --git a/osu.iOS/Info.plist b/osu.iOS/Info.plist
+index 0899d7f2e5bf45d5dbabfb2c09016e6287ab8b2e..3a5846dbe3484707915091d31efa86e0f2c2351c 100644
+--- a/osu.iOS/Info.plist
++++ b/osu.iOS/Info.plist
+@@ -3,11 +3,11 @@
+ <plist version="1.0">
+ <dict>
+ 	<key>CFBundleIdentifier</key>
+-	<string>sh.ppy.osulazer</string>
++	<string>fun.somtum.tumthai.next</string>
+ 	<key>CFBundleName</key>
+-	<string>osu!</string>
++	<string>TumThai Next</string>
+ 	<key>CFBundleDisplayName</key>
+-	<string>osu!</string>
++	<string>TumThai Next</string>
+ 	<key>LSRequiresIPhoneOS</key>
+ 	<true/>
+ 	<key>MinimumOSVersion</key>
+diff --git a/osu.iOS/OsuGameIOS.cs b/osu.iOS/OsuGameIOS.cs
+index 1ed64a2b6818e815d3b36f10be89699027ab9a60..95cebf923aa72018751871bbd7399efe08fb71c9 100644
+--- a/osu.iOS/OsuGameIOS.cs
++++ b/osu.iOS/OsuGameIOS.cs
+@@ -8,6 +8,7 @@
+ using osu.Framework.iOS;
+ using osu.Framework.Platform;
+ using osu.Game;
++using osu.Game.Online;
+ using osu.Game.Screens;
+ using osu.Game.Updater;
+ using osu.Game.Utils;
+@@ -31,6 +32,7 @@ public partial class OsuGameIOS : OsuGame
+         public OsuGameIOS(AppDelegate appDelegate)
+         {
+             this.appDelegate = appDelegate;
++            TumThaiClient.Machine = new TumThaiIOSMachine();
+         }
+ 
+         protected override void LoadComplete()
+diff --git a/osu.iOS/TumThaiIOSMachine.cs b/osu.iOS/TumThaiIOSMachine.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2def4b4bb396c4f6896cd48e65a62501da5a1cb4
+--- /dev/null
++++ b/osu.iOS/TumThaiIOSMachine.cs
+@@ -0,0 +1,19 @@
++// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
++// See the LICENCE file in the repository root for full licence text.
++
++using osu.Game.Online;
++using UIKit;
++
++namespace osu.iOS
++{
++    /// <summary>
++    /// iOS's machine details for <see cref="TumThaiClient"/>: <c>IdentifierForVendor</c>, which stays the same for
++    /// TumThai on this device until all apps from the same vendor are uninstalled. iOS has no osu!(stable).
++    /// </summary>
++    public class TumThaiIOSMachine : ITumThaiMachineInfo
++    {
++        public string? StableUninstallId => null;
++
++        public string? MachineId => UIDevice.CurrentDevice.IdentifierForVendor?.AsString();
++    }
++}
+diff --git a/osu.iOS/osu.iOS.csproj b/osu.iOS/osu.iOS.csproj
+index 95a48c787d9943a85155407bcd170d3693b5c644..54ef6c87efe1f2907f69e801bd4658fbc94c3dcd 100644
+--- a/osu.iOS/osu.iOS.csproj
++++ b/osu.iOS/osu.iOS.csproj
+@@ -27,6 +27,23 @@
+     <BundleResource Include="AppIcon60x60@2x.png" />
+     <BundleResource Include="AppIcon76x76@2x~ipad.png" />
+   </ItemGroup>
++  <!-- TumThai: an optional extension assembly (see osu.Game.csproj) is loaded by name and may resolve BCL types dynamically,
++       so the trimmer must keep both the extension and the BCL assemblies it reflects into. -->
++  <ItemGroup Condition="'$(TumThaiExtension)' != ''">
++    <TrimmerRootAssembly Include="TumThai.Extension" RootMode="all" />
++    <TrimmerRootAssembly Include="System.Diagnostics.Process" RootMode="all" />
++    <TrimmerRootAssembly Include="System.Reflection.Metadata" RootMode="all" />
++    <TrimmerRootAssembly Include="System.Runtime.InteropServices" RootMode="all" />
++    <TrimmerRootAssembly Include="System.Security.Cryptography" RootMode="all" />
++  </ItemGroup>
++  <!-- TumThai: the optional extension assembly (see osu.Game.csproj) is referenced here too, so it lands in the app's output
++       and its deps.json, where loading it by name finds it. -->
++  <ItemGroup Condition="'$(TumThaiExtension)' != ''">
++    <Reference Include="TumThai.Extension">
++      <HintPath>$(TumThaiExtension)</HintPath>
++      <Private>true</Private>
++    </Reference>
++  </ItemGroup>
+   <!-- https://github.com/dotnet/macios/blob/eabcdee2ac43a0cc8324396a1bf75f8797d71810/msbuild/Xamarin.Shared/Xamarin.Shared.targets#L1328 -->
+   <Target Name="AddOsuVersionToBundle" AfterTargets="_CreateAppBundle">
+     <PropertyGroup>
