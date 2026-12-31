@@ -20,7 +20,7 @@ namespace osu.Game.Overlays
     {
         private const float offset = 100;
 
-        protected FillFlowContainer Content { get; private set; }
+        protected FillFlowContainer Content { get; set; }
 
         protected const float CONTENT_FONT_SIZE = 16;
 
@@ -31,8 +31,13 @@ namespace osu.Game.Overlays
         [Resolved]
         protected OverlayColourProvider OverlayColourProvider { get; private set; }
 
+        [Resolved(canBeNull: true)]
+        private FirstRunSetupOverlay setup { get; set; }
+
         [BackgroundDependencyLoader]
-        private void load()
+        private void load() => CreateLayout();
+
+        protected virtual void CreateLayout()
         {
             const float spacing = 20;
 
@@ -46,13 +51,13 @@ namespace osu.Game.Overlays
                     {
                         RelativeSizeAxes = Axes.X,
                         AutoSizeAxes = Axes.Y,
-                        Padding = new MarginPadding { Horizontal = CONTENT_PADDING },
+                        Padding = new MarginPadding { Horizontal = CONTENT_PADDING, Vertical = setup == null ? 0 : CONTENT_PADDING },
                         Children = new Drawable[]
                         {
                             new OsuSpriteText
                             {
                                 Text = this.GetLocalisableDescription(),
-                                Font = OsuFont.TorusAlternate.With(size: HEADER_FONT_SIZE),
+                                Font = setup == null ? OsuFont.TorusAlternate.With(size: HEADER_FONT_SIZE) : OsuFont.GetFont(size: 30, weight: FontWeight.Bold),
                                 Colour = OverlayColourProvider.Light1,
                             },
                             Content = new FillFlowContainer

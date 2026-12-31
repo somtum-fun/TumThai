@@ -12,16 +12,20 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
+using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Lines;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Configuration;
 using osu.Game.Database;
-using osu.Game.Localisation;
 using osu.Game.Overlays;
 using osu.Game.Overlays.FirstRunSetup;
 using osu.Game.Overlays.Notifications;
+using osu.Game.Overlays.Settings.Sections.Maintenance;
+using osu.Game.Rulesets;
 using osu.Game.Screens;
 using osu.Game.Screens.Footer;
 using osu.Game.Tests.Beatmaps;
@@ -42,6 +46,9 @@ namespace osu.Game.Tests.Visual.UserInterface
         private Notification lastNotification;
 
         protected OsuConfigManager LocalConfig;
+
+        [Resolved]
+        private RulesetStore rulesets { get; set; }
 
         [BackgroundDependencyLoader]
         private void load()
@@ -86,11 +93,8 @@ namespace osu.Game.Tests.Visual.UserInterface
         {
             AddStep("set first run", () => LocalConfig.SetValue(OsuSetting.ShowFirstRunSetup, true));
 
-            AddUntilStep("step through", () =>
-            {
-                if (overlay.CurrentScreen?.IsLoaded != false) overlay.NextButton.AsNonNull().TriggerClick();
-                return overlay.State.Value == Visibility.Hidden;
-            });
+            advanceToPersonalise();
+            finishSetup();
 
             AddAssert("first run false", () => !LocalConfig.Get<bool>(OsuSetting.ShowFirstRunSetup));
 
@@ -106,19 +110,8 @@ namespace osu.Game.Tests.Visual.UserInterface
         [TestCase(true)]
         public void TestOverlayRunsToFinish(bool keyboard)
         {
-            AddUntilStep("step through", () =>
-            {
-                if (overlay.CurrentScreen?.IsLoaded != false)
-                {
-                    if (keyboard)
-                        InputManager.Key(Key.Enter);
-                    else
-                        overlay.NextButton.AsNonNull().TriggerClick();
-                }
-
-                return overlay.State.Value == Visibility.Hidden;
-            });
-
+            advanceToPersonalise(keyboard);
+            finishSetup(keyboard);
             AddUntilStep("wait for screens removed", () => !overlay.ChildrenOfType<Screen>().Any());
 
             AddStep("no notifications", () => notificationOverlay.VerifyNoOtherCalls());
@@ -132,40 +125,128 @@ namespace osu.Game.Tests.Visual.UserInterface
         [TestCase(true)]
         public void TestBackButton(bool keyboard)
         {
-            AddUntilStep("step to last", () =>
+            advanceToPersonalise();
+
+            back(keyboard);
+            waitForScreen<ScreenBeatmaps>();
+            back(keyboard);
+            waitForScreen<ScreenWelcome>();
+            back(keyboard);
+            AddAssert("overlay dismissed", () => overlay.State.Value == Visibility.Hidden);
+        }
+
+        [Test]
+        public void TestFirstRunIntroductionAndArtwork()
+        {
+            waitForScreen<ScreenWelcome>();
+            AddUntilStep("first-time setup and client explained", () =>
             {
-                var nextButton = overlay.NextButton.AsNonNull();
-
-                if (overlay.CurrentScreen?.IsLoaded != false)
-                    nextButton.TriggerClick();
-
-                return nextButton.Text == CommonStrings.Finish;
+                var labels = overlay.CurrentScreen.ChildrenOfType<IHasText>().Select(t => t.Text.ToString()).ToList();
+                return labels.Any(t => t.Contains("FIRST-TIME SETUP", StringComparison.Ordinal))
+                       && labels.Any(t => t.Contains("TumThai!Next", StringComparison.Ordinal))
+                       && labels.Any(t => t.Contains("osu!lazer", StringComparison.Ordinal));
             });
-
-            AddUntilStep("step back to start", () =>
+            AddAssert("first hit circle", () => artwork().ChildrenOfType<SmoothPath>().Any(p => p.Name == "Hit circle 1" && p.DrawHeight > 0));
+            AddAssert("pink circle", () => artwork().ChildrenOfType<Box>().Any(b => b.Name == "Hit circle fill" && b.Colour == SetupPalette.Pink));
+            AddAssert("approach ring", () => artwork().ChildrenOfType<CircularContainer>().Any(c => c.Name == "Approach ring" && c.BorderThickness > 0));
+            checkGreetingHidden();
+            next();
+            waitForScreen<ScreenBeatmaps>();
+            AddAssert("slider strokes centred on track", () =>
             {
-                if (overlay.CurrentScreen?.IsLoaded != false && !(overlay.CurrentScreen is ScreenWelcome))
-                {
-                    if (keyboard)
-                        InputManager.Key(Key.Escape);
-                    else
-                        ScreenFooter.BackButton.TriggerClick();
-                }
-
-                return overlay.CurrentScreen is ScreenWelcome;
+                var strokes = artwork().ChildrenOfType<SmoothPath>().Where(p => p.Name == "Slider track").ToList();
+                return strokes.Count == 2 && strokes.All(p =>
+                    (p.PositionInBoundingBox(p.Vertices[p.Vertices.Count / 2]) - p.DrawSize / 2).Length < 0.01f);
             });
+            AddAssert("slider ball", () => artwork().ChildrenOfType<CircularContainer>().Any(c => c.Name == "Slider ball" && c.BorderThickness > 0));
+            checkGreetingHidden();
+            next();
+            waitForScreen<ScreenPersonalise>();
+            AddAssert("mixer loaded", () => artwork().ChildrenOfType<Sprite>().Any(s => s.Texture?.Width > 1));
+            checkGreetingHidden();
+            finishSetup();
 
-            AddAssert("overlay not dismissed", () => overlay.State.Value == Visibility.Visible);
+            SetupArtwork artwork() => overlay.CurrentScreen.ChildrenOfType<SetupArtwork>().Single();
 
-            if (keyboard)
+            void checkGreetingHidden()
             {
-                AddStep("exit via keyboard", () => InputManager.Key(Key.Escape));
-                AddAssert("overlay dismissed", () => overlay.State.Value == Visibility.Hidden);
+                AddAssert("no greeting during setup", () => overlay.ChildrenOfType<IHasText>().All(t => t.Text.ToString() != "Enjoy Somtum!"));
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestBackFromGreeting(bool quick)
+        {
+            if (quick)
+            {
+                waitForScreen<ScreenWelcome>();
+                AddStep("select quick setup", () => ((ScreenWelcome)overlay.CurrentScreen).QuickChoice.TriggerClick());
+                next();
+                waitForScreen<ScreenBeatmaps>();
             }
             else
+                advanceToPersonalise();
+
+            next();
+            waitForScreen<ScreenComplete>();
+            back();
+            if (quick)
+                waitForScreen<ScreenBeatmaps>();
+            else
+                waitForScreen<ScreenPersonalise>();
+
+            finishSetup();
+        }
+
+        [Test]
+        public void TestQuickSetup()
+        {
+            waitForScreen<ScreenWelcome>();
+            AddStep("seen nothing", () => LocalConfig.SetValue(OsuSetting.SetupVersionSeen, 0));
+            AddStep("select quick setup", () => ((ScreenWelcome)overlay.CurrentScreen).QuickChoice.TriggerClick());
+            next();
+            waitForScreen<ScreenBeatmaps>();
+            finishSetup();
+            AddAssert("first run false", () => !LocalConfig.Get<bool>(OsuSetting.ShowFirstRunSetup));
+            AddAssert("setup version seen", () => LocalConfig.Get<int>(OsuSetting.SetupVersionSeen), () => Is.EqualTo(FirstRunSetupOverlay.SETUP_VERSION));
+            AddStep("no notifications", () => notificationOverlay.VerifyNoOtherCalls());
+
+            AddUntilStep("wait for screens removed", () => !overlay.ChildrenOfType<Screen>().Any());
+            AddStep("open full setup", () => overlay.Show());
+            advanceToPersonalise();
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestOptionalDetailsReturnToMainPage(bool useBack)
+        {
+            waitForScreen<ScreenWelcome>();
+            openAndReturn<ScreenUIScale>();
+            next();
+            waitForScreen<ScreenBeatmaps>();
+            next();
+            waitForScreen<ScreenPersonalise>();
+            openAndReturn<ScreenTheme>();
+            finishSetup();
+
+            void openAndReturn<T>() where T : WizardScreen, new()
             {
-                AddStep("press back button", () => ScreenFooter.BackButton.TriggerClick());
-                AddAssert("overlay dismissed", () => overlay.State.Value == Visibility.Hidden);
+                WizardScreen original = null;
+                AddStep($"open {typeof(T).Name}", () =>
+                {
+                    original = overlay.CurrentScreen;
+                    overlay.OpenDetail<T>();
+                });
+                waitForScreen<T>();
+
+                if (useBack)
+                    back();
+                else
+                    next();
+
+                AddUntilStep("original page resumed", () => overlay.CurrentScreen == original && overlay.State.Value == Visibility.Visible);
+                AddAssert("setup still in progress", () => !overlay.Completed && LocalConfig.Get<bool>(OsuSetting.ShowFirstRunSetup));
             }
         }
 
@@ -193,12 +274,8 @@ namespace osu.Game.Tests.Visual.UserInterface
         public void TestFinishingMarksSetupVersionSeen()
         {
             AddStep("seen nothing", () => LocalConfig.SetValue(OsuSetting.SetupVersionSeen, 0));
-            AddUntilStep("step through", () =>
-            {
-                if (overlay.CurrentScreen?.IsLoaded != false)
-                    overlay.NextButton.AsNonNull().TriggerClick();
-                return overlay.State.Value == Visibility.Hidden;
-            });
+            advanceToPersonalise();
+            finishSetup();
             AddAssert("setup version seen", () => LocalConfig.Get<int>(OsuSetting.SetupVersionSeen), () => Is.EqualTo(FirstRunSetupOverlay.SETUP_VERSION));
             AddStep("no notifications", () => notificationOverlay.VerifyNoOtherCalls());
         }
@@ -232,9 +309,13 @@ namespace osu.Game.Tests.Visual.UserInterface
             AddUntilStep("opens at the first new step", () => overlay.CurrentScreen is ScreenTheme or ScreenDroid);
             AddUntilStep("step through the new steps", () =>
             {
-                if (overlay.State.Value == Visibility.Visible && overlay.CurrentScreen?.IsLoaded != false)
+                if (overlay.State.Value == Visibility.Visible && overlay.CurrentScreen?.IsLoaded == true)
                 {
-                    Assert.That(overlay.CurrentScreen, Is.Null.Or.InstanceOf<ScreenTheme>().Or.InstanceOf<ScreenResultsStyle>().Or.InstanceOf<ScreenPerformance>().Or.InstanceOf<ScreenDroid>());
+                    Assert.That(overlay.CurrentScreen, Is.InstanceOf<ScreenTheme>()
+                                                       .Or.InstanceOf<ScreenResultsStyle>()
+                                                       .Or.InstanceOf<ScreenPerformance>()
+                                                       .Or.InstanceOf<ScreenDroid>()
+                                                       .Or.InstanceOf<ScreenLazerShare>());
                     overlay.NextButton.AsNonNull().TriggerClick();
                 }
 
@@ -255,9 +336,9 @@ namespace osu.Game.Tests.Visual.UserInterface
         [Test]
         public void TestResumeViaNotification()
         {
-            AddStep("step to next", () => overlay.NextButton.AsNonNull().TriggerClick());
-
-            AddAssert("is at known screen", () => overlay.CurrentScreen is ScreenUIScale);
+            waitForScreen<ScreenWelcome>();
+            next();
+            waitForScreen<ScreenBeatmaps>();
 
             AddStep("hide", () => overlay.Hide());
             AddAssert("overlay hidden", () => overlay.State.Value == Visibility.Hidden);
@@ -267,33 +348,51 @@ namespace osu.Game.Tests.Visual.UserInterface
             AddStep("run notification action", () => lastNotification.Activated?.Invoke());
 
             AddAssert("overlay shown", () => overlay.State.Value == Visibility.Visible);
-            AddAssert("is resumed", () => overlay.CurrentScreen is ScreenUIScale);
+            AddAssert("is resumed", () => overlay.CurrentScreen is ScreenBeatmaps);
         }
 
         [Test]
         public void TestSetupWizardUsesTumThaiBranding()
         {
-            Type[] expectedScreens =
-            {
-                typeof(ScreenWelcome),
-                typeof(ScreenUIScale),
-                typeof(ScreenTheme),
-                typeof(ScreenResultsStyle),
-                typeof(ScreenPerformance),
-                typeof(ScreenBeatmaps),
-                typeof(ScreenBehaviour),
-            };
-
             // Names of other clients, modes and themes are fine (TumThai's theme and results choices name them).
             string[] allowedNames = { "osu!(stable)", "osu!stable", "osu!lazer", "osu!droid", "osu!taiko", "osu!catch", "osu!mania" };
 
-            for (int i = 0; i < expectedScreens.Length; i++)
+            bool isModeOrImportLabel(IHasText label)
             {
-                Type expected = expectedScreens[i];
-                AddUntilStep($"wait for {expected.Name}", () => overlay.CurrentScreen?.GetType() == expected && overlay.CurrentScreen.IsLoaded);
-                AddAssert($"{expected.Name} has no osu! or lazer text", () =>
+                if (label is not Drawable drawable)
+                    return false;
+
+                string text = label.Text.ToString();
+
+                // Text flow splits "lazer-based" inside the description of other clients in the import picker.
+                if (text == "lazer-" && drawable.FindClosestParent<LazerShareSettings>() != null)
+                    return true;
+
+                // The scale preview stays attached during transitions and displays installed custom mode names.
+                return drawable.FindClosestParent<ScreenUIScale>() != null && rulesets.AvailableRulesets.Any(mode => mode.Name == text);
+            }
+
+            checkBranding<ScreenWelcome>();
+            checkBranding<ScreenUIScale>(detail: true);
+            next();
+            checkBranding<ScreenBeatmaps>();
+            next();
+            checkBranding<ScreenPersonalise>();
+            checkBranding<ScreenTheme>(detail: true);
+            checkBranding<ScreenResultsStyle>(detail: true);
+            checkBranding<ScreenPerformance>(detail: true);
+            checkBranding<ScreenBehaviour>(detail: true);
+
+            void checkBranding<T>(bool detail = false) where T : WizardScreen, new()
+            {
+                if (detail)
+                    AddStep($"open {typeof(T).Name}", () => overlay.OpenDetail<T>());
+
+                waitForScreen<T>();
+                AddAssert($"{typeof(T).Name} has no osu! or lazer text", () =>
                 {
                     return overlay.ChildrenOfType<IHasText>()
+                                  .Where(t => !isModeOrImportLabel(t))
                                   .Select(t => t.Text.ToString())
                                   // "osu!" as a word on its own: the osu! ruleset's name (the mode menu in the scaled preview) and the classic
                                   // game the osu!stable theme is described by. Text flows hand these out one word at a time.
@@ -304,8 +403,8 @@ namespace osu.Game.Tests.Visual.UserInterface
                                   .ToList();
                 }, () => Is.Empty);
 
-                if (i < expectedScreens.Length - 1)
-                    AddStep("advance wizard", () => overlay.NextButton.AsNonNull().TriggerClick());
+                if (detail)
+                    next();
             }
 
             ScreenImportFromStable importScreen = null;
@@ -313,7 +412,7 @@ namespace osu.Game.Tests.Visual.UserInterface
             {
                 Add(new DependencyProvidingContainer
                 {
-                    RelativeSizeAxes = osu.Framework.Graphics.Axes.Both,
+                    RelativeSizeAxes = Axes.Both,
                     CachedDependencies = new (Type, object)[]
                     {
                         (typeof(OverlayColourProvider), new OverlayColourProvider(OverlayColourScheme.Purple)),
@@ -323,14 +422,59 @@ namespace osu.Game.Tests.Visual.UserInterface
                 });
             });
             AddUntilStep("wait for ScreenImportFromStable", () => importScreen?.IsLoaded == true);
-            AddAssert("ScreenImportFromStable has no osu! or lazer text", () =>
+            AddAssert("ScreenImportFromStable names only the source client", () =>
             {
                 return importScreen.ChildrenOfType<IHasText>()
-                                   .Select(t => t.Text.ToString())
+                                   .Select(t => t.Text.ToString().Replace("osu!(stable)", string.Empty, StringComparison.OrdinalIgnoreCase))
                                    .Where(s => s.Contains("osu!", StringComparison.OrdinalIgnoreCase)
                                                || s.Contains("lazer", StringComparison.OrdinalIgnoreCase))
                                    .ToList();
             }, () => Is.Empty);
+        }
+
+        private void waitForScreen<T>() where T : WizardScreen
+        {
+            AddUntilStep($"wait for {typeof(T).Name}", () => overlay.State.Value == Visibility.Visible
+                                                            && overlay.CurrentScreen is T { IsLoaded: true }
+                                                            && overlay.NextButton?.IsLoaded == true);
+        }
+
+        private void next(bool keyboard = false)
+        {
+            if (keyboard)
+                AddStep("press enter", () => InputManager.Key(Key.Enter));
+            else
+                AddStep("press next", () => overlay.NextButton.AsNonNull().TriggerClick());
+        }
+
+        private void back(bool keyboard = false)
+        {
+            if (keyboard)
+                AddStep("press escape", () => InputManager.Key(Key.Escape));
+            else
+                AddStep("press back", () => ScreenFooter.BackButton.TriggerClick());
+        }
+
+        private void advanceToPersonalise(bool keyboard = false)
+        {
+            waitForScreen<ScreenWelcome>();
+            next(keyboard);
+            waitForScreen<ScreenBeatmaps>();
+            next(keyboard);
+            waitForScreen<ScreenPersonalise>();
+        }
+
+        private void finishSetup(bool keyboard = false)
+        {
+            AddAssert("settings lead to the greeting", () => overlay.NextButton.AsNonNull().Text.ToString(), () => Is.EqualTo("Continue"));
+            next(keyboard);
+            waitForScreen<ScreenComplete>();
+            AddAssert("Somtum logo loaded", () => ((ScreenComplete)overlay.CurrentScreen).LogoSprite.Texture?.Width > 1);
+            AddAssert("no record on greeting", () => !overlay.CurrentScreen.ChildrenOfType<SetupArtwork>().Any());
+            AddAssert("Done finishes setup", () => overlay.NextButton.AsNonNull().Text.ToString(), () => Is.EqualTo("Done"));
+            AddAssert("setup still in progress", () => !overlay.Completed && LocalConfig.Get<bool>(OsuSetting.ShowFirstRunSetup));
+            next(keyboard);
+            AddUntilStep("setup complete", () => overlay.Completed && overlay.State.Value == Visibility.Hidden);
         }
 
         private void createScreen()

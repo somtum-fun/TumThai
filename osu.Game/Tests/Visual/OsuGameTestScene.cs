@@ -117,6 +117,21 @@ namespace osu.Game.Tests.Visual
                                                       && previousScreen.GetChildScreen() == screen);
         }
 
+        /// <summary>Let the real Next startup notice finish before testing menu actions.</summary>
+        protected void AcknowledgeNextWarning()
+        {
+            AddUntilStep("Acknowledge Next warning", () =>
+            {
+                if (Game.Dependencies.Get<IDialogOverlay>().CurrentDialog is not MainMenu.NextWarningDialog warning
+                    || !warning.IsLoaded || warning.State.Value != Visibility.Visible)
+                    return false;
+
+                warning.PerformOkAction();
+                return true;
+            });
+            AddUntilStep("Wait for warning to close", () => Game.Dependencies.Get<IDialogOverlay>().CurrentDialog == null);
+        }
+
         protected void ConfirmAtMainMenu() => AddUntilStep("Wait for main menu", () => Game.ScreenStack.CurrentScreen is MainMenu menu && menu.IsLoaded);
 
         /// <summary>

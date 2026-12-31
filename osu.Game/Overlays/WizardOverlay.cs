@@ -26,6 +26,13 @@ namespace osu.Game.Overlays
     public partial class WizardOverlay : ShearedOverlayContainer
     {
         private ScreenStack? stack;
+        private bool inDetail;
+
+        protected virtual Dimension PanelWidth => new Dimension(minSize: 640, maxSize: 800);
+        protected virtual float PanelPadding => 20;
+        protected virtual IReadOnlyList<Type> Steps => steps;
+        protected virtual LocalisableString? NextLabel => null;
+        protected virtual LocalisableString DetailLabel => CommonStrings.Back;
 
         public ShearedButton? NextButton => DisplayedFooterContent?.NextButton;
 
@@ -71,7 +78,7 @@ namespace osu.Game.Overlays
                         ColumnDimensions = new[]
                         {
                             new Dimension(),
-                            new Dimension(minSize: 640, maxSize: 800),
+                            PanelWidth,
                             new Dimension(),
                         },
                         Content = new[]
@@ -95,7 +102,7 @@ namespace osu.Game.Overlays
                                         new Container
                                         {
                                             RelativeSizeAxes = Axes.Both,
-                                            Padding = new MarginPadding { Vertical = 20 },
+                                            Padding = new MarginPadding { Vertical = PanelPadding },
                                             Child = screenContent = new Container { RelativeSizeAxes = Axes.Both, },
                                         },
                                     },
@@ -120,21 +127,26 @@ namespace osu.Game.Overlays
                 ShowNextStep = ShowNextStep,
             };
 
-            footerContent.OnLoadComplete += _ => updateButtons();
+            footerContent.OnLoadComplete += _ => UpdateButtons();
             return footerContent;
         }
 
         public override bool OnBackButton()
         {
-            if (CurrentStepIndex == 0)
+            if (!inDetail && CurrentStepIndex == 0)
                 return false;
 
             Debug.Assert(stack != null);
 
-            stack.CurrentScreen.Exit();
-            CurrentStepIndex--;
+            loadingShowDelegate?.Cancel();
+            loading.Hide();
+            stack.Exit();
+            if (inDetail)
+                inDetail = false;
+            else
+                CurrentStepIndex--;
 
-            updateButtons();
+            UpdateButtons();
             return true;
         }
 
@@ -210,6 +222,7 @@ namespace osu.Game.Overlays
         private void showFirstStep()
         {
             Debug.Assert(CurrentStepIndex == null);
+            Completed = false;
 
             screenContent.Child = stack = new ScreenStack
             {
@@ -220,25 +233,49 @@ namespace osu.Game.Overlays
             ShowNextStep();
         }
 
+        // A detail page sits on the same stack without advancing the parent wizard.
+        protected void ShowDetail(WizardScreen screen)
+        {
+            if (CurrentStepIndex == null || inDetail || CurrentScreen?.IsLoaded != true)
+                return;
+
+            inDetail = true;
+            pushScreen(screen);
+            UpdateButtons();
+        }
+
+        private void pushScreen(Screen screen)
+        {
+            loadingShowDelegate?.Cancel();
+            var show = loadingShowDelegate = Scheduler.AddDelayed(() => loading.Show(), 200);
+            screen.OnLoadComplete += _ =>
+            {
+                if (loadingShowDelegate != show)
+                    return;
+
+                show.Cancel();
+                loading.Hide();
+            };
+
+            stack!.Push(screen);
+        }
+
         protected virtual void ShowNextStep()
         {
             Debug.Assert(CurrentStepIndex != null);
             Debug.Assert(stack != null);
 
+            if (inDetail)
+            {
+                OnBackButton();
+                return;
+            }
+
             CurrentStepIndex++;
 
-            if (CurrentStepIndex < steps.Count)
+            if (CurrentStepIndex < Steps.Count)
             {
-                var nextScreen = (Screen)Activator.CreateInstance(steps[CurrentStepIndex.Value])!;
-
-                loadingShowDelegate = Scheduler.AddDelayed(() => loading.Show(), 200);
-                nextScreen.OnLoadComplete += _ =>
-                {
-                    loadingShowDelegate?.Cancel();
-                    loading.Hide();
-                };
-
-                stack.Push(nextScreen);
+                pushScreen((Screen)Activator.CreateInstance(Steps[CurrentStepIndex.Value])!);
             }
             else
             {
@@ -247,10 +284,23 @@ namespace osu.Game.Overlays
                 Hide();
             }
 
-            updateButtons();
+            UpdateButtons();
         }
 
-        private void updateButtons() => DisplayedFooterContent?.UpdateButtons(CurrentStepIndex, CurrentScreen, steps);
+        protected void UpdateButtons()
+        {
+            var footerContent = DisplayedFooterContent;
+            if (footerContent == null)
+                return;
+
+            if (CurrentStepIndex != null && (inDetail || NextLabel != null))
+            {
+                footerContent.NextButton.Enabled.Value = true;
+                footerContent.NextButton.Text = inDetail ? DetailLabel : NextLabel!.Value;
+            }
+            else
+                footerContent.UpdateButtons(CurrentStepIndex, CurrentScreen, Steps);
+        }
 
         public partial class WizardFooterContent : VisibilityContainer
         {

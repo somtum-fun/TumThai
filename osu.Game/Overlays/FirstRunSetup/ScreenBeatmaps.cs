@@ -2,205 +2,162 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.Database;
+using osu.Game.Database.LazerShare;
 using osu.Game.Graphics;
-using osu.Game.Graphics.Containers;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Localisation;
 using osu.Game.Online;
-using osuTK;
-using osuTK.Graphics;
-using Realms;
+using osu.Game.Online.API;
 
 namespace osu.Game.Overlays.FirstRunSetup
 {
     [LocalisableDescription(typeof(FirstRunSetupBeatmapScreenStrings), nameof(FirstRunSetupBeatmapScreenStrings.Header))]
-    public partial class ScreenBeatmaps : WizardScreen
+    public partial class ScreenBeatmaps : SetupPage
     {
-        private ProgressRoundedButton downloadBundledButton = null!;
-        private ProgressRoundedButton downloadTutorialButton = null!;
+        protected override int Page => 2;
 
-        private OsuTextFlowContainer downloadInBackgroundText = null!;
-
-        private OsuTextFlowContainer currentlyLoadedBeatmaps = null!;
-
-        private BundledBeatmapDownloader? tutorialDownloader;
-        private BundledBeatmapDownloader? bundledDownloader;
-
-        [Resolved]
-        private OsuColour colours { get; set; } = null!;
+        private SetupRow tutorial = null!;
+        private SetupRow starterMaps = null!;
+        private OsuSpriteText libraryCount = null!;
 
         [Resolved]
         private RealmAccess realmAccess { get; set; } = null!;
 
-        private IDisposable? beatmapSubscription;
+        private readonly List<IDisposable> subscriptions = new List<IDisposable>();
 
-        [BackgroundDependencyLoader]
-        private void load()
+        [BackgroundDependencyLoader(permitNulls: true)]
+        private void load(LazerShareRunner? lazerShare, LegacyImportManager? legacyImport)
         {
-            Vector2 buttonSize = new Vector2(400, 50);
+            Content.Add(tutorial = new SetupRow(FontAwesome.Solid.GraduationCap, SetupLibraryStrings.Tutorial, SetupLibraryStrings.TutorialDetail,
+                () => download(tutorial, onlyTutorial: true), SetupPalette.Peach));
+            Content.Add(starterMaps = new SetupRow(FontAwesome.Solid.Music, SetupLibraryStrings.StarterMaps, SetupLibraryStrings.StarterDetail,
+                () => download(starterMaps, onlyTutorial: false), SetupPalette.Peach));
 
-            Content.Children = new Drawable[]
+            if (lazerShare?.FindInstall() is LazerInstall install)
             {
-                new OsuTextFlowContainer(cp => cp.Font = OsuFont.Default.With(size: CONTENT_FONT_SIZE))
-                {
-                    Colour = OverlayColourProvider.Content1,
-                    Text = FirstRunSetupBeatmapScreenStrings.Description,
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y
-                },
-                new Container
-                {
-                    RelativeSizeAxes = Axes.X,
-                    Height = 30,
-                    Children = new Drawable[]
-                    {
-                        currentlyLoadedBeatmaps = new OsuTextFlowContainer(cp => cp.Font = OsuFont.Default.With(size: HEADER_FONT_SIZE, weight: FontWeight.SemiBold))
-                        {
-                            Colour = OverlayColourProvider.Content2,
-                            TextAnchor = Anchor.Centre,
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.Centre,
-                            AutoSizeAxes = Axes.Both,
-                        },
-                    }
-                },
-                new OsuTextFlowContainer(cp => cp.Font = OsuFont.Default.With(size: CONTENT_FONT_SIZE))
-                {
-                    Colour = OverlayColourProvider.Content1,
-                    Text = FirstRunSetupBeatmapScreenStrings.TutorialDescription,
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y
-                },
-                downloadTutorialButton = new ProgressRoundedButton
-                {
-                    Size = buttonSize,
-                    Anchor = Anchor.TopCentre,
-                    Origin = Anchor.TopCentre,
-                    BackgroundColour = colours.Pink3,
-                    Text = FirstRunSetupBeatmapScreenStrings.TutorialButton,
-                    Action = downloadTutorial
-                },
-                new OsuTextFlowContainer(cp => cp.Font = OsuFont.Default.With(size: CONTENT_FONT_SIZE))
-                {
-                    Colour = OverlayColourProvider.Content1,
-                    Text = FirstRunSetupBeatmapScreenStrings.BundledDescription,
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y
-                },
-                downloadBundledButton = new ProgressRoundedButton
-                {
-                    Size = buttonSize,
-                    Anchor = Anchor.TopCentre,
-                    Origin = Anchor.TopCentre,
-                    BackgroundColour = colours.Blue3,
-                    Text = FirstRunSetupBeatmapScreenStrings.BundledButton,
-                    Action = downloadBundled
-                },
-                downloadInBackgroundText = new OsuTextFlowContainer(cp => cp.Font = OsuFont.Default.With(size: CONTENT_FONT_SIZE))
-                {
-                    Colour = OverlayColourProvider.Light2,
-                    Alpha = 0,
-                    TextAnchor = Anchor.TopCentre,
-                    Text = FirstRunSetupBeatmapScreenStrings.DownloadingInBackground,
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y
-                },
-                new OsuTextFlowContainer(cp => cp.Font = OsuFont.Default.With(size: CONTENT_FONT_SIZE))
-                {
-                    Colour = OverlayColourProvider.Content1,
-                    Text = FirstRunSetupBeatmapScreenStrings.ObtainMoreBeatmaps,
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y
-                },
-            };
+                Content.Add(new SetupRow(FontAwesome.Solid.Link, SetupLibraryStrings.Share(install.DisplayName), SetupLibraryStrings.ShareDetail,
+                    OpenDetail<ScreenLazerShare>, SetupPalette.Peach));
+            }
+
+            if (legacyImport?.SupportsImportFromStable == true)
+            {
+                bool found = legacyImport.GetCurrentStableStorage() != null;
+                Content.Add(new SetupRow(FontAwesome.Solid.FolderOpen,
+                    found ? SetupLibraryStrings.Import : SetupLibraryStrings.FindStable,
+                    found ? SetupLibraryStrings.ImportDetail : SetupLibraryStrings.FindStableDetail,
+                    OpenDetail<ScreenImportFromStable>, SetupPalette.Peach));
+            }
+
+            Content.Add(libraryCount = new OsuSpriteText
+            {
+                Anchor = Anchor.TopCentre,
+                Origin = Anchor.TopCentre,
+                Font = OsuFont.GetFont(size: 16, weight: FontWeight.SemiBold),
+                Colour = SetupPalette.Mist,
+                Alpha = 0,
+            });
         }
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
-            beatmapSubscription = realmAccess.RegisterForNotifications(r => r.All<BeatmapSetInfo>().Where(s => !s.DeletePending && !s.Protected), beatmapsChanged);
+            subscriptions.Add(realmAccess.RegisterForNotifications(
+                r => r.All<BeatmapSetInfo>().Where(s => !s.DeletePending && !s.Protected),
+                (sets, _) =>
+                {
+                    int count = sets.Count;
+                    Schedule(() =>
+                    {
+                        libraryCount.Text = SetupLibraryStrings.LibraryCount(count);
+                        libraryCount.Alpha = count > 0 ? 1 : 0;
+                    });
+                }));
+        }
+
+        private void download(SetupRow row, bool onlyTutorial)
+        {
+            var downloader = new BundledBeatmapDownloader(onlyTutorial);
+            AddInternal(downloader);
+
+            var source = downloader.Dependencies.Get<BeatmapModelDownloader>();
+            var trackers = downloader.DownloadTrackers.ToArray();
+            var failed = new HashSet<int>();
+
+            // A failed import can leave its tracker in Importing. The source reports both transfer and import failures.
+            source.DownloadFailed += downloadFailed;
+            subscriptions.Add(new InvokeOnDisposal(() => source.DownloadFailed -= downloadFailed));
+
+            foreach (var tracker in trackers)
+                tracker.State.BindValueChanged(_ => Scheduler.AddOnce(updateProgress));
+
+            if (onlyTutorial)
+                trackers.Single().Progress.BindValueChanged(_ => Scheduler.AddOnce(updateProgress));
+
+            // Retry only missing songs through the same bundled download source.
+            row.Action = () =>
+            {
+                row.Enabled.Value = false;
+                row.Detail = CommonStrings.Downloading;
+
+                foreach (var tracker in trackers.Where(canRetry))
+                {
+                    failed.Remove(tracker.TrackedItem.OnlineID);
+                    source.Download(tracker.TrackedItem, isAutomaticDownload: true);
+                }
+            };
+
+            updateProgress();
+
+            void downloadFailed(ArchiveDownloadRequest<IBeatmapSetInfo> request) => Schedule(() =>
+            {
+                failed.Add(request.Model.OnlineID);
+                updateProgress();
+            });
+
+            bool canRetry(BeatmapDownloadTracker tracker) =>
+                tracker.State.Value == DownloadState.NotDownloaded
+                || (tracker.State.Value == DownloadState.Importing && failed.Contains(tracker.TrackedItem.OnlineID));
+
+            void updateProgress()
+            {
+                int ready = trackers.Count(t => t.State.Value == DownloadState.LocallyAvailable);
+                bool complete = ready == trackers.Length;
+
+                if (row.Selected != complete)
+                    row.Selected = complete;
+
+                row.Enabled.Value = !complete && trackers.All(t => t.State.Value == DownloadState.LocallyAvailable || canRetry(t));
+
+                if (complete)
+                    row.Detail = SetupLibraryStrings.Ready;
+                else if (row.Enabled.Value)
+                    row.Detail = SetupLibraryStrings.Retry;
+                else if (!onlyTutorial)
+                    row.Detail = SetupLibraryStrings.StarterProgress(ready, trackers.Length);
+                else if (trackers[0].State.Value == DownloadState.Importing)
+                    row.Detail = CommonStrings.Importing;
+                else
+                    row.Detail = SetupLibraryStrings.TutorialProgress(trackers[0].Progress.Value);
+            }
         }
 
         protected override void Dispose(bool isDisposing)
         {
+            foreach (var subscription in subscriptions)
+                subscription.Dispose();
+
+            subscriptions.Clear();
             base.Dispose(isDisposing);
-            beatmapSubscription?.Dispose();
-        }
-
-        private void beatmapsChanged(IRealmCollection<BeatmapSetInfo> sender, ChangeSet? changes) => Schedule(() =>
-        {
-            currentlyLoadedBeatmaps.Text = FirstRunSetupBeatmapScreenStrings.CurrentlyLoadedBeatmaps(sender.Count);
-
-            if (sender.Count == 0)
-            {
-                currentlyLoadedBeatmaps.FadeColour(colours.Red1, 500, Easing.OutQuint);
-            }
-            else if (changes != null && (changes.DeletedIndices.Any() || changes.InsertedIndices.Any()))
-            {
-                currentlyLoadedBeatmaps.FadeColour(colours.Yellow)
-                                       .FadeColour(OverlayColourProvider.Content2, 1500, Easing.OutQuint);
-
-                currentlyLoadedBeatmaps.ScaleTo(1.1f)
-                                       .ScaleTo(1, 1500, Easing.OutQuint);
-            }
-        });
-
-        private void downloadTutorial()
-        {
-            if (tutorialDownloader != null)
-                return;
-
-            tutorialDownloader = new BundledBeatmapDownloader(true);
-
-            AddInternal(tutorialDownloader);
-
-            var downloadTracker = tutorialDownloader.DownloadTrackers.First();
-
-            downloadTracker.State.BindValueChanged(state =>
-            {
-                if (state.NewValue == DownloadState.LocallyAvailable)
-                    downloadTutorialButton.Complete();
-            }, true);
-
-            downloadTracker.Progress.BindValueChanged(progress =>
-            {
-                downloadTutorialButton.SetProgress(progress.NewValue, false);
-            }, true);
-        }
-
-        private void downloadBundled()
-        {
-            if (bundledDownloader != null)
-                return;
-
-            downloadInBackgroundText
-                .FlashColour(Color4.White, 500)
-                .FadeIn(200);
-
-            bundledDownloader = new BundledBeatmapDownloader(false);
-
-            AddInternal(bundledDownloader);
-
-            foreach (var tracker in bundledDownloader.DownloadTrackers)
-                tracker.State.BindValueChanged(_ => updateProgress(), true);
-
-            void updateProgress()
-            {
-                double progress = (double)bundledDownloader.DownloadTrackers.Count(t => t.State.Value == DownloadState.LocallyAvailable) / bundledDownloader.DownloadTrackers.Count();
-
-                if (progress == 1)
-                    downloadBundledButton.Complete();
-                else
-                    downloadBundledButton.SetProgress(progress, true);
-            }
         }
     }
 }

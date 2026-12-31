@@ -83,8 +83,13 @@ namespace osu.Game.Overlays.FirstRunSetup
         private ExecutionMode savedExecutionMode;
         private FrameSync savedFrameSync;
         private double savedInactiveHz;
+        private double? savedAudioInactiveHz;
+        private double? savedInputInactiveHz;
+        private int savedDrawCap;
+        private bool savedUnlimitedFrames;
         private PerformancePreset savedPresetBeforeRun;
-        private PerformancePreset initialRecommendation;
+        private PerformancePresetProfile savedProfile;
+        private readonly Bindable<Visibility> setupVisibility = new Bindable<Visibility>();
 
         [Resolved]
         private GameHost host { get; set; } = null!;
@@ -95,9 +100,12 @@ namespace osu.Game.Overlays.FirstRunSetup
         [Resolved]
         private OverlayColourProvider colourProvider { get; set; } = null!;
 
-        [BackgroundDependencyLoader]
-        private void load(OsuConfigManager config)
+        [BackgroundDependencyLoader(permitNulls: true)]
+        private void load(OsuConfigManager config, FirstRunSetupOverlay? setup)
         {
+            if (setup != null)
+                setupVisibility.BindTo(setup.State);
+
             presetBindable = config.GetBindable<PerformancePreset>(OsuSetting.PerformancePreset);
             menuFrameRate = config.GetBindable<MenuFrameRateMode>(OsuSetting.MenuFrameRate);
             idleFrameRateDrop = config.GetBindable<bool>(OsuSetting.IdleFrameRateDrop);
@@ -107,7 +115,6 @@ namespace osu.Game.Overlays.FirstRunSetup
             ultraPotatoMode = config.GetBindable<bool>(OsuSetting.UltraUltimatePotatoMode);
 
             var (recommended, reason) = PerformancePresetHelper.RecommendForCurrentDevice(host.Renderer.GpuAdapterDescription);
-            initialRecommendation = recommended;
 
             long totalRamBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
             double ramGb = totalRamBytes > 0 ? totalRamBytes / (1024.0 * 1024 * 1024) : 0;
@@ -274,11 +281,15 @@ namespace osu.Game.Overlays.FirstRunSetup
         {
             base.LoadComplete();
 
-            // Preselect on the update thread (never inside BDL load, since SettingsOverlay's SwitchButtons may already be bound).
-            if (presetBindable.Value == PerformancePreset.Custom && !potatoMode.Value && !ultraPotatoMode.Value && menuFrameRate.Value == MenuFrameRateMode.SameAsGameplay)
-                applyPreset(initialRecommendation);
-            else
-                updateSelection();
+            // Browsing the recommendation should leave the player's current settings intact.
+            updateSelection();
+
+            // Closing setup to resume later hides its stack without exiting this screen.
+            setupVisibility.BindValueChanged(v =>
+            {
+                if (v.NewValue == Visibility.Hidden)
+                    cancelBenchmarkIfRunning();
+            });
         }
 
         public override void OnSuspending(ScreenTransitionEvent e)
@@ -295,7 +306,12 @@ namespace osu.Game.Overlays.FirstRunSetup
 
         protected override void Dispose(bool isDisposing)
         {
-            restoreHostCaps();
+            if (uncappedApplied)
+            {
+                restoreProfile();
+                restoreHostCaps();
+            }
+
             base.Dispose(isDisposing);
         }
 
@@ -308,16 +324,26 @@ namespace osu.Game.Overlays.FirstRunSetup
 
         private void applyPreset(PerformancePreset preset)
         {
-            var profile = PerformancePresetHelper.GetProfile(preset);
             presetBindable.Value = preset;
+            setProfile(PerformancePresetHelper.GetProfile(preset));
+            updateSelection();
+        }
+
+        private void setProfile(PerformancePresetProfile profile)
+        {
             menuFrameRate.Value = profile.MenuFrameRate;
             idleFrameRateDrop.Value = profile.IdleFrameRateDrop;
             menuRenderScale.Value = profile.MenuRenderScale;
             gameplayRenderScale.Value = profile.GameplayRenderScale;
             potatoMode.Value = profile.PotatoMode;
             ultraPotatoMode.Value = profile.UltraPotatoMode;
+        }
 
-            updateSelection();
+        private void restoreProfile()
+        {
+            // The individual options can mark the preset as Custom, so restore its name last.
+            setProfile(savedProfile);
+            presetBindable.Value = savedPresetBeforeRun;
         }
 
         private void updateSelection()
@@ -333,7 +359,13 @@ namespace osu.Game.Overlays.FirstRunSetup
             savedExecutionMode = frameworkConfig.Get<ExecutionMode>(FrameworkSetting.ExecutionMode);
             savedFrameSync = frameworkConfig.Get<FrameSync>(FrameworkSetting.FrameSync);
             savedInactiveHz = host.MaximumInactiveHz;
-            savedPresetBeforeRun = presetBindable.Value == PerformancePreset.Custom ? initialRecommendation : presetBindable.Value;
+            savedAudioInactiveHz = host.AudioThread?.InactiveHz;
+            savedInputInactiveHz = host.InputThread?.InactiveHz;
+            savedDrawCap = host.DrawFrameRateCap.Value;
+            savedUnlimitedFrames = host.AllowBenchmarkUnlimitedFrames;
+            savedPresetBeforeRun = presetBindable.Value;
+            savedProfile = new PerformancePresetProfile(menuFrameRate.Value, idleFrameRateDrop.Value,
+                menuRenderScale.Value, gameplayRenderScale.Value, potatoMode.Value, ultraPotatoMode.Value);
 
             // Temporarily unlock multi-core + unlimited frame rate + 100% scale & full effects so 60 Hz menu caps
             // or VSync never artificially clamp the benchmark.
@@ -365,13 +397,17 @@ namespace osu.Game.Overlays.FirstRunSetup
             if (!uncappedApplied)
                 return;
 
-            host.AllowBenchmarkUnlimitedFrames = false;
+            host.AllowBenchmarkUnlimitedFrames = savedUnlimitedFrames;
+            frameworkConfig.SetValue(FrameworkSetting.ExecutionMode, savedExecutionMode);
             frameworkConfig.SetValue(FrameworkSetting.FrameSync, savedFrameSync);
+            host.DrawFrameRateCap.Value = savedDrawCap;
             host.MaximumInactiveHz = savedInactiveHz;
 
-            // Keep MultiThreaded execution on 4+ core devices; restore previous mode on smaller CPUs.
-            if (Environment.ProcessorCount < 4)
-                frameworkConfig.SetValue(FrameworkSetting.ExecutionMode, savedExecutionMode);
+            // The frame limiter can reset both thread rates when the cap or sync mode changes.
+            if (savedAudioInactiveHz.HasValue && host.AudioThread != null)
+                host.AudioThread.InactiveHz = savedAudioInactiveHz.Value;
+            if (savedInputInactiveHz.HasValue && host.InputThread != null)
+                host.InputThread.InactiveHz = savedInputInactiveHz.Value;
 
             uncappedApplied = false;
         }
@@ -382,11 +418,12 @@ namespace osu.Game.Overlays.FirstRunSetup
                 return;
 
             phase = BenchmarkPhase.Idle;
+            restoreProfile();
             restoreHostCaps();
-            blurLayer.Alpha = 0;
-            benchmarkStage.Alpha = 0;
+            blurLayer.FadeOut();
+            benchmarkStage.FadeOut();
             benchmarkButton.Enabled.Value = true;
-            applyPreset(savedPresetBeforeRun);
+            updateSelection();
         }
 
         private void startBenchmark()

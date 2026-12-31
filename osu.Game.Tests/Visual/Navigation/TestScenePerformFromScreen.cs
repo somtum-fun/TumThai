@@ -32,6 +32,7 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("reset status", () => actionPerformed = false);
 
             base.SetUpSteps();
+            AcknowledgeNextWarning();
         }
 
         [Test]
@@ -67,7 +68,7 @@ namespace osu.Game.Tests.Visual.Navigation
             importAndWaitForSongSelect();
 
             AddStep("Press enter", () => InputManager.Key(Key.Enter));
-            AddUntilStep("Wait for new screen", () => Game.ScreenStack.CurrentScreen is PlayerLoader);
+            AddUntilStep("wait for loader", () => Game.ScreenStack.CurrentScreen, () => Is.InstanceOf<PlayerLoader>());
 
             AddStep("try to perform", () => Game.PerformFromScreen(_ => actionPerformed = true, new[] { typeof(SoloSongSelect) }));
             AddUntilStep("returned to song select", () => Game.ScreenStack.CurrentScreen is SoloSongSelect);
@@ -80,7 +81,7 @@ namespace osu.Game.Tests.Visual.Navigation
             importAndWaitForSongSelect();
 
             AddStep("Press enter", () => InputManager.Key(Key.Enter));
-            AddUntilStep("Wait for new screen", () => Game.ScreenStack.CurrentScreen is PlayerLoader);
+            AddUntilStep("wait for loader", () => Game.ScreenStack.CurrentScreen, () => Is.InstanceOf<PlayerLoader>());
 
             AddStep("try to perform", () => Game.PerformFromScreen(_ => actionPerformed = true));
             AddUntilStep("returned to song select", () => Game.ScreenStack.CurrentScreen is MainMenu);
@@ -99,7 +100,7 @@ namespace osu.Game.Tests.Visual.Navigation
                 InputManager.ReleaseKey(Key.ControlLeft);
             });
 
-            AddUntilStep("Wait for new screen", () => Game.ScreenStack.CurrentScreen is PlayerLoader);
+            AddUntilStep("wait for loader", () => Game.ScreenStack.CurrentScreen, () => Is.InstanceOf<PlayerLoader>());
 
             AddAssert("Mods include autoplay", () => Game.SelectedMods.Value.Any(m => m is ModAutoplay));
 
@@ -259,6 +260,7 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("import beatmap", () => BeatmapImportHelper.LoadQuickOszIntoOsu(Game).WaitSafely());
             PushAndConfirm(() => new SoloSongSelect());
             AddUntilStep("beatmap updated", () => Game.Beatmap.Value.BeatmapSetInfo.OnlineID == 241526);
+            AddUntilStep("song select ready", () => Game.ScreenStack.CurrentScreen is SoloSongSelect { IsFiltering: false });
         }
 
         public partial class DialogBlockingScreen : OsuScreen

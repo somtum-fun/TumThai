@@ -53,10 +53,16 @@ namespace osu.Game.Overlays.FirstRunSetup
                         new Drawable[]
                         {
                             tumThai = new ChoiceCard(UserInterfaceStrings.ThemeTumThai, "The modern osu!lazer look, in TumThai's colours.", @"FirstRun/theme-tumthai",
-                                () => pick(InterfaceTheme.TumThai)),
+                                () => pick(InterfaceTheme.TumThai))
+                            {
+                                FallbackPreview = () => new ResultsStylePreview { RelativeSizeAxes = Axes.Both, FixedStyle = ResultsScreenStyle.Lazer }
+                            },
                             Empty(),
                             stable = new ChoiceCard(UserInterfaceStrings.ThemeOsuStable, "Classic osu! song select, HUD and results, with your osu!stable skins.", @"FirstRun/theme-stable",
-                                () => pick(InterfaceTheme.OsuStable)),
+                                () => pick(InterfaceTheme.OsuStable))
+                            {
+                                FallbackPreview = () => new ResultsStylePreview { RelativeSizeAxes = Axes.Both, FixedStyle = ResultsScreenStyle.Stable }
+                            },
                         },
                     },
                 },

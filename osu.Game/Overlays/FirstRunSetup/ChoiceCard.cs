@@ -27,6 +27,8 @@ namespace osu.Game.Overlays.FirstRunSetup
         private readonly LocalisableString description;
         private readonly string? previewTexture;
 
+        internal Func<Drawable>? FallbackPreview { get; init; }
+
         private Box background = null!;
 
         [Resolved]
@@ -89,6 +91,15 @@ namespace osu.Game.Overlays.FirstRunSetup
                         Origin = Anchor.Centre,
                         Texture = preview,
                     },
+                });
+            }
+            else if (FallbackPreview != null)
+            {
+                flow.Add(new Container
+                {
+                    RelativeSizeAxes = Axes.X,
+                    Height = 220,
+                    Child = FallbackPreview(),
                 });
             }
 

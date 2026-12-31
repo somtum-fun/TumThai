@@ -5,12 +5,15 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Configuration;
+using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Configuration;
 using osu.Game.Input;
 using osu.Game.Overlays;
 using osu.Game.Overlays.FirstRunSetup;
+using osu.Game.Overlays.Settings;
 using osu.Game.Screens.Ranking;
 
 namespace osu.Game.Tests.Visual.UserInterface
@@ -77,6 +80,66 @@ namespace osu.Game.Tests.Visual.UserInterface
             AddAssert("osu!stable card selected", () => this.ChildrenOfType<ChoiceCard>().Last().Selected);
             AddStep("pick TumThai", () => this.ChildrenOfType<ChoiceCard>().First().TriggerClick());
             AddAssert("theme is TumThai", () => LocalConfig.Get<InterfaceTheme>(OsuSetting.InterfaceTheme) == InterfaceTheme.TumThai);
+        }
+
+        [Test]
+        public void TestCustomPerformanceSurvivesOpeningAndCancellingBenchmark()
+        {
+            ScreenStack stack = null!;
+            PerformancePresetProfile original = default;
+
+            AddStep("set custom render scales", () =>
+            {
+                LocalConfig.SetValue(OsuSetting.PerformancePreset, PerformancePreset.Custom);
+                LocalConfig.SetValue(OsuSetting.MenuFrameRate, MenuFrameRateMode.SameAsGameplay);
+                LocalConfig.SetValue(OsuSetting.IdleFrameRateDrop, true);
+                LocalConfig.SetValue(OsuSetting.MenuRenderScale, 0.80f);
+                LocalConfig.SetValue(OsuSetting.GameplayRenderScale, 0.95f);
+                LocalConfig.SetValue(OsuSetting.PotatoMode, false);
+                LocalConfig.SetValue(OsuSetting.UltraUltimatePotatoMode, false);
+                original = readProfile();
+            });
+            AddStep("open performance", () => Child = stack = new ScreenStack(new ScreenPerformance()));
+            AddUntilStep("performance loaded", () => stack.CurrentScreen is ScreenPerformance { IsLoaded: true });
+            AddAssert("opening preserves custom settings", unchanged);
+            AddStep("start benchmark and leave immediately", () =>
+            {
+                var host = Dependencies.Get<GameHost>();
+                var framework = Dependencies.Get<FrameworkConfigManager>();
+                var sync = framework.Get<FrameSync>(FrameworkSetting.FrameSync);
+                var executionMode = framework.Get<ExecutionMode>(FrameworkSetting.ExecutionMode);
+                int drawCap = host.DrawFrameRateCap.Value;
+                double inactiveHz = host.MaximumInactiveHz;
+                bool unlimited = host.AllowBenchmarkUnlimitedFrames;
+
+                try
+                {
+                    this.ChildrenOfType<SettingsButton>().Single().TriggerClick();
+                    Assert.That(readProfile(), Is.Not.EqualTo(original));
+                }
+                finally
+                {
+                    stack.Exit();
+                }
+
+                Assert.That(framework.Get<FrameSync>(FrameworkSetting.FrameSync), Is.EqualTo(sync));
+                Assert.That(framework.Get<ExecutionMode>(FrameworkSetting.ExecutionMode), Is.EqualTo(executionMode));
+                Assert.That(host.DrawFrameRateCap.Value, Is.EqualTo(drawCap));
+                Assert.That(host.MaximumInactiveHz, Is.EqualTo(inactiveHz));
+                Assert.That(host.AllowBenchmarkUnlimitedFrames, Is.EqualTo(unlimited));
+            });
+            AddAssert("cancelling restores custom settings", unchanged);
+
+            bool unchanged() => LocalConfig.Get<PerformancePreset>(OsuSetting.PerformancePreset) == PerformancePreset.Custom
+                                && readProfile() == original;
+
+            PerformancePresetProfile readProfile() => new PerformancePresetProfile(
+                LocalConfig.Get<MenuFrameRateMode>(OsuSetting.MenuFrameRate),
+                LocalConfig.Get<bool>(OsuSetting.IdleFrameRateDrop),
+                LocalConfig.Get<float>(OsuSetting.MenuRenderScale),
+                LocalConfig.Get<float>(OsuSetting.GameplayRenderScale),
+                LocalConfig.Get<bool>(OsuSetting.PotatoMode),
+                LocalConfig.Get<bool>(OsuSetting.UltraUltimatePotatoMode));
         }
 
         [Test]

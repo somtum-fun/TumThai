@@ -606,7 +606,7 @@ namespace osu.Game.Screens.Menu
         private void loadRankedPlay() => this.Push(new ScreenIntro(MatchmakingPoolType.RankedPlay));
 
         /// <summary>TumThai!Next: it isn't guaranteed to be stable (its rendering is changed, partly experimental).</summary>
-        private partial class NextWarningDialog : PopupDialog
+        internal partial class NextWarningDialog : PopupDialog
         {
             public NextWarningDialog([CanBeNull] Action goBackToTumThai)
             {

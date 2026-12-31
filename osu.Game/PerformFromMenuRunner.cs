@@ -190,6 +190,11 @@ namespace osu.Game
             if (currentDialog == null)
                 return false;
 
+            // Next shows this notice automatically, even while first-run setup is loading.
+            // Acknowledging it should let the pending menu action continue.
+            if (currentDialog is MainMenu.NextWarningDialog)
+                return true;
+
             // a new dialog was encountered.
             lastEncounteredDialog = currentDialog;
             lastEncounteredDialogScreen = current;

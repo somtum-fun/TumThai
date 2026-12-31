@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 400 400">
+  <title>Three-channel mixer</title>
+  <rect x="42" y="49" width="316" height="316" rx="36" fill="#142724"/>
+  <rect x="70" y="78" width="260" height="88" rx="15" fill="#324a44"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M113 195V326M200 195V326M287 195V326" stroke="#405650" stroke-width="10"/>
+    <path d="M79 203H85M79 231H85M79 259H85M79 287H85M79 315H85
+             M166 203H172M166 231H172M166 259H172M166 287H172M166 315H172
+             M253 203H259M253 231H259M253 259H259M253 287H259M253 315H259" stroke="#73857b" stroke-width="3"/>
+  </g>
+</svg>

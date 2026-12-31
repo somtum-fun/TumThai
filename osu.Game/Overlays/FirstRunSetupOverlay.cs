@@ -2,13 +2,17 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Localisation;
 using osu.Game.Configuration;
-using osu.Game.Database;
 using osu.Game.Database.LazerShare;
 using osu.Game.Localisation;
 using osu.Game.Overlays.FirstRunSetup;
@@ -46,7 +50,29 @@ namespace osu.Game.Overlays
         // osu!lazer is on this computer (computers only).
         private bool lazerShareAvailable() => lazerShare?.FindInstall() != null;
 
-        private LegacyImportManager? legacyImportManager;
+        private static readonly Type[] quickSteps = { typeof(ScreenWelcome), typeof(ScreenBeatmaps), typeof(ScreenComplete) };
+
+        internal bool QuickSetup { get; private set; }
+
+        protected override Dimension PanelWidth => new Dimension(GridSizeMode.Relative, 0.9f, maxSize: 1010);
+        protected override float PanelPadding => 0;
+        protected override LocalisableString DetailLabel => SetupStrings.Done;
+        protected override IReadOnlyList<Type> Steps => !reviewingNewSteps && QuickSetup ? quickSteps : base.Steps;
+        protected override LocalisableString? NextLabel => reviewingNewSteps ? (LocalisableString?)null
+            : CurrentStepIndex == Steps.Count - 1 ? SetupStrings.Done : SetupStrings.Continue;
+
+        public void OpenDetail<T>() where T : WizardScreen, new()
+        {
+            if (!reviewingNewSteps && CurrentScreen is SetupPage)
+                ShowDetail(new T());
+        }
+
+        internal void SetQuickSetup(bool value)
+        {
+            QuickSetup = value;
+            UpdateButtons();
+        }
+
         private readonly Bindable<int> setupVersionSeen = new Bindable<int>();
 
         // Showing only the steps an update added (from the one-time notice).
@@ -83,13 +109,17 @@ namespace osu.Game.Overlays
         }
 
         [BackgroundDependencyLoader(permitNulls: true)]
-        private void load(LegacyImportManager? legacyImportManager)
+        private void load()
         {
-            this.legacyImportManager = legacyImportManager;
+            Header.Alpha = 0;
+            MainAreaContent.Padding = new MarginPadding { Top = 28, Bottom = 12 };
+            TopLevelContent.Add(new Box
+            {
+                Depth = 1,
+                RelativeSizeAxes = Axes.Both,
+                Colour = SetupPalette.Ink.Opacity(0.96f),
+            });
             addAllSteps();
-
-            Header.Title = FirstRunSetupOverlayStrings.FirstRunSetupTitle;
-            Header.Description = FirstRunSetupOverlayStrings.FirstRunSetupDescription;
         }
 
         protected override void LoadComplete()
@@ -116,20 +146,9 @@ namespace osu.Game.Overlays
         private void addAllSteps()
         {
             AddStep<ScreenWelcome>();
-            AddStep<ScreenUIScale>();
-            // TumThai: osu!droid (touch devices only), the theme, and the results screen.
-            if (ScreenDroid.IsAvailable)
-                AddStep<ScreenDroid>();
-            AddStep<ScreenTheme>();
-            AddStep<ScreenResultsStyle>();
-            AddStep<ScreenPerformance>();
             AddStep<ScreenBeatmaps>();
-            // TumThai: share osu!lazer's beatmaps and skins, beside importing osu!stable's.
-            if (lazerShareAvailable())
-                AddStep<ScreenLazerShare>();
-            if (legacyImportManager?.SupportsImportFromStable == true)
-                AddStep<ScreenImportFromStable>();
-            AddStep<ScreenBehaviour>();
+            AddStep<ScreenPersonalise>();
+            AddStep<ScreenComplete>();
         }
 
         /// <summary>
@@ -179,6 +198,22 @@ namespace osu.Game.Overlays
             Show();
         }
 
+        public override VisibilityContainer CreateFooterContent()
+        {
+            var content = (WizardFooterContent)base.CreateFooterContent();
+            content.OnLoadComplete += _ =>
+            {
+                content.NextButton.Anchor = Anchor.CentreRight;
+                content.NextButton.Origin = Anchor.CentreRight;
+                content.NextButton.RelativeSizeAxes = Axes.None;
+                content.NextButton.Width = 240;
+                content.NextButton.LighterColour = SetupPalette.Lime;
+                content.NextButton.DarkerColour = SetupPalette.LimeShade;
+                content.NextButton.TextColour = SetupPalette.Ink;
+            };
+            return content;
+        }
+
         public override void Show()
         {
             // if we are valid for display, only do so after reaching the main menu.
@@ -217,6 +252,7 @@ namespace osu.Game.Overlays
 
             if (CurrentStepIndex == null)
             {
+                QuickSetup = false;
                 showFirstRunSetup.Value = false;
                 setupVersionSeen.Value = SETUP_VERSION;
 

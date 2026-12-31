@@ -30,6 +30,9 @@ namespace osu.Game.Overlays.FirstRunSetup
     /// </summary>
     public partial class ResultsStylePreview : CompositeDrawable
     {
+        // The side-by-side theme samples stay independent of the player's chosen results style.
+        internal ResultsScreenStyle? FixedStyle { get; init; }
+
         private readonly Bindable<ResultsScreenStyle> style = new Bindable<ResultsScreenStyle>();
         private readonly Bindable<InterfaceTheme> theme = new Bindable<InterfaceTheme>();
 
@@ -54,8 +57,13 @@ namespace osu.Game.Overlays.FirstRunSetup
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config, RulesetStore rulesets, OverlayColourProvider colourProvider)
         {
-            config.BindWith(OsuSetting.ResultsScreenStyle, style);
-            config.BindWith(OsuSetting.InterfaceTheme, theme);
+            if (FixedStyle is { } fixedStyle)
+                style.Value = fixedStyle;
+            else
+            {
+                config.BindWith(OsuSetting.ResultsScreenStyle, style);
+                config.BindWith(OsuSetting.InterfaceTheme, theme);
+            }
 
             score = createSampleScore(rulesets.GetRuleset(0) ?? rulesets.AvailableRulesets.First());
 
