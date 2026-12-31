@@ -60,6 +60,8 @@ namespace osu.Game.Online
         /// <summary>Fired on the update thread whenever custom ruleset metadata or local install state changes.</summary>
         public event Action? Refreshed;
 
+        private readonly ConcurrentDictionary<string, byte> installing = new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+
         private readonly BindableList<APISomtumCustomRuleset> available = new BindableList<APISomtumCustomRuleset>();
         private readonly ConcurrentDictionary<string, (long Length, DateTime Written, string Hash)> hashes = new ConcurrentDictionary<string, (long, DateTime, string)>();
         private readonly ConcurrentDictionary<string, string> loadedAssemblyHashes = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -344,32 +346,79 @@ namespace osu.Game.Online
         /// Downloads the pinned file and checks it. A ruleset that isn't loaded is loaded at once (true: no restart); a
         /// loaded one is replaced on the next start (Windows keeps a loaded DLL locked).
         /// </summary>
-        public async Task<bool> InstallAsync(APISomtumCustomRuleset entry, CancellationToken cancellationToken = default)
+        public Task<bool> InstallAsync(APISomtumCustomRuleset entry, CancellationToken cancellationToken = default)
+            => InstallAsync(entry, cancellationToken, null);
+
+        internal bool IsInstalling(APISomtumCustomRuleset entry) => installing.ContainsKey(pathFor(entry));
+
+        internal async Task<bool> InstallAsync(APISomtumCustomRuleset entry, CancellationToken cancellationToken, IProgress<double>? progress)
         {
             string path = pathFor(entry);
-            string download = path + @".download";
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // The setup browser, Settings and spectating all share the same temporary download.
+            if (!installing.TryAdd(path, 0))
+                throw new InvalidOperationException($@"{entry.Name} is already downloading.");
 
-            using (var response = await http.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
+            string download = path + @".download";
+            try
             {
-                response.EnsureSuccessStatusCode();
-                var file = File.Create(download);
-                await using (file.ConfigureAwait(false))
-                    await response.Content.CopyToAsync(file, cancellationToken).ConfigureAwait(false);
+                Schedule(() => Refreshed?.Invoke());
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+                using (var response = await http.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
+                {
+                    response.EnsureSuccessStatusCode();
+                    using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                    using var file = File.Create(download);
+                    await CopyDownloadAsync(source, file, response.Content.Headers.ContentLength ?? entry.Size, progress, cancellationToken).ConfigureAwait(false);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                return installDownloaded(entry, path, download);
+            }
+            finally
+            {
+                try
+                {
+                    if (File.Exists(download))
+                        File.Delete(download);
+                }
+                finally
+                {
+                    installing.TryRemove(path, out _);
+                    Schedule(() => Refreshed?.Invoke());
+                }
+            }
+        }
+
+        internal static async Task CopyDownloadAsync(Stream input, Stream output, long size, IProgress<double>? progress, CancellationToken cancellationToken)
+        {
+            if (progress == null || size <= 0)
+            {
+                await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+                return;
             }
 
+            byte[] buffer = new byte[65536];
+            long total = 0;
+            int read;
+            while ((read = await input.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                total += read;
+                progress.Report(Math.Min(1, (double)total / size));
+            }
+        }
+
+        private bool installDownloaded(APISomtumCustomRuleset entry, string path, string download)
+        {
             string hash = hashOf(download, cached: false);
             if (!string.Equals(hash, entry.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                File.Delete(download);
                 throw new InvalidOperationException($@"The downloaded {entry.Name} isn't the file the server pinned. Try again later.");
-            }
 
             File.Delete(path + delete_suffix);
             if (LoadedHash(entry) != null)
             {
                 File.Move(download, path + update_suffix, true);
-                Schedule(() => Refreshed?.Invoke());
                 return false;
             }
 
@@ -389,13 +438,11 @@ namespace osu.Game.Online
                     loadedAssemblyHashes[entry.Assembly] = lowerHash;
                 }
 
-                Schedule(() => Refreshed?.Invoke());
                 return added;
             }
             catch (Exception e)
             {
                 Logger.Error(e, $@"Couldn't load the {entry.Name} ruleset now: it loads the next time TumThai starts");
-                Schedule(() => Refreshed?.Invoke());
                 return false;
             }
         }

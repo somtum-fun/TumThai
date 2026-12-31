@@ -43,6 +43,7 @@ namespace osu.Game.Tests.NonVisual
         public void TestApplyPendingDisablesKnownBrokenRulesets()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), $@"somtum-rulesets-test-{System.Guid.NewGuid():N}");
+            var previouslyDisabled = SomtumCustomRulesets.DisabledBrokenFiles.Keys;
             Directory.CreateDirectory(tempDir);
 
             try
@@ -78,6 +79,14 @@ namespace osu.Game.Tests.NonVisual
             }
             finally
             {
+                // ApplyPending records startup warnings globally. Keep this fixture out of later game sessions.
+                foreach (string fileName in SomtumCustomRulesets.KnownBrokenRulesetFiles)
+                {
+                    string assembly = Path.GetFileNameWithoutExtension(fileName);
+                    if (!previouslyDisabled.Contains(assembly))
+                        SomtumCustomRulesets.DisabledBrokenFiles.TryRemove(assembly, out _);
+                }
+
                 if (Directory.Exists(tempDir))
                     Directory.Delete(tempDir, true);
             }

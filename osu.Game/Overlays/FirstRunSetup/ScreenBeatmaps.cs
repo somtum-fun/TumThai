@@ -25,6 +25,8 @@ namespace osu.Game.Overlays.FirstRunSetup
     {
         protected override int Page => 2;
 
+        internal SetupRow ExploreRulesets { get; private set; } = null!;
+
         private SetupRow tutorial = null!;
         private SetupRow starterMaps = null!;
         private OsuSpriteText libraryCount = null!;
@@ -41,6 +43,9 @@ namespace osu.Game.Overlays.FirstRunSetup
                 () => download(tutorial, onlyTutorial: true), SetupPalette.Peach));
             Content.Add(starterMaps = new SetupRow(FontAwesome.Solid.Music, SetupLibraryStrings.StarterMaps, SetupLibraryStrings.StarterDetail,
                 () => download(starterMaps, onlyTutorial: false), SetupPalette.Peach));
+
+            Content.Add(ExploreRulesets = new SetupRow(FontAwesome.Solid.Gamepad, SetupStrings.ExploreRulesets, SetupStrings.ExploreRulesetsHint,
+                OpenDetail<ScreenCustomRulesets>, SetupPalette.Peach));
 
             if (lazerShare?.FindInstall() is LazerInstall install)
             {

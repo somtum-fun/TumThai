@@ -39,6 +39,8 @@ namespace osu.Game.Overlays.FirstRunSetup
         public static LocalisableString Greeting => text("enjoy", "Enjoy Somtum!");
         public static LocalisableString FirstSong => text("first_song", "Select the logo, then {0} → {1} to choose a song.", ButtonSystemStrings.Play, ButtonSystemStrings.Solo);
         public static LocalisableString Continue => text("continue", "Continue");
+        public static LocalisableString ExploreRulesets => text("explore_rulesets", "Explore custom rulesets");
+        public static LocalisableString ExploreRulesetsHint => text("explore_rulesets_hint", "Watch gameplay and choose what to install");
         public static LocalisableString Quick => text("quick", "Quick setup");
         public static LocalisableString QuickHint => text("quick_hint", "Keep my settings");
         public static LocalisableString Custom => text("custom", "Customise");

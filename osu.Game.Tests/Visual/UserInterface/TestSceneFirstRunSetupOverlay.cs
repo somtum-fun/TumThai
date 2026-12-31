@@ -17,10 +17,14 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Lines;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using osu.Game.Beatmaps;
+using osu.Game.Beatmaps.Drawables;
 using osu.Game.Configuration;
 using osu.Game.Database;
+using osu.Game.Online.API;
 using osu.Game.Overlays;
 using osu.Game.Overlays.FirstRunSetup;
 using osu.Game.Overlays.Notifications;
@@ -247,6 +251,86 @@ namespace osu.Game.Tests.Visual.UserInterface
 
                 AddUntilStep("original page resumed", () => overlay.CurrentScreen == original && overlay.State.Value == Visibility.Visible);
                 AddAssert("setup still in progress", () => !overlay.Completed && LocalConfig.Get<bool>(OsuSetting.ShowFirstRunSetup));
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestExploreCustomRulesetsSignedOut(bool quick)
+        {
+            ScreenBeatmaps library = null;
+            ScreenCustomRulesets browser = null;
+            WorkingBeatmap beatmap = null;
+            RulesetInfo ruleset = null;
+            string[] files = null;
+            APIState previousState = default;
+
+            waitForScreen<ScreenWelcome>();
+            AddStep("go offline", () =>
+            {
+                previousState = API.State.Value;
+                ((DummyAPIAccess)API).SetState(APIState.Offline);
+            });
+
+            if (quick)
+                AddStep("select quick setup", () => ((ScreenWelcome)overlay.CurrentScreen).QuickChoice.TriggerClick());
+
+            next();
+            waitForScreen<ScreenBeatmaps>();
+            checkProgress();
+            AddStep("explore custom rulesets", () =>
+            {
+                library = (ScreenBeatmaps)overlay.CurrentScreen;
+                beatmap = Beatmap.Value;
+                ruleset = Ruleset.Value;
+                files = rulesetFiles();
+                library.ExploreRulesets.TriggerClick();
+            });
+
+            waitForScreen<ScreenCustomRulesets>();
+            AddStep("find browser", () => browser = (ScreenCustomRulesets)overlay.CurrentScreen);
+            AddAssert("catalogue available offline", () => SetupRulesetCatalogue.All.All(entry =>
+                browser.ChildrenOfType<ClickableContainer>().Any(row => row.Name == entry.Slug)));
+            checkSelection(SetupRulesetCatalogue.All[0]);
+            var other = SetupRulesetCatalogue.All[1];
+            AddStep("select another ruleset", () => browser.ChildrenOfType<ClickableContainer>().Single(row => row.Name == other.Slug).TriggerClick());
+            checkSelection(other);
+
+            if (quick)
+                back();
+            else
+                next();
+
+            AddUntilStep("resume the same library page", () => overlay.CurrentScreen == library);
+            checkProgress();
+            AddAssert("no beatmap download", () => !library.ChildrenOfType<BundledBeatmapDownloader>().Any());
+            AddAssert("no ruleset files added", rulesetFiles, () => Is.EquivalentTo(files));
+            AddAssert("song and mode unchanged", () => Beatmap.Value == beatmap && Ruleset.Value == ruleset);
+            AddStep("restore connection state", () => ((DummyAPIAccess)API).SetState(previousState));
+
+            if (!quick)
+            {
+                next();
+                waitForScreen<ScreenPersonalise>();
+            }
+
+            finishSetup();
+
+            void checkSelection(SetupRulesetInfo entry)
+            {
+                AddUntilStep($"preview ready for {entry.Name}", () => browser.Selected == entry
+                    && browser.ChildrenOfType<SetupRulesetPreview>().Single().SelectedSlug == entry.Slug);
+                AddAssert("preview waits for a click", () => !browser.ChildrenOfType<SetupRulesetPreview>().Single().IsPlaying);
+                AddAssert("install disabled while signed out", () => !API.IsLoggedIn && !browser.InstallButton.Enabled.Value);
+            }
+
+            void checkProgress() => AddAssert("beatmaps step count", () => overlay.CurrentScreen.ChildrenOfType<IHasText>()
+                .Any(label => label.Text.ToString() == SetupStrings.Progress(2, quick ? 2 : 3).ToString()));
+
+            string[] rulesetFiles()
+            {
+                var storage = Dependencies.Get<Storage>();
+                return storage.ExistsDirectory("rulesets") ? storage.GetFiles("rulesets").ToArray() : Array.Empty<string>();
             }
         }
 
