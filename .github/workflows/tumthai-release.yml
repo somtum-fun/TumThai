@@ -39,7 +39,7 @@ jobs:
   ios:
     name: iOS (arm64, unsigned)
     if: github.repository == 'somtum-fun/TumThai' && github.ref == 'refs/heads/tumthai-ios-build' && inputs.server == 'prod'
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 300
     env:
       VERSION: ${{ inputs.version }}
@@ -51,8 +51,8 @@ jobs:
         run: |
           set -euo pipefail
           case "$VERSION" in
-            2026.1231.0) sha=3bed22d3c29a027d052280e6c1fec98bbc7a8a04; sdk=10.0.x ;;
-            2026.1231.0-next) sha=2249c78f178b1ef4a6a64bcb8767266108fbce63; sdk=11.0.x ;;
+            2026.1231.0) sha=3bed22d3c29a027d052280e6c1fec98bbc7a8a04; sdk=10.0.401 ;;
+            2026.1231.0-next) sha=2249c78f178b1ef4a6a64bcb8767266108fbce63; sdk=11.0.101 ;;
             *) exit 1 ;;
           esac
           printf 'game=%s\nsdk=%s\n' "$sha" "$sdk" >> "$GITHUB_OUTPUT"
@@ -85,11 +85,16 @@ jobs:
       - name: Xcode and iOS workload
         working-directory: game
         run: |
-          XCODE=$(find /Applications -maxdepth 1 -name 'Xcode_*.app' | sort -V | tail -1)
-          sudo xcode-select -s "$XCODE/Contents/Developer"
+          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
           xcodebuild -version
           dotnet --version
-          dotnet workload install ios
+          # Pin the iOS tooling to match Xcode 26.6. Keep the production game and framework refs.
+          if [[ "$IS_NEXT" == true ]]; then
+            dotnet workload install ios --version 11.0.100-rc.1.26458.5
+          else
+            dotnet workload install ios --version 10.0.401
+          fi
+          dotnet workload list
       - name: Prepare build
         env:
           E0: ${{ secrets.IOS_1231_A }}
