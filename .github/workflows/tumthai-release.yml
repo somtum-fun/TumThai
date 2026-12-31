@@ -120,13 +120,17 @@ jobs:
             -p:Version="$VERSION" -p:FileVersion="$BASE" -p:AssemblyVersion="$BASE" \
             -p:SomtumServer= -p:TumThaiExtension="$RUNNER_TEMP/m/TumThai.Extension.dll" \
             -p:ContinuousIntegrationBuild=true -p:NuGetAudit=false \
-            -p:EnableCodeSigning=false -p:CodesignKey=
+            -p:EnableAssemblyILStripping=false -p:EnableCodeSigning=false -p:CodesignKey=
       - name: Verify and package
         shell: bash
         run: |
           set -euo pipefail
           APP=$(find game/osu.iOS/bin/Release -type d -name '*.app' -prune | head -1)
           test -n "$APP"
+          cmp -s "$RUNNER_TEMP/m/TumThai.Extension.dll" "$APP/TumThai.Extension.dll" || {
+            echo "::error::The SDK changed a required build input"
+            exit 1
+          }
           bundle=fun.somtum.tumthai
           if [[ "$IS_NEXT" == true ]]; then bundle="$bundle.next"; fi
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "$bundle"
